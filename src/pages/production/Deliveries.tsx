@@ -1,16 +1,25 @@
 import { useState } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { AREAS, customerOf, formatDate, formatWhen, todayISO } from "../../domain.ts"
-import { confirmDelivery, saveDelivery, type DeliveryInput } from "../../mutations.ts"
-import { useBooks } from "../../store.tsx"
+import { AREAS, formatDate, formatWhen } from "../../domain.ts"
+import { canDeliver } from "../../shared/permissions.ts"
+import type { OrderDetailView, OrderSummary } from "../../shared/api.ts"
+import { useUser } from "../../store.tsx"
+import { useOrder, useResource } from "../../useResource.ts"
 import { Field } from "../../components/ui.tsx"
 
 export function Deliveries() {
-  const { db, user } = useBooks()
-  const jobs = db.orders.filter((order) => ["ready", "out_for_delivery", "delivered"].includes(order.stage))
-  const [selected, setSelected] = useState(jobs.find((order) => order.stage !== "delivered")?.id ?? jobs[0]?.id ?? "")
-  if (user.role === "designer" || user.role === "production_staff") return <Navigate to="/production" replace />
-  const order = db.orders.find((row) => row.id === selected)
+  const { user } = useUser()
+  if (!canDeliver(user.role)) return <Navigate to="/production" replace />
+  return <DeliveryDesk />
+}
+
+function DeliveryDesk() {
+  const { data, loadError, reload } = useResource<{ orders: OrderSummary[] }>("/orders")
+  const [selected, setSelected] = useState("")
+  const jobs = (data?.orders ?? []).filter((order) => ["ready", "out_for_delivery", "delivered"].includes(order.stage))
+  const first = jobs.find((order) => order.stage !== "delivered") ?? jobs[0]
+  // Choose once, so the sheet stays on this order after it is delivered.
+  if (!selected && first) setSelected(first.id)
   return (
     <div className="page">
       <header className="page-head">
@@ -19,35 +28,58 @@ export function Deliveries() {
           <p className="sub">Assign the driver, then close the order with a name or a photo.</p>
         </div>
       </header>
+      {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
       <section className="grid-2">
         <div className="table-wrap card">
           <table className="table">
             <thead><tr><th>Order</th><th>When</th><th>Status</th></tr></thead>
             <tbody>
-              {jobs.map((job) => {
-                const run = db.deliveries.find((delivery) => delivery.orderId === job.id)
-                return (
-                  <tr key={job.id} onClick={() => setSelected(job.id)} style={{ cursor: "pointer" }}>
-                    <td><strong>{job.id}</strong><div className="muted">{customerOf(db, job.customerId)?.company}</div></td>
-                    <td>{formatDate(job.deliveryDate)}</td>
-                    <td>{run?.status ?? job.stage}</td>
-                  </tr>
-                )
-              })}
+              {jobs.map((job) => (
+                <tr key={job.id} onClick={() => setSelected(job.id)} style={{ cursor: "pointer" }}>
+                  <td><strong>{job.id}</strong><div className="muted">{job.customer?.company}</div></td>
+                  <td>{formatDate(job.deliveryDate)}</td>
+                  <td>{job.delivery?.status ?? job.stage}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
-        {order ? <RunSheet key={order.id} orderId={order.id} /> : <p className="empty">Nothing is ready to leave.</p>}
+        {selected ? <RunSheet key={selected} orderId={selected} onSaved={reload} /> : <p className="empty">{data ? "Nothing is ready to leave." : "Loading deliveries…"}</p>}
       </section>
     </div>
   )
 }
 
-function RunSheet({ orderId }: { orderId: string }) {
-  const { db, user, run } = useBooks()
-  const order = db.orders.find((row) => row.id === orderId)
-  const customer = order ? customerOf(db, order.customerId) : undefined
-  const current = db.deliveries.find((delivery) => delivery.orderId === orderId && delivery.status !== "delivered") ?? db.deliveries.find((delivery) => delivery.orderId === orderId)
+function RunSheet({ orderId, onSaved }: { orderId: string; onSaved: () => void }) {
+  const { order, loadError, error, busy, send } = useOrder(orderId)
+  if (!order) return <p className="empty">{loadError || "Loading the run sheet…"}</p>
+  return (
+    <RunForm
+      order={order}
+      error={error || loadError}
+      busy={busy}
+      save={async (closeJob, body) => {
+        if (await send(closeJob ? "deliver" : "", closeJob ? body : { delivery: body })) onSaved()
+      }}
+    />
+  )
+}
+
+interface RunInput {
+  driver: string
+  contact: string
+  phone: string
+  packages: number
+  area: string
+  proofNote: string
+  signature: string
+  proofPhoto: string
+}
+
+/** Mounted once the order has loaded, so the fields start from what is saved and typing is never overwritten. */
+function RunForm({ order, error, busy, save }: { order: OrderDetailView; error: string; busy: boolean; save: (closeJob: boolean, body: RunInput) => Promise<void> }) {
+  const { user } = useUser()
+  const { customer, delivery: current } = order
   const [driver, setDriver] = useState(current?.driver || (user.role === "delivery" ? user.name : "Saoud Al-Kaabi"))
   const [contact, setContact] = useState(current?.contact || customer?.contact || "")
   const [phone, setPhone] = useState(current?.phone || customer?.phone || "")
@@ -56,34 +88,12 @@ function RunSheet({ orderId }: { orderId: string }) {
   const [proofNote, setProofNote] = useState(current?.proofNote || "")
   const [signature, setSignature] = useState(current?.signature || "")
   const [proofPhoto, setProofPhoto] = useState(current?.proofPhoto || "")
-  const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
-  if (!order || !customer) return null
-
-  const input: DeliveryInput = {
-    orderId: order.id,
-    driver,
-    contact,
-    phone,
-    packages,
-    area,
-    scheduledDate: order.deliveryDate || todayISO(),
-    proofNote,
-    signature,
-    proofPhoto,
-  }
-
-  async function save(closeJob: boolean) {
-    setBusy(true)
-    const result = await run((currentDb) => (closeJob ? confirmDelivery(currentDb, user, input) : saveDelivery(currentDb, user, input)))
-    setBusy(false)
-    setError(result.error ?? "")
-  }
+  const input: RunInput = { driver, contact, phone, packages, area, proofNote, signature, proofPhoto }
 
   return (
     <article className="card stack">
       <h2>{order.id}</h2>
-      <p>{customer.company}<br />{order.address}</p>
+      <p>{customer?.company}<br />{order.address}</p>
       <p><Link to={`/production/orders/${order.id}`}>Open the job</Link></p>
       <Field label="Driver"><input value={driver} onChange={(event) => setDriver(event.target.value)} /></Field>
       <div className="fields two">
@@ -107,11 +117,11 @@ function RunSheet({ orderId }: { orderId: string }) {
       </Field>
       {proofPhoto ? <img className="photo-proof" src={proofPhoto} alt="Proof of delivery" /> : null}
       {current?.deliveredAt ? <p className="muted">Delivered {formatWhen(current.deliveredAt)}</p> : null}
-      {error ? <p className="form-error">{error}</p> : null}
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
       {order.stage !== "delivered" ? (
         <div className="row-actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => void save(false)}>Save run sheet</button>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void save(true)}>Confirm delivery</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void save(false, input)}>Save run sheet</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void save(true, input)}>Confirm delivery</button>
         </div>
       ) : <p>This order is closed.</p>}
     </article>

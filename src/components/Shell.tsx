@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { canBuy, canExpense, canOffice, canProduction, canReport, canStock, COMPANY, homeFor, notices } from "../domain.ts"
+import { canDeliver, canOffice, canProduction, COMPANY, homeFor } from "../domain.ts"
 import { useDesk } from "../store.tsx"
 import { Mark } from "./ui.tsx"
 
@@ -22,40 +22,14 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
   if (portal === "production" && !canProduction(user.role)) return <Navigate to={homeFor(user)} replace />
   if (portal === "customer" && user.role !== "customer") return <Navigate to={homeFor(user)} replace />
 
-  const alertCount = desk.db ? notices(desk.db).length : 0
-  const officeLinks = user.role === "store_manager"
-    ? [
-        { to: "/office/stock", label: "Stock", end: true, show: true },
-        { to: "/office/purchases", label: "Purchases", end: false, show: true },
-        { to: "/office/tasks", label: "Tasks", end: false, show: true },
-        { to: "/office/alerts", label: `Alerts (${alertCount})`, end: false, show: true },
-      ]
-    : [
-        { to: "/office", label: "Dashboard", end: true, show: true },
-        { to: "/office/orders", label: "Orders", end: false, show: true },
-        { to: "/office/quotations", label: "Quotations", end: false, show: user.role !== "accountant" },
-        { to: "/office/customers", label: "Customers", end: false, show: true },
-        { to: "/office/payments", label: "Payments", end: false, show: user.role !== "sales_executive" },
-        { to: "/office/stock", label: "Stock", end: false, show: canStock(user.role) },
-        { to: "/office/purchases", label: "Purchases", end: false, show: canBuy(user.role) },
-        { to: "/office/expenses", label: "Expenses", end: false, show: canExpense(user.role) },
-        { to: "/office/tasks", label: "Tasks", end: false, show: true },
-        { to: "/office/reports", label: "Reports", end: false, show: canReport(user.role) },
-        { to: "/office/alerts", label: `Alerts (${alertCount})`, end: false, show: true },
-      ]
-  const productionLinks = user.role === "delivery"
-    ? [
-        { to: "/production/deliveries", label: "Deliveries", end: true, show: true },
-        { to: "/production/tasks", label: "Tasks", end: false, show: true },
-      ]
-    : [
-        { to: "/production", label: "Floor", end: true, show: true },
-        { to: "/production/board", label: "Workflow", end: false, show: true },
-        { to: "/production/tasks", label: "Tasks", end: false, show: true },
-        { to: "/production/deliveries", label: "Deliveries", end: false, show: user.role !== "designer" && user.role !== "production_staff" },
-      ]
-  const customerLinks = [{ to: "/portal", label: "Your orders", end: true, show: true }]
-  const links = portal === "office" ? officeLinks : portal === "production" ? productionLinks : customerLinks
+  const links = portal === "office"
+    ? [{ to: "/office/orders", label: "Orders", show: true }]
+    : portal === "production"
+      ? [
+          { to: "/production/orders", label: "Orders", show: user.role !== "delivery" },
+          { to: "/production/deliveries", label: "Deliveries", show: canDeliver(user.role) },
+        ]
+      : [{ to: "/portal", label: "Your orders", show: true }]
   const portalName = portal === "office" ? "Office" : portal === "production" ? "Production" : "Customer"
 
   return (
@@ -71,7 +45,7 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
         </div>
         <nav className="side-nav">
           {links.filter((link) => link.show).map((link) => (
-            <NavLink key={link.to} to={link.to} end={link.end} className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
+            <NavLink key={link.to} to={link.to} className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
               {link.label}
             </NavLink>
           ))}
@@ -117,9 +91,9 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
           <div className="user-chip">
             <strong>{user.name}</strong>
             <span>{user.title}</span>
-            <span className={desk.mode === "shared" ? "live" : "live local"}>{desk.mode === "shared" ? "Live shared books" : "This browser only"}</span>
+            <span className="live">Live shared books</span>
           </div>
-          <button type="button" className="btn small" onClick={desk.logout}>Sign out</button>
+          <button type="button" className="btn small" onClick={() => void desk.logout()}>Sign out</button>
         </header>
         {desk.notice ? <div className="page" style={{ paddingBottom: 0 }}><p className="banner">{desk.notice} <button type="button" className="btn small" onClick={desk.dismissNotice}>Dismiss</button></p></div> : null}
         <main id="content">

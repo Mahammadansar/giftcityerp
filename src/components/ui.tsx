@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react"
-import { COMPANY, formatDate, ITEM_LABEL, itemTone, orderMoney, payLabel, payState, qar } from "../domain.ts"
-import type { Db, LineDraft, Order, OrderItem } from "../types.ts"
+import { COMPANY, formatDate, ITEM_LABEL, itemTone, payLabel, payTone, qar } from "../domain.ts"
+import type { OrderDetailView, OrderItemView } from "../shared/api.ts"
+import type { LineDraft } from "../types.ts"
 
 export function Mark() {
   return (
@@ -49,44 +50,33 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
   )
 }
 
-export function Meter({ label, value, max }: { label: string; value: number; max: number }) {
-  return (
-    <div className="meter">
-      <span>{label}</span>
-      <div><i style={{ width: `${max ? Math.min(100, (value / max) * 100) : 0}%` }} /></div>
-      <strong>{value}</strong>
-    </div>
-  )
-}
-
-export function MoneyCard({ db, order }: { db: Db; order: Order }) {
-  const money = orderMoney(order)
-  const paid = db.payments.filter((payment) => payment.orderId === order.id).reduce((sum, payment) => sum + payment.amount, 0)
-  const due = Math.max(0, money.total - paid)
-  const state = payState(db, order)
+export function MoneyCard({ order }: { order: OrderDetailView }) {
+  const { money, payStatus } = order
+  if (!money || !payStatus) return null
   return (
     <section className="money-card">
-      <Pill tone={state === "paid" ? "good" : state === "partial" ? "warn" : "bad"}>{payLabel(state)}</Pill>
+      <Pill tone={payTone(payStatus)}>{payLabel(payStatus)}</Pill>
       <strong>{qar(money.total)}</strong>
       <span>Total order value · {order.id}</span>
       <dl>
-        <div><dt>Collected</dt><dd>{qar(paid)}</dd></div>
-        <div><dt>Pending payment</dt><dd>{qar(due)}</dd></div>
+        <div><dt>Collected</dt><dd>{qar(money.paid)}</dd></div>
+        <div><dt>Pending payment</dt><dd>{qar(money.pending)}</dd></div>
       </dl>
-      <div className="pay-bar" aria-hidden="true"><span style={{ width: `${money.total ? Math.min(100, (paid / money.total) * 100) : 0}%` }} /></div>
-      <p className="muted">Collected includes advances and later receipts. Estimated gross profit {qar(money.profit)}.</p>
+      <div className="pay-bar" aria-hidden="true"><span style={{ width: `${money.total ? Math.min(100, (money.paid / money.total) * 100) : 0}%` }} /></div>
+      <p className="muted">Collected includes advances and later receipts.{money.profit === undefined ? "" : ` Estimated gross profit ${qar(money.profit)}.`}</p>
     </section>
   )
 }
 
-export function ProductTrack({ items, showPrices }: { items: OrderItem[]; showPrices: boolean }) {
+/** A price shows only when the server sent one. */
+export function ProductTrack({ items }: { items: OrderItemView[] }) {
   return (
     <ol className="track">
       {items.map((item) => (
         <li key={item.id}>
           <div>
             <strong>{item.qty} × {item.name}</strong>
-            <span className="muted">{item.technique}{showPrices ? ` · ${qar(item.unitPrice)} each` : ""}</span>
+            <span className="muted">{item.technique}{item.unitPrice === undefined ? "" : ` · ${qar(item.unitPrice)} each`}</span>
             {item.shortage ? <p className="shortage">{item.shortage}</p> : null}
           </div>
           <Pill tone={itemTone(item.stage)}>{ITEM_LABEL[item.stage]}</Pill>
@@ -113,7 +103,7 @@ export function DocumentSheet({
   date: string
   party: string
   address: string
-  lines: LineDraft[]
+  lines: Pick<LineDraft, "name" | "qty" | "unitPrice" | "technique">[]
   discount: number
   vatRate: number
   paid?: number

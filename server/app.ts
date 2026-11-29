@@ -1,0 +1,47 @@
+import express, { type ErrorRequestHandler } from "express"
+import { canManage } from "../src/shared/permissions.ts"
+import { authRoutes, requireAuth, requireRole } from "./auth.ts"
+import { orderRoutes } from "./orders.ts"
+import { seedAll } from "./seed.ts"
+import { Problem } from "./validate.ts"
+
+export const app = express()
+app.disable("x-powered-by")
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store")
+  next()
+})
+
+// Login is the one open route. logout and me carry their own requireAuth.
+app.use("/api/auth", express.json({ limit: "10kb" }), authRoutes)
+
+// Everything below needs a session. New routes belong after this line, with a requireRole where roles differ.
+app.use("/api", requireAuth)
+
+app.use("/api/orders", orderRoutes)
+
+// Restores the sample company.
+app.post("/api/db/reset", requireRole(canManage, "Only the owner or admin can restore the sample data."), (_req, res) => {
+  seedAll()
+  res.json({ ok: true })
+})
+
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "No such route." })
+})
+
+const onError: ErrorRequestHandler = (error, _req, res, next) => {
+  if (res.headersSent) {
+    next(error)
+    return
+  }
+  if (error instanceof Problem) {
+    res.status(error.status).json({ error: error.message })
+    return
+  }
+  const status = Number((error as { status?: number }).status) || 500
+  if (status >= 500) console.error(error)
+  const message = status === 413 ? "That upload is too large." : status >= 500 ? "The server could not do that. Try again." : "That request could not be read. Check that it is valid JSON."
+  res.status(status).json({ error: message })
+}
+app.use(onError)

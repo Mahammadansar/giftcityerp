@@ -6,7 +6,8 @@ import {
   shiftDate,
   todayISO,
 } from "../domain.ts"
-import type { Activity, Customer, Db, Delivery, Expense, Order, OrderItem, Payment, Purchase, Quotation, StockItem, StockMove, Supplier, Task, User } from "../types.ts"
+import { DEMO_USERS } from "./demo.ts"
+import type { Activity, Customer, Db, Delivery, Expense, Order, OrderItem, Payment, Purchase, Quotation, StockItem, StockMove, Supplier, Task } from "../types.ts"
 
 const year = new Date().getFullYear()
 const gc = (n: number) => `GC-${year}-${String(n).padStart(5, "0")}`
@@ -29,21 +30,6 @@ function line(
 
 export function seedDb(): Db {
   const today = todayISO()
-  const users: User[] = [
-    { id: "u-ceo", name: "Layla Al-Thani", email: "layla@giftcity.qa", password: "giftcity", role: "ceo", title: "CEO / Owner" },
-    { id: "u-admin", name: "Yousef Al-Emadi", email: "yousef@giftcity.qa", password: "giftcity", role: "admin", title: "Administrator" },
-    { id: "u-sales", name: "Nora Al-Kuwari", email: "nora@giftcity.qa", password: "giftcity", role: "sales_manager", title: "Sales Manager" },
-    { id: "u-exec", name: "Hamad Al-Sulaiti", email: "hamad@giftcity.qa", password: "giftcity", role: "sales_executive", title: "Sales Executive" },
-    { id: "u-acc", name: "Mariam Hassan", email: "mariam@giftcity.qa", password: "giftcity", role: "accountant", title: "Accountant" },
-    { id: "u-pm", name: "Khalid Al-Mannai", email: "khalid@giftcity.qa", password: "giftcity", role: "production_manager", title: "Production Manager" },
-    { id: "u-des", name: "Aisha Khan", email: "aisha@giftcity.qa", password: "giftcity", role: "designer", title: "Designer" },
-    { id: "u-floor", name: "Ravi Menon", email: "ravi@giftcity.qa", password: "giftcity", role: "production_staff", title: "Production Staff" },
-    { id: "u-del", name: "Saoud Al-Kaabi", email: "saoud@giftcity.qa", password: "giftcity", role: "delivery", title: "Delivery Staff" },
-    { id: "u-store", name: "Noor Al-Sayed", email: "noor@giftcity.qa", password: "giftcity", role: "store_manager", title: "Store Manager" },
-    { id: "u-faisal", name: "Faisal Rahman", email: "faisal@abctrading.qa", password: "giftcity", role: "customer", title: "ABC Trading Company", customerId: "c-abc" },
-    { id: "u-sara", name: "Sara Al-Thani", email: "sara@katara.net", password: "giftcity", role: "customer", title: "Katara Hospitality", customerId: "c-kat" },
-  ]
-
   const customers: Customer[] = [
     { id: "c-abc", company: "ABC Trading Company", contact: "Faisal Rahman", phone: "+974 5551 2201", email: "faisal@abctrading.qa", address: "Office 904, West Bay Tower, Doha", sector: "Trading", salespersonId: "u-exec" },
     { id: "c-qa", company: "Qatar Airways Corporate", contact: "Hessa Al-Nasr", phone: "+974 4010 8800", email: "hessa@qatarairways.qa", address: "Qatar Airways HQ, Doha", sector: "Aviation", salespersonId: "u-sales" },
@@ -300,7 +286,7 @@ export function seedDb(): Db {
   return {
     version: DB_VERSION,
     revision: 0,
-    users,
+    users: DEMO_USERS.map((user) => ({ ...user })),
     customers,
     orders,
     quotations,
