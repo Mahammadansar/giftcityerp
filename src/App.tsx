@@ -4,6 +4,7 @@ import { homeFor } from "./domain.ts"
 import { Login } from "./pages/Login.tsx"
 import { OrderDetail } from "./pages/office/OrderDetail.tsx"
 import { Orders } from "./pages/office/Orders.tsx"
+import { Payments } from "./pages/office/Payments.tsx"
 import { PortalOrder } from "./pages/portal/Order.tsx"
 import { Deliveries } from "./pages/production/Deliveries.tsx"
 import { WorkOrder } from "./pages/production/WorkOrder.tsx"
@@ -26,6 +27,7 @@ export default function App() {
         <Route index element={<Navigate to="orders" replace />} />
         <Route path="orders" element={<Orders base="/office" />} />
         <Route path="orders/:id" element={<OrderDetail />} />
+        <Route path="payments" element={<Payments />} />
       </Route>
       <Route path="/production" element={user ? <Shell portal="production" /> : <Navigate to="/login" replace />}>
         <Route index element={<ProductionHome />} />

@@ -1,7 +1,8 @@
 import express, { type ErrorRequestHandler } from "express"
-import { canManage } from "../src/shared/permissions.ts"
+import { canManage, canOpenPayments } from "../src/shared/permissions.ts"
 import { authRoutes, requireAuth, requireRole } from "./auth.ts"
 import { orderRoutes } from "./orders.ts"
+import { paymentRoutes } from "./payments.ts"
 import { seedAll } from "./seed.ts"
 import { Problem } from "./validate.ts"
 
@@ -19,6 +20,8 @@ app.use("/api/auth", express.json({ limit: "10kb" }), authRoutes)
 app.use("/api", requireAuth)
 
 app.use("/api/orders", orderRoutes)
+// A read-only overview. Payments are recorded under their order.
+app.use("/api/payments", requireRole(canOpenPayments, "Your role cannot open the payments page."), paymentRoutes)
 
 // Restores the sample company.
 app.post("/api/db/reset", requireRole(canManage, "Only the owner or admin can restore the sample data."), (_req, res) => {

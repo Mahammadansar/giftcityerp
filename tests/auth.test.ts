@@ -49,6 +49,7 @@ describe("sessions", () => {
     ["post", "/api/auth/logout"],
     ["get", "/api/orders"],
     ["post", "/api/orders"],
+    ["get", "/api/payments"],
     ["post", "/api/db/reset"],
   ] as const)("a missing session gets 401 from %s %s", async (method, url) => {
     const response = await request(app)[method](url).expect(401)

@@ -32,6 +32,24 @@ export interface OrderSummary extends OrderBase {
   delivery: Pick<Delivery, "status" | "driver"> | null
 }
 
+/** One order's balance on the payments page. */
+export interface BalanceRow {
+  id: string
+  company: string
+  total: number
+  paid: number
+  pending: number
+  payStatus: PayState
+}
+
+/** GET /api/payments. */
+export interface PaymentsView {
+  outstanding: number
+  orders: BalanceRow[]
+  /** The latest payments, newest first. */
+  receipts: (Payment & { company: string })[]
+}
+
 /** One order in full, returned by GET /api/orders/:id and by every change. */
 export interface OrderDetailView extends OrderBase {
   delivery: Delivery | null

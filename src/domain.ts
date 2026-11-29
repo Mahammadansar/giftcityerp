@@ -178,9 +178,11 @@ export function formatWhen(iso: string) {
   })
 }
 
+/** Shows fils only when there are some, so an exact balance can be read and paid. */
 export function qar(value: number) {
-  const rounded = Math.round(value)
-  const abs = Math.abs(rounded).toLocaleString("en-US")
+  const rounded = inFils(value) / 100
+  const decimals = Number.isInteger(rounded) ? 0 : 2
+  const abs = Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
   return rounded < 0 ? `−QAR ${abs}` : `QAR ${abs}`
 }
 
@@ -235,13 +237,20 @@ export function qcPassed(qc: QcCheck) {
   return qc.design && qc.quantity && qc.logo && qc.print && qc.damage && qc.packaging
 }
 
+/** Whole fils (100 to a riyal). Money is added and compared in fils, so no fraction is left over. */
+function inFils(value: number) {
+  return Math.round(value * 100)
+}
+
+/** All results are in QAR, to whole fils. VAT is rounded half up. */
 export function orderMoney(order: Order) {
-  const gross = order.items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0)
-  const net = Math.max(0, gross - order.discount)
-  const vat = net * (order.vatRate / 100)
+  const gross = order.items.reduce((sum, item) => sum + item.qty * inFils(item.unitPrice), 0)
+  const net = Math.max(0, gross - inFils(order.discount))
+  // The rate has up to two decimals, so both factors are whole numbers and a half rounds up exactly.
+  const vat = Math.round((net * Math.round(order.vatRate * 100)) / 10_000)
   const total = net + vat
-  const cost = order.items.reduce((sum, item) => sum + item.qty * item.unitCost, 0)
-  return { gross, net, vat, total, cost, profit: total - cost }
+  const cost = order.items.reduce((sum, item) => sum + item.qty * inFils(item.unitCost), 0)
+  return { gross: gross / 100, net: net / 100, vat: vat / 100, total: total / 100, cost: cost / 100, profit: (total - cost) / 100 }
 }
 
 export function quoteMoney(quote: Quotation) {
@@ -251,18 +260,18 @@ export function quoteMoney(quote: Quotation) {
 }
 
 export function collected(db: Db, orderId: string) {
-  return db.payments.filter((payment) => payment.orderId === orderId).reduce((sum, payment) => sum + payment.amount, 0)
+  return db.payments.filter((payment) => payment.orderId === orderId).reduce((sum, payment) => sum + inFils(payment.amount), 0) / 100
 }
 
 export function pendingOf(db: Db, order: Order) {
-  return Math.max(0, orderMoney(order).total - collected(db, order.id))
+  return Math.max(0, inFils(orderMoney(order).total) - inFils(collected(db, order.id))) / 100
 }
 
 export function payState(db: Db, order: Order): PayState {
   const paid = collected(db, order.id)
   const total = orderMoney(order).total
   if (paid <= 0) return "unpaid"
-  if (paid + 0.5 >= total) return "paid"
+  if (paid >= total) return "paid"
   return "partial"
 }
 

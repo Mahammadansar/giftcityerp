@@ -2,7 +2,7 @@
 
 Order desk for a corporate gifts company in Qatar. The office, the production floor, and the customer all work from the same orders.
 
-The app is being rebuilt module by module. **Orders** is the first module with screens.
+The app is being rebuilt module by module. **Orders** and **Payments** have screens so far.
 
 ## Run it
 
@@ -113,6 +113,17 @@ The Deliveries screen can also record proof and close a ready order in one step.
 
 The server applies these rules, so a hidden value is never sent to the browser. The rules live in `src/shared/permissions.ts`, and the screens use the same file.
 
+## The Payments module
+
+`/office/payments` shows what is still outstanding, each order's total, paid, pending, and status, and the 12 latest receipts. Filter by Unpaid, Partially paid, or Fully paid. A row opens the order, where payments are recorded.
+
+The CEO, admin, sales manager, and accountant can open this page. Sales executives record and see payments on their own order pages.
+
+- Totals are rounded to whole fils, with VAT rounded half up.
+- An order is **Fully paid** only when nothing is pending. There is no tolerance.
+- A payment cannot be more than the pending balance or dated in the future. Without a date, it is dated today.
+- A recorded payment cannot be edited or removed.
+
 ## API
 
 Sign in first. Passwords are stored as bcrypt hashes, and the session is an httpOnly cookie.
@@ -132,6 +143,7 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `POST /api/orders/:id/deliver` | Driver and proof, then closes the order |
 | `POST /api/orders/:id/override-stage` | `stage`. CEO and admin only |
 | `POST /api/orders/from-quotation/:quoteId` | The quotation must be approved |
+| `GET /api/payments` | Outstanding total, balances, and latest receipts. CEO, admin, sales manager, and accountant |
 | `POST /api/db/reset` | Restores the sample data. CEO and admin only |
 
 Money is in QAR in requests and responses, and stored as whole fils (100 to one riyal). Errors are `{ "error": "..." }` with a message that can be shown as it is. Every change made through the API is written to the `activities` table.
@@ -144,10 +156,11 @@ Money is in QAR in requests and responses, and stored as whole fils (100 to one 
 | `src/pages/`, `src/components/` | Screens |
 | `src/domain.ts`, `src/mutations.ts` | Business rules, used by the server |
 | `src/shared/` | Permission rules and API types, used by both sides |
-| `tests/` | Vitest and Supertest tests for totals, blockers, role access, and sign-in |
+| `tests/` | Vitest and Supertest tests for totals, payments, blockers, role access, and sign-in |
 
 ## Not built yet
 
-- Quotations, customers, stock, purchases, expenses, tasks, reports, and alerts have no screens. Some of their data is seeded. The earlier screens are in commit `ab1b32c`.
+- Quotations, customers, stock, purchases, expenses (including supplier bills), tasks, reports, and alerts have no screens. Some of their data is seeded. The earlier screens are in commit `ab1b32c`.
 - Order details such as discount and delivery date can be changed through the API but have no editing screen.
+- There is no way to correct or refund a wrong payment.
 - This is not ready for production: sign-in has no rate limit, the session cookie is marked `Secure` only when `NODE_ENV=production`, and the sign-in page shows the demo accounts.

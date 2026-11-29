@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { formatDate, isOverdue, payLabel, payTone, qar, STAGE_LABEL, STAGES, stageTone, todayISO, shiftDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
@@ -6,7 +6,7 @@ import { useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
 import { canSeeMoney, canSell } from "../../shared/permissions.ts"
 import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
-import { Drawer, Field, Pill } from "../../components/ui.tsx"
+import { Chip, Drawer, Field, Pill } from "../../components/ui.tsx"
 import type { LineDraft, PayState } from "../../types.ts"
 
 type DraftLine = LineDraft & { key: string }
@@ -154,10 +154,6 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
       {open ? <OrderDrawer onClose={() => setOpen(false)} onSaved={reload} /> : null}
     </div>
   )
-}
-
-function Chip({ on, tone, onClick, children }: { on: boolean; tone?: "bad"; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className={`chip${on ? " on" : ""}${tone ? ` ${tone}` : ""}`} aria-pressed={on} onClick={onClick}>{children}</button>
 }
 
 function DeliveryDate({ order, today }: { order: OrderSummary; today: string }) {

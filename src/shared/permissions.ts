@@ -33,6 +33,11 @@ export function canRecordPayment(role: Role) {
   return canSell(role) || role === "accountant"
 }
 
+/** The company-wide payments page. Others see payments only on the orders they can open. */
+export function canOpenPayments(role: Role) {
+  return role === "ceo" || role === "admin" || role === "sales_manager" || role === "accountant"
+}
+
 export function canReport(role: Role) {
   return role === "ceo" || role === "admin" || role === "sales_manager" || role === "accountant"
 }

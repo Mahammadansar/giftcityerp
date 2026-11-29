@@ -20,6 +20,11 @@ export function Pill({ tone, children }: { tone: string; children: ReactNode }) 
   return <span className={`pill ${tone}`}>{children}</span>
 }
 
+/** A filter button that stays pressed while its filter is on. */
+export function Chip({ on, tone, onClick, children }: { on: boolean; tone?: "bad"; onClick: () => void; children: ReactNode }) {
+  return <button type="button" className={`chip${on ? " on" : ""}${tone ? ` ${tone}` : ""}`} aria-pressed={on} onClick={onClick}>{children}</button>
+}
+
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="field">
