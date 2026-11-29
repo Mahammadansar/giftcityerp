@@ -1,6 +1,5 @@
 import type {
   ArtworkStatus,
-  Customer,
   Db,
   Delivery,
   ItemStage,
@@ -12,8 +11,9 @@ import type {
   QcFlag,
   Quotation,
   Role,
-  User,
 } from "./types.ts"
+
+export * from "./shared/permissions.ts"
 
 export const DB_VERSION = 2
 
@@ -272,7 +272,7 @@ export function payLabel(state: PayState) {
   return "Unpaid"
 }
 
-export function isOverdue(order: Order, today = todayISO()) {
+export function isOverdue(order: Pick<Order, "stage" | "deliveryDate">, today = todayISO()) {
   return order.stage !== "delivered" && order.deliveryDate < today
 }
 
@@ -329,94 +329,6 @@ export function nextActionLabel(stage: OrderStage) {
 
 export function machineStage(technique: string): ItemStage {
   return MANUFACTURING.has(technique) ? "manufacturing" : "printing"
-}
-
-export function canOffice(role: Role) {
-  return ["ceo", "admin", "sales_manager", "sales_executive", "accountant", "store_manager"].includes(role)
-}
-
-export function canStock(role: Role) {
-  return role === "ceo" || role === "admin" || role === "store_manager" || role === "accountant"
-}
-
-export function canBuy(role: Role) {
-  return role === "ceo" || role === "admin" || role === "store_manager"
-}
-
-export function canExpense(role: Role) {
-  return role === "ceo" || role === "admin" || role === "accountant"
-}
-
-export function canProduction(role: Role) {
-  return ["ceo", "admin", "production_manager", "designer", "production_staff", "delivery"].includes(role)
-}
-
-export function canSell(role: Role) {
-  return role === "ceo" || role === "admin" || role === "sales_manager" || role === "sales_executive"
-}
-
-export function canRecordPayment(role: Role) {
-  return canSell(role) || role === "accountant"
-}
-
-export function canReport(role: Role) {
-  return role === "ceo" || role === "admin" || role === "sales_manager" || role === "accountant"
-}
-
-export function canSeePrices(role: Role) {
-  return canOffice(role) || role === "production_manager"
-}
-
-export function canQc(role: Role) {
-  return role === "ceo" || role === "admin" || role === "production_manager"
-}
-
-export function canDeliver(role: Role) {
-  return role === "ceo" || role === "admin" || role === "production_manager" || role === "delivery"
-}
-
-export function canAdvance(role: Role, stage: OrderStage) {
-  const desk = role === "ceo" || role === "admin" || role === "production_manager"
-  const floor = desk || role === "production_staff"
-  const design = floor || role === "designer"
-  const sales = canSell(role) || desk
-  const van = desk || role === "delivery"
-  if (stage === "confirmed") return sales
-  if (stage === "design") return design
-  if (stage === "artwork_approved") return desk || role === "designer"
-  if (stage === "materials" || stage === "production" || stage === "packing") return floor
-  if (stage === "qc") return desk
-  if (stage === "ready" || stage === "out_for_delivery") return van
-  return false
-}
-
-export function homeFor(user: User) {
-  if (user.role === "customer") return "/portal"
-  if (user.role === "store_manager") return "/office/stock"
-  if (user.role === "delivery") return "/production/deliveries"
-  if (canOffice(user.role)) return "/office"
-  return "/production"
-}
-
-export function scopeOrders(db: Db, user: User) {
-  if (user.role === "sales_executive") return db.orders.filter((order) => order.salespersonId === user.id)
-  return db.orders
-}
-
-export function scopeCustomers(db: Db, user: User): Customer[] {
-  if (user.role === "sales_executive") return db.customers.filter((customer) => customer.salespersonId === user.id)
-  return db.customers
-}
-
-export function scopeQuotes(db: Db, user: User) {
-  if (user.role === "sales_executive") return db.quotations.filter((quote) => quote.salespersonId === user.id)
-  return db.quotations
-}
-
-export function scopePayments(db: Db, user: User) {
-  if (user.role !== "sales_executive") return db.payments
-  const ids = new Set(scopeOrders(db, user).map((order) => order.id))
-  return db.payments.filter((payment) => ids.has(payment.orderId))
 }
 
 export function salesPeople(db: Db) {

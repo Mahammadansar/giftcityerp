@@ -8,6 +8,8 @@ import {
   canQc,
   canRecordPayment,
   canSell,
+  canSetArtwork,
+  canSetItemStage,
   collected,
   doneQc,
   emptyQc,
@@ -261,6 +263,42 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
   return { db: act({ ...db, orders: [order, ...db.orders] }, user, order.id, `Opened order ${order.id} for ${owned.company}.`) }
 }
 
+export type OrderDetails = Partial<Pick<Order, "deliveryDate" | "discount" | "vatRate" | "instructions" | "address" | "productionTeam">>
+
+const DETAIL_LABEL: Record<keyof OrderDetails, string> = {
+  deliveryDate: "delivery date",
+  discount: "discount",
+  vatRate: "VAT rate",
+  instructions: "instructions",
+  address: "address",
+  productionTeam: "production team",
+}
+
+export function updateOrderDetails(db: Db, user: User, orderId: string, input: OrderDetails): Mutation {
+  if (!canSell(user.role)) return { error: "Your role cannot edit order details." }
+  const order = db.orders.find((row) => row.id === orderId)
+  if (!order) return { error: "Order not found." }
+  if (user.role === "sales_executive" && order.salespersonId !== user.id) return { error: "This order is not on your book." }
+  if (order.stage === "delivered") return { error: "This order is delivered, so its details can no longer change." }
+  const updated: Order = { ...order, ...input }
+  updated.instructions = updated.instructions.trim()
+  updated.address = updated.address.trim()
+  updated.productionTeam = updated.productionTeam.trim() || "Unassigned"
+  if (!updated.deliveryDate) return { error: "Choose a delivery date." }
+  if (!updated.address) return { error: "Enter the delivery address." }
+  const changes = (Object.keys(DETAIL_LABEL) as (keyof OrderDetails)[]).filter((key) => updated[key] !== order[key])
+  if (!changes.length) return { db }
+  if (changes.includes("discount") || changes.includes("vatRate")) {
+    const money = orderMoney(updated)
+    if (updated.discount > money.gross) return { error: "The discount cannot be more than the value of the products." }
+    const paid = collected(db, order.id)
+    if (money.total + 0.5 < paid) return { error: `${qar(paid)} is already collected, so the total cannot drop below that.` }
+  }
+  // Long text is named in the log, short values are shown before and after.
+  const summary = changes.map((key) => (key === "instructions" || key === "address" ? DETAIL_LABEL[key] : `${DETAIL_LABEL[key]} from ${order[key]} to ${updated[key]}`)).join(", ")
+  return { db: act(replaceOrder(db, updated), user, order.id, `Changed ${summary} on ${order.id}.`) }
+}
+
 export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
   if (!canRecordPayment(user.role)) return { error: "Your role cannot record payments." }
   const order = db.orders.find((row) => row.id === input.orderId)
@@ -286,8 +324,7 @@ export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
 }
 
 export function setArtwork(db: Db, user: User, orderId: string, status: ArtworkStatus, note?: string): Mutation {
-  const allowed = user.role === "ceo" || user.role === "admin" || user.role === "production_manager" || user.role === "designer" || user.role === "sales_manager" || user.role === "sales_executive" || user.role === "customer"
-  if (!allowed) return { error: "Your role cannot update artwork." }
+  if (!canSetArtwork(user.role)) return { error: "Your role cannot update artwork." }
   if (user.role === "customer" && status !== "approved") return { error: "You can approve the artwork. The studio locks it after that." }
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
@@ -311,8 +348,7 @@ export function setArtwork(db: Db, user: User, orderId: string, status: ArtworkS
 }
 
 export function setItemStage(db: Db, user: User, orderId: string, itemId: string, stage: ItemStage): Mutation {
-  const allowed = user.role === "ceo" || user.role === "admin" || user.role === "production_manager" || user.role === "production_staff" || user.role === "designer"
-  if (!allowed) return { error: "Your role cannot update product progress." }
+  if (!canSetItemStage(user.role)) return { error: "Your role cannot update product progress." }
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
   if (user.role === "designer" && stage !== "design" && stage !== "pending") {

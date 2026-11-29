@@ -1,87 +1,177 @@
-import { useMemo, useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { CATALOG, customerName, formatDate, isOverdue, payLabel, payState, payTone, personName, qar, salesPeople, scopeCustomers, scopeOrders, STAGE_LABEL, stageTone, todayISO, canSell, shiftDate } from "../../domain.ts"
-import { addOrder } from "../../mutations.ts"
-import { useBooks } from "../../store.tsx"
+import { formatDate, isOverdue, payLabel, payTone, qar, STAGE_LABEL, STAGES, stageTone, todayISO, shiftDate } from "../../domain.ts"
+import { explain } from "../../api.ts"
+import { useUser } from "../../store.tsx"
+import { useResource } from "../../useResource.ts"
+import { canSeeMoney, canSell } from "../../shared/permissions.ts"
+import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
 import { Drawer, Field, Pill } from "../../components/ui.tsx"
-import type { LineDraft, OrderStage } from "../../types.ts"
+import type { LineDraft, PayState } from "../../types.ts"
 
 type DraftLine = LineDraft & { key: string }
 
-export function Orders() {
-  const { db, user } = useBooks()
+const PAY_FILTERS: PayState[] = ["unpaid", "partial", "paid"]
+
+/** base picks where a row opens: the office record, the floor's work order, or the customer's page. */
+export function Orders({ base }: { base: "/office" | "/production" | "/portal" }) {
+  const { user } = useUser()
   const [params, setParams] = useSearchParams()
-  const q = params.get("q") ?? ""
-  const [stage, setStage] = useState<OrderStage | "all">("all")
   const [open, setOpen] = useState(false)
+  const { data, loadError, reload } = useResource<{ orders: OrderSummary[] }>("/orders")
   const today = todayISO()
-  const orders = scopeOrders(db, user)
-  const visible = orders.filter((order) => {
-    const company = customerName(db, order.customerId).toLowerCase()
-    const haystack = `${order.id} ${company} ${order.items.map((item) => item.name).join(" ")}`.toLowerCase()
-    const matchesQuery = !q || haystack.includes(q.toLowerCase())
-    const matchesStage = stage === "all" || order.stage === stage
-    return matchesQuery && matchesStage
-  })
+  const showMoney = canSeeMoney(user.role)
+  const mine = base === "/portal"
+  const orderPath = (id: string) => (mine ? `/portal/orders/${id}` : `${base}/orders/${id}`)
+
+  // Filters live in the address, so they survive opening an order and coming back.
+  const q = params.get("q") ?? ""
+  const stage = STAGES.find((key) => key === params.get("stage"))
+  const pay = showMoney ? PAY_FILTERS.find((key) => key === params.get("pay")) : undefined
+  const late = params.get("late") === "1"
+  const filtered = Boolean(q || stage || pay || late)
+
+  function setFilter(key: "q" | "stage" | "pay" | "late", value: string | undefined) {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+
+  const orders = data?.orders ?? []
+  const needle = q.trim().toLowerCase()
+  const visible = orders.filter(
+    (order) =>
+      (!needle || `${order.id} ${order.customer?.company ?? ""}`.toLowerCase().includes(needle)) &&
+      (!stage || order.stage === stage) &&
+      (!pay || order.payStatus === pay) &&
+      (!late || isOverdue(order, today)),
+  )
+  const lateCount = orders.filter((order) => isOverdue(order, today)).length
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Orders</h1>
-          <p className="sub">One order can carry several products. The floor tracks each line on its own.</p>
+          <h1>{mine ? "Your orders" : "Orders"}</h1>
+          <p className="sub">{data ? `${visible.length} of ${orders.length} orders` : " "}</p>
         </div>
         {canSell(user.role) ? <button type="button" className="btn primary" onClick={() => setOpen(true)}>New order</button> : null}
       </header>
-      <div className="filters">
-        <input className="search" style={{ marginLeft: 0 }} placeholder="Filter this list" value={q} onChange={(event) => {
-          const next = new URLSearchParams(params)
-          if (event.target.value) next.set("q", event.target.value)
-          else next.delete("q")
-          setParams(next, { replace: true })
-        }} aria-label="Filter orders" />
-        <select value={stage} onChange={(event) => setStage(event.target.value as OrderStage | "all")} aria-label="Stage">
-          <option value="all">All stages</option>
-          {Object.entries(STAGE_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
+
+      <div className="toolbar">
+        <input
+          type="search"
+          className="search"
+          placeholder={mine ? "Search by order number" : "Search by order number or customer"}
+          aria-label="Search orders"
+          value={q}
+          onChange={(event) => setFilter("q", event.target.value)}
+        />
+        <div className="chips" role="group" aria-label="Stage">
+          <Chip on={!stage} onClick={() => setFilter("stage", undefined)}>All stages</Chip>
+          {STAGES.map((key) => (
+            <Chip key={key} on={stage === key} onClick={() => setFilter("stage", stage === key ? undefined : key)}>{STAGE_LABEL[key]}</Chip>
+          ))}
+        </div>
+        <div className="chips" role="group" aria-label="Payment and lateness">
+          {showMoney
+            ? PAY_FILTERS.map((key) => (
+                <Chip key={key} on={pay === key} onClick={() => setFilter("pay", pay === key ? undefined : key)}>{payLabel(key)}</Chip>
+              ))
+            : null}
+          <Chip on={late} tone="bad" onClick={() => setFilter("late", late ? undefined : "1")}>Late{data ? ` (${lateCount})` : ""}</Chip>
+          {filtered ? <button type="button" className="link" onClick={() => setParams({}, { replace: true })}>Clear filters</button> : null}
+        </div>
       </div>
-      <div className="table-wrap card">
-        <table className="table">
-          <thead>
-            <tr><th>Order</th><th>Customer</th><th>Products</th><th>Value</th><th>Payment</th><th>Stage</th><th>Delivery</th><th>Sales</th></tr>
-          </thead>
-          <tbody>
-            {visible.map((order) => {
-              const money = order.items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0) - order.discount
-              const state = payState(db, order)
-              return (
-                <tr key={order.id}>
-                  <td><Link to={`/office/orders/${order.id}`}><strong>{order.id}</strong></Link><div className="muted">{formatDate(order.createdAt)}</div></td>
-                  <td>{customerName(db, order.customerId)}</td>
-                  <td><ul className="mini-lines">{order.items.map((item) => <li key={item.id}>{item.qty} × {item.name}</li>)}</ul></td>
-                  <td>{qar(money)}</td>
-                  <td><Pill tone={payTone(state)}>{payLabel(state)}</Pill></td>
-                  <td><Pill tone={stageTone(order.stage)}>{STAGE_LABEL[order.stage]}</Pill></td>
-                  <td className={isOverdue(order, today) ? "late" : ""}>{formatDate(order.deliveryDate)}</td>
-                  <td>{personName(db, order.salespersonId)}</td>
+
+      {data && loadError ? <p className="banner" role="alert">{loadError} Showing the last saved list.</p> : null}
+
+      {!data ? (
+        <div className="card state" role={loadError ? "alert" : "status"}>
+          <strong>{loadError || "Loading orders…"}</strong>
+          {loadError ? <button type="button" className="btn primary" onClick={() => void reload()}>Try again</button> : null}
+        </div>
+      ) : !visible.length ? (
+        <div className="card state">
+          <strong>{orders.length ? "No orders match these filters." : "No orders yet."}</strong>
+          {orders.length ? <button type="button" className="btn" onClick={() => setParams({}, { replace: true })}>Clear filters</button> : null}
+        </div>
+      ) : (
+        <>
+          <div className="table-wrap card orders-table">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  {mine ? null : <th>Customer</th>}
+                  <th>Delivery date</th>
+                  <th>Stage</th>
+                  {showMoney ? <><th className="num">Total</th><th>Paid status</th></> : null}
                 </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        {!visible.length ? <p className="empty">No orders match this filter.</p> : null}
-      </div>
-      {open ? <OrderDrawer onClose={() => setOpen(false)} /> : null}
+              </thead>
+              <tbody>
+                {visible.map((order) => (
+                  <tr key={order.id}>
+                    <td><Link to={orderPath(order.id)}><strong>{order.id}</strong></Link></td>
+                    {mine ? null : <td>{order.customer?.company}</td>}
+                    <td><DeliveryDate order={order} today={today} /></td>
+                    <td><Pill tone={stageTone(order.stage)}>{STAGE_LABEL[order.stage]}</Pill></td>
+                    {showMoney ? (
+                      <>
+                        <td className="num">{order.money ? qar(order.money.total) : null}</td>
+                        <td>{order.payStatus ? <Pill tone={payTone(order.payStatus)}>{payLabel(order.payStatus)}</Pill> : null}</td>
+                      </>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="order-cards">
+            {visible.map((order) => (
+              <li key={order.id}>
+                <Link className="card" to={orderPath(order.id)}>
+                  <div className="split">
+                    <strong>{order.id}</strong>
+                    <Pill tone={stageTone(order.stage)}>{STAGE_LABEL[order.stage]}</Pill>
+                  </div>
+                  {mine ? null : <span>{order.customer?.company}</span>}
+                  <span className="muted">Deliver <DeliveryDate order={order} today={today} /></span>
+                  {order.money && order.payStatus ? (
+                    <div className="split">
+                      <strong>{qar(order.money.total)}</strong>
+                      <Pill tone={payTone(order.payStatus)}>{payLabel(order.payStatus)}</Pill>
+                    </div>
+                  ) : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {open ? <OrderDrawer onClose={() => setOpen(false)} onSaved={reload} /> : null}
     </div>
   )
 }
 
-function OrderDrawer({ onClose }: { onClose: () => void }) {
-  const { db, user, run } = useBooks()
-  const customers = scopeCustomers(db, user)
-  const people = salesPeople(db)
-  const [customerId, setCustomerId] = useState(customers[0]?.id ?? "")
-  const [salespersonId, setSalespersonId] = useState(user.role === "sales_executive" ? user.id : user.id)
+function Chip({ on, tone, onClick, children }: { on: boolean; tone?: "bad"; onClick: () => void; children: ReactNode }) {
+  return <button type="button" className={`chip${on ? " on" : ""}${tone ? ` ${tone}` : ""}`} aria-pressed={on} onClick={onClick}>{children}</button>
+}
+
+function DeliveryDate({ order, today }: { order: OrderSummary; today: string }) {
+  const late = isOverdue(order, today)
+  return <span className={late ? "late" : ""}>{formatDate(order.deliveryDate)}{late ? " · late" : ""}</span>
+}
+
+function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const { user, request } = useUser()
+  const { data: options, loadError } = useResource<OrderOptions>("/orders/options")
+  const customers = options?.customers ?? []
+  const people = options?.salespeople ?? []
+  const [pickedCustomer, setCustomerId] = useState("")
+  const [pickedPerson, setSalespersonId] = useState("")
   const [deliveryDate, setDeliveryDate] = useState(shiftDate(14))
   const [discount, setDiscount] = useState(0)
   const [instructions, setInstructions] = useState("")
@@ -89,31 +179,36 @@ function OrderDrawer({ onClose }: { onClose: () => void }) {
   const [lines, setLines] = useState<DraftLine[]>([])
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
-  const customer = customers.find((row) => row.id === customerId)
-  const total = useMemo(() => lines.reduce((sum, line) => sum + Number(line.qty) * Number(line.unitPrice), 0) - discount, [lines, discount])
+  // Until someone picks, use what the dropdown is showing.
+  const customerId = pickedCustomer || customers[0]?.id || ""
+  const salespersonId = pickedPerson || (people.some((person) => person.id === user.id) ? user.id : people[0]?.id) || ""
+  const total = lines.reduce((sum, line) => sum + Number(line.qty) * Number(line.unitPrice), 0) - discount
 
   function addLine(index: number) {
-    const source = CATALOG[index]
+    const source = options?.catalog[index]
     if (!source) return
     setLines((current) => [...current, { ...source, key: `${source.name}-${current.length}-${Date.now()}` }])
   }
 
   async function save() {
     setBusy(true)
-    const result = await run((current) => addOrder(current, user, {
-      customerId,
-      salespersonId,
-      deliveryDate,
-      discount,
-      vatRate: 0,
-      instructions,
-      address: customer?.address ?? "",
-      productionTeam: team,
-      items: lines,
-    }))
-    setBusy(false)
-    if (result.error) setError(result.error)
-    else onClose()
+    try {
+      await request("POST", "/orders", {
+        customerId,
+        // The server assigns a sales executive's own orders to them.
+        salespersonId: user.role === "sales_executive" ? undefined : salespersonId,
+        deliveryDate,
+        discount,
+        instructions,
+        productionTeam: team,
+        items: lines.map(({ key: _key, ...line }) => line),
+      })
+      onSaved()
+      onClose()
+    } catch (failure) {
+      setError(explain(failure))
+      setBusy(false)
+    }
   }
 
   return (
@@ -144,7 +239,7 @@ function OrderDrawer({ onClose }: { onClose: () => void }) {
         <Field label="Add a product">
           <select defaultValue="" onChange={(event) => { if (event.target.value) addLine(Number(event.target.value)); event.target.value = "" }}>
             <option value="">Choose from the gift list</option>
-            {CATALOG.map((item, index) => <option key={item.name} value={index}>{item.name} · {qar(item.unitPrice)}</option>)}
+            {options?.catalog.map((item, index) => <option key={item.name} value={index}>{item.name} · {qar(item.unitPrice)}</option>)}
           </select>
         </Field>
         <div className="line-editor">
@@ -158,8 +253,8 @@ function OrderDrawer({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <p>Order value before VAT: <strong>{qar(total)}</strong></p>
-        {error ? <p className="form-error">{error}</p> : null}
-        <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Confirm order"}</button>
+        {error || loadError ? <p className="form-error" role="alert">{error || loadError}</p> : null}
+        <button type="button" className="btn primary" disabled={busy || !options} onClick={() => void save()}>{busy ? "Saving…" : "Confirm order"}</button>
       </div>
     </Drawer>
   )

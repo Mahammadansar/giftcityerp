@@ -1,0 +1,451 @@
+// Orders API, backed by the SQLite tables. Business rules come from src/domain.ts and src/mutations.ts.
+import express, { Router } from "express"
+import {
+  advanceBlocker,
+  CATALOG,
+  collected,
+  customerName,
+  deliveryOf,
+  ITEM_STAGES,
+  orderMoney,
+  payState,
+  pendingOf,
+  QC_ITEMS,
+  ROLE_LABEL,
+  salesPeople,
+  STAGE_LABEL,
+  STAGES,
+  todayISO,
+} from "../src/domain.ts"
+import {
+  addOrder,
+  addPayment,
+  advanceOrder,
+  confirmDelivery,
+  convertQuotation,
+  overrideStage,
+  saveDelivery as recordDelivery,
+  setArtwork,
+  setItemStage,
+  toggleQc,
+  updateOrderDetails,
+  type DeliveryInput,
+  type Mutation,
+  type OrderInput,
+} from "../src/mutations.ts"
+import { canAdvance, canDeliver, canManage, canQc, canRecordPayment, canSeeMoney, canSeePrices, canSell, canSetArtwork, canSetItemStage, scopeCustomers, scopeOrders, scopeQuotes } from "../src/shared/permissions.ts"
+import { PAY_METHODS, type OrderDetailView, type OrderOptions, type OrderSummary } from "../src/shared/api.ts"
+import type { ArtworkStatus, Db, Order, PayState, User } from "../src/types.ts"
+import { currentUser, requireRole } from "./auth.ts"
+import { sql } from "./db.ts"
+import { activityFor, loadBooks, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./records.ts"
+import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
+
+const ARTWORK: readonly ArtworkStatus[] = ["awaiting", "in_review", "approved", "locked"]
+const PAY_STATES: readonly PayState[] = ["unpaid", "partial", "paid"]
+const DETAIL_KEYS = ["deliveryDate", "discount", "vatRate", "instructions", "address", "productionTeam"] as const
+
+const round = (value: number) => Math.round(value * 100) / 100
+
+/** An order outside the user's scope looks exactly like a missing one. */
+function findOrder(db: Db, user: User, id: string) {
+  const order = scopeOrders(db, user).find((row) => row.id === id)
+  if (!order) throw new Problem(404, "Order not found.")
+  return order
+}
+
+/** What one order looks like to one user. Money is worked out here from the full books, then removed by role. */
+function present(db: Db, user: User, order: Order) {
+  const showMoney = canSeeMoney(user.role)
+  const showCost = canSeePrices(user.role)
+  const sums = orderMoney(order)
+  const customer = db.customers.find((row) => row.id === order.customerId)
+  const salesperson = db.users.find((row) => row.id === order.salespersonId)
+  const { items, discount, vatRate, ...rest } = order
+  const money = {
+    discount,
+    vatRate,
+    money: {
+      gross: round(sums.gross),
+      discount,
+      net: round(sums.net),
+      vat: round(sums.vat),
+      total: round(sums.total),
+      paid: round(collected(db, order.id)),
+      pending: round(pendingOf(db, order)),
+      ...(showCost ? { cost: round(sums.cost), profit: round(sums.profit) } : {}),
+    },
+    payStatus: payState(db, order),
+  }
+  return {
+    ...rest,
+    items: items.map(({ unitCost, unitPrice, shortage, ...item }) => ({
+      ...item,
+      // Stock shortages are an internal note.
+      shortage: user.role === "customer" ? "" : shortage,
+      ...(showMoney ? { unitPrice } : {}),
+      ...(showCost ? { unitCost } : {}),
+    })),
+    ...(showMoney ? money : {}),
+    customer: customer ? { id: customer.id, company: customer.company, contact: customer.contact, phone: customer.phone } : null,
+    salesperson: salesperson ? { id: salesperson.id, name: salesperson.name } : null,
+  }
+}
+
+/** A list row. Only the delivery status goes along, because proof photos are large. */
+function summary(db: Db, user: User, order: Order): OrderSummary {
+  const delivery = deliveryOf(db, order.id)
+  return { ...present(db, user, order), delivery: delivery ? { status: delivery.status, driver: delivery.driver } : null }
+}
+
+/** Matches the log entries that mutations.ts writes about money, plus the sample ones. */
+const MONEY_NOTE = /QAR|discount|VAT rate|payment|recorded the advance/i
+
+function detail(db: Db, user: User, order: Order): OrderDetailView {
+  const showMoney = canSeeMoney(user.role)
+  return {
+    ...present(db, user, order),
+    payments: showMoney ? db.payments.filter((payment) => payment.orderId === order.id) : [],
+    delivery: deliveryOf(db, order.id) ?? null,
+    // The activity log names staff and internal steps, so customers do not receive it.
+    activity: user.role === "customer" ? [] : activityFor(order.id).filter((entry) => showMoney || !MONEY_NOTE.test(entry.message)),
+    // Blockers are internal instructions to staff.
+    blocker: order.stage === "delivered" || user.role === "customer" ? "" : advanceBlocker(order, db),
+  }
+}
+
+/** Runs one rule from mutations.ts. A refusal becomes an error carrying the rule's own message. */
+function apply(mutation: Mutation) {
+  if ("error" in mutation) fail(mutation.error)
+  return mutation.db
+}
+
+/** Rows the rules changed or added, compared with what was loaded. */
+function changed<T extends { id: string }>(before: T[], after: T[]) {
+  const old = new Map(before.map((row) => [row.id, JSON.stringify(row)]))
+  return after.filter((row) => old.get(row.id) !== JSON.stringify(row))
+}
+
+/**
+ * Loads, changes, and saves in one transaction, so a failed step saves nothing
+ * and two requests cannot take the same order number.
+ */
+function change(user: User, work: (db: Db) => { db: Db; orderId: string }) {
+  return sql
+    .transaction(() => {
+      const before = loadBooks()
+      const { db, orderId } = work(before)
+      for (const order of changed(before.orders, db.orders)) saveOrder(order)
+      for (const quote of changed(before.quotations, db.quotations)) saveQuotation(quote)
+      for (const delivery of changed(before.deliveries, db.deliveries)) saveDelivery(delivery)
+      // Payments are only ever added.
+      for (const payment of changed(before.payments, db.payments)) savePayment(payment)
+      // Mutations put the newest entry first. Insert oldest first.
+      for (const entry of db.activities.toReversed()) saveActivity(entry, user.id)
+      const saved = loadBooks()
+      return detail(saved, user, findOrder(saved, user, orderId))
+    })
+    .immediate()
+}
+
+function readFilters(query: unknown) {
+  const q = object(query, "The filters", ["search", "stage", "payment", "from", "to"])
+  const filters = {
+    search: q.search === undefined ? "" : text(q.search, "search", 100).trim().toLowerCase(),
+    stage: q.stage === undefined ? null : oneOf(q.stage, "stage", STAGES),
+    payment: q.payment === undefined ? null : oneOf(q.payment, "payment", PAY_STATES),
+    from: q.from === undefined ? null : date(q.from, "From date"),
+    to: q.to === undefined ? null : date(q.to, "To date"),
+  }
+  if (filters.from && filters.to && filters.from > filters.to) fail('"from" cannot be after "to".')
+  return filters
+}
+
+function readNewOrder(body: unknown): OrderInput {
+  const input = object(body, "The order", ["customerId", "salespersonId", "items", ...DETAIL_KEYS])
+  const items = list(input.items, "items").map((value, index) => {
+    const label = `Product ${index + 1}`
+    const item = object(value, label, ["name", "category", "qty", "unitPrice", "unitCost", "technique"])
+    return {
+      name: required(item.name, `${label} name`, 200),
+      category: text(item.category ?? "", `${label} category`, 100),
+      technique: text(item.technique ?? "", `${label} technique`, 100),
+      qty: wholeNumber(item.qty, `${label} quantity`),
+      unitPrice: money(item.unitPrice, `${label} unit price`),
+      unitCost: money(item.unitCost, `${label} unit cost`),
+    }
+  })
+  const discount = money(input.discount ?? 0, "Discount")
+  if (discount > items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0)) fail("The discount cannot be more than the value of the products.")
+  return {
+    customerId: required(input.customerId, "Customer", 100, "Choose a customer."),
+    salespersonId: text(input.salespersonId ?? "", "Salesperson", 100),
+    deliveryDate: date(input.deliveryDate, "Delivery date"),
+    discount,
+    vatRate: percent(input.vatRate ?? 0, "VAT rate"),
+    instructions: text(input.instructions ?? "", "Instructions"),
+    address: text(input.address ?? "", "Address", 500),
+    productionTeam: text(input.productionTeam ?? "", "Production team", 100),
+    items,
+  }
+}
+
+const DELIVERY_KEYS = ["driver", "contact", "phone", "packages", "area", "proofNote", "signature", "proofPhoto"]
+
+function readDelivery(value: unknown, what: string) {
+  const d = object(value, what, DELIVERY_KEYS)
+  const optional = (key: string, label: string, max?: number) => (d[key] === undefined ? undefined : text(d[key], label, max))
+  const proofPhoto = optional("proofPhoto", "Photo", 20_000_000)
+  if (proofPhoto && !proofPhoto.startsWith("data:image/")) fail("The proof photo must be an image.")
+  return {
+    driver: optional("driver", "Driver", 200),
+    contact: optional("contact", "Receiver", 200),
+    phone: optional("phone", "Phone", 50),
+    packages: d.packages === undefined ? undefined : wholeNumber(d.packages, "Packages", 10_000),
+    area: optional("area", "Area", 100),
+    proofNote: optional("proofNote", "Proof note"),
+    signature: optional("signature", "Signature name", 200),
+    proofPhoto,
+  }
+}
+
+/** Fields the request leaves out keep their current value, then fall back to the customer's details. */
+function deliveryInput(db: Db, order: Order, sent: ReturnType<typeof readDelivery>): DeliveryInput {
+  const current = deliveryOf(db, order.id)
+  const customer = db.customers.find((row) => row.id === order.customerId)
+  return {
+    orderId: order.id,
+    driver: sent.driver ?? current?.driver ?? "",
+    contact: sent.contact ?? current?.contact ?? customer?.contact ?? "",
+    phone: sent.phone ?? current?.phone ?? customer?.phone ?? "",
+    packages: sent.packages ?? current?.packages ?? 1,
+    area: sent.area ?? current?.area ?? "",
+    scheduledDate: current?.scheduledDate ?? order.deliveryDate,
+    proofNote: sent.proofNote ?? current?.proofNote ?? "",
+    signature: sent.signature ?? current?.signature ?? "",
+    proofPhoto: sent.proofPhoto ?? current?.proofPhoto ?? "",
+  }
+}
+
+function readPayment(body: unknown) {
+  const input = object(body, "The payment", ["amount", "method", "date", "note"])
+  const amount = money(input.amount ?? 0, "Amount")
+  if (!amount) fail("Enter a payment amount.")
+  return {
+    amount,
+    method: oneOf(input.method, "Method", PAY_METHODS),
+    date: input.date === undefined ? todayISO() : date(input.date, "Payment date"),
+    note: text(input.note ?? "", "Note", 500),
+  }
+}
+
+function readPatch(body: unknown) {
+  const patch = object(body, "The change", [...DETAIL_KEYS, "artworkStatus", "artworkNote", "items", "qc", "delivery"])
+  if (!Object.keys(patch).length) fail("Send at least one change.")
+  const has = (key: string) => patch[key] !== undefined
+
+  const details: Parameters<typeof updateOrderDetails>[3] = {}
+  if (has("deliveryDate")) details.deliveryDate = date(patch.deliveryDate, "Delivery date")
+  if (has("discount")) details.discount = money(patch.discount, "Discount")
+  if (has("vatRate")) details.vatRate = percent(patch.vatRate, "VAT rate")
+  if (has("instructions")) details.instructions = text(patch.instructions, "Instructions")
+  if (has("address")) details.address = text(patch.address, "Address", 500)
+  if (has("productionTeam")) details.productionTeam = text(patch.productionTeam, "Production team", 100)
+
+  const items = has("items")
+    ? list(patch.items, "items").map((value) => {
+        const item = object(value, "Each item", ["id", "stage"])
+        return { id: required(item.id, "Item id", 100), stage: oneOf(item.stage, "Item stage", ITEM_STAGES) }
+      })
+    : []
+
+  const checks = QC_ITEMS.map((item) => item.key)
+  const checkLabel = (key: string) => QC_ITEMS.find((item) => item.key === key)!.label
+  const qc = has("qc") ? Object.entries(object(patch.qc, "qc", checks)).map(([key, value]) => ({ flag: key as (typeof checks)[number], on: bool(value, checkLabel(key)) })) : []
+
+  const artworkStatus = has("artworkStatus") ? oneOf(patch.artworkStatus, "Artwork status", ARTWORK) : undefined
+  const artworkNote = has("artworkNote") ? text(patch.artworkNote, "Artwork note") : undefined
+
+  const delivery = has("delivery") ? readDelivery(patch.delivery, "delivery") : undefined
+
+  return { details, items, qc, artworkStatus, artworkNote, delivery }
+}
+
+/** Each part of a change has its own role rule. All of them must pass before anything is applied. */
+function checkPatchRoles(user: User, patch: ReturnType<typeof readPatch>) {
+  const deny = (message: string): never => {
+    throw new Problem(403, message)
+  }
+  const artwork = patch.artworkStatus !== undefined || patch.artworkNote !== undefined
+  if (user.role === "customer") {
+    const approvalOnly = patch.artworkStatus === "approved" && patch.artworkNote === undefined && !patch.delivery && !patch.items.length && !patch.qc.length && !Object.keys(patch.details).length
+    if (!approvalOnly) deny("Your account can only approve artwork.")
+  }
+  if (Object.keys(patch.details).length && !canSell(user.role)) deny("Your role cannot edit order details.")
+  if (artwork && !canSetArtwork(user.role)) deny("Your role cannot update artwork.")
+  if (patch.items.length && !canSetItemStage(user.role)) deny("Your role cannot update product progress.")
+  if (patch.qc.length && !canQc(user.role)) deny("A production supervisor has to sign the quality check.")
+  if (patch.delivery && !canDeliver(user.role)) deny("Your role cannot schedule deliveries.")
+}
+
+function applyPatch(start: Db, user: User, id: string, patch: ReturnType<typeof readPatch>) {
+  let db = start
+  const order = () => findOrder(db, user, id)
+
+  if (Object.keys(patch.details).length) db = apply(updateOrderDetails(db, user, id, patch.details))
+
+  for (const item of patch.items) {
+    if (order().items.find((row) => row.id === item.id)?.stage === item.stage) continue
+    db = apply(setItemStage(db, user, id, item.id, item.stage))
+  }
+
+  for (const check of patch.qc) {
+    // The rule is a toggle, so call it only when the value has to change.
+    if (order().qc[check.flag] !== check.on) db = apply(toggleQc(db, user, id, check.flag))
+  }
+
+  const status = patch.artworkStatus ?? order().artworkStatus
+  if (status !== order().artworkStatus || (patch.artworkNote !== undefined && patch.artworkNote.trim() !== order().artworkNote)) {
+    db = apply(setArtwork(db, user, id, status, patch.artworkNote))
+  }
+
+  if (patch.delivery) {
+    const target = order()
+    if (target.stage === "delivered") fail("This order is already delivered.")
+    db = apply(recordDelivery(db, user, deliveryInput(db, target, patch.delivery)))
+  }
+
+  return db
+}
+
+export const orderRoutes = Router()
+
+// Proof of delivery photos arrive in PATCH, hence the limit.
+orderRoutes.use(express.json({ limit: "25mb" }))
+
+orderRoutes.get("/", (req, res) => {
+  const user = currentUser(res)
+  const filters = readFilters(req.query)
+  if (filters.payment && !canSeeMoney(user.role)) throw new Problem(403, "Your role cannot filter by payment status.")
+  const db = loadBooks()
+  const orders = scopeOrders(db, user)
+    .filter((order) => {
+      const haystack = `${order.id} ${customerName(db, order.customerId)} ${order.items.map((item) => item.name).join(" ")}`.toLowerCase()
+      return (
+        (!filters.search || haystack.includes(filters.search)) &&
+        (!filters.stage || order.stage === filters.stage) &&
+        (!filters.payment || payState(db, order) === filters.payment) &&
+        (!filters.from || order.createdAt >= filters.from) &&
+        (!filters.to || order.createdAt <= filters.to)
+      )
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+  res.json({ orders: orders.map((order) => summary(db, user, order)) })
+})
+
+/** What the new-order form needs. Registered before /:id. */
+orderRoutes.get("/options", requireRole(canSell, "Your role cannot open orders."), (_req, res) => {
+  const db = loadBooks()
+  const options: OrderOptions = {
+    customers: scopeCustomers(db, currentUser(res)).map(({ id, company, address }) => ({ id, company, address })),
+    salespeople: salesPeople(db).map(({ id, name }) => ({ id, name })),
+    catalog: CATALOG,
+  }
+  res.json(options)
+})
+
+orderRoutes.post("/", requireRole(canSell, "Your role cannot open orders."), (req, res) => {
+  const user = currentUser(res)
+  const input = readNewOrder(req.body)
+  const created = change(user, (before) => {
+    const chosen = input.salespersonId
+    if (chosen && chosen !== user.id && !before.users.some((row) => row.id === chosen && canSell(row.role))) fail("Choose a salesperson from the sales team.")
+    const db = apply(addOrder(before, user, input))
+    return { db, orderId: db.orders[0]!.id }
+  })
+  res.status(201).json({ order: created })
+})
+
+orderRoutes.post("/from-quotation/:quoteId", requireRole(canSell, "Your role cannot convert quotations."), (req, res) => {
+  const user = currentUser(res)
+  const quoteId = String(req.params.quoteId)
+  const created = change(user, (before) => {
+    if (!scopeQuotes(before, user).some((quote) => quote.id === quoteId)) throw new Problem(404, "Quotation not found.")
+    const db = apply(convertQuotation(before, user, quoteId))
+    return { db, orderId: db.orders[0]!.id }
+  })
+  res.status(201).json({ order: created })
+})
+
+orderRoutes.get("/:id", (req, res) => {
+  const user = currentUser(res)
+  const db = loadBooks()
+  res.json({ order: detail(db, user, findOrder(db, user, String(req.params.id))) })
+})
+
+orderRoutes.patch("/:id", (req, res) => {
+  const user = currentUser(res)
+  const id = String(req.params.id)
+  const updated = change(user, (before) => {
+    findOrder(before, user, id)
+    const patch = readPatch(req.body)
+    checkPatchRoles(user, patch)
+    return { db: applyPatch(before, user, id, patch), orderId: id }
+  })
+  res.json({ order: updated })
+})
+
+orderRoutes.post("/:id/advance", (req, res) => {
+  const user = currentUser(res)
+  const id = String(req.params.id)
+  const updated = change(user, (before) => {
+    const order = findOrder(before, user, id)
+    // "from" is the stage the person was looking at, so a second click cannot skip a stage.
+    const { from } = object(req.body ?? {}, "The request", ["from"])
+    if (from !== undefined && from !== order.stage) throw new Problem(409, `This order is now at "${STAGE_LABEL[order.stage]}". Check it and try again.`)
+    if (order.stage === "delivered") throw new Problem(409, "This order is already delivered.")
+    if (!canAdvance(user.role, order.stage)) {
+      throw new Problem(403, `Your role (${ROLE_LABEL[user.role]}) cannot move an order on from "${STAGE_LABEL[order.stage]}".`)
+    }
+    const blocker = advanceBlocker(order, before)
+    if (blocker) throw new Problem(409, blocker)
+    return { db: apply(advanceOrder(before, user, id)), orderId: id }
+  })
+  res.json({ order: updated })
+})
+
+orderRoutes.post("/:id/override-stage", requireRole(canManage, "Only the owner or admin can jump a stage."), (req, res) => {
+  const user = currentUser(res)
+  const id = String(req.params.id)
+  const updated = change(user, (before) => {
+    const order = findOrder(before, user, id)
+    const stage = oneOf(object(req.body, "The request", ["stage"]).stage, "stage", STAGES)
+    if (order.stage === stage) fail(`This order is already at "${STAGE_LABEL[stage]}".`)
+    return { db: apply(overrideStage(before, user, id, stage)), orderId: id }
+  })
+  res.json({ order: updated })
+})
+
+orderRoutes.post("/:id/payments", (req, res) => {
+  const user = currentUser(res)
+  const id = String(req.params.id)
+  const updated = change(user, (before) => {
+    findOrder(before, user, id)
+    if (!canRecordPayment(user.role)) throw new Problem(403, "Your role cannot record payments.")
+    return { db: apply(addPayment(before, user, { orderId: id, ...readPayment(req.body) })), orderId: id }
+  })
+  res.status(201).json({ order: updated })
+})
+
+/** Records proof and closes the order in one step, from ready or out for delivery. */
+orderRoutes.post("/:id/deliver", (req, res) => {
+  const user = currentUser(res)
+  const id = String(req.params.id)
+  const updated = change(user, (before) => {
+    const order = findOrder(before, user, id)
+    if (!canDeliver(user.role)) throw new Problem(403, "Your role cannot confirm delivery.")
+    const sent = readDelivery(req.body, "The delivery")
+    return { db: apply(confirmDelivery(before, user, deliveryInput(before, order, sent))), orderId: id }
+  })
+  res.json({ order: updated })
+})
