@@ -1,0 +1,254 @@
+export type Role =
+  | "ceo"
+  | "admin"
+  | "sales_manager"
+  | "sales_executive"
+  | "accountant"
+  | "production_manager"
+  | "designer"
+  | "production_staff"
+  | "delivery"
+  | "store_manager"
+  | "customer"
+
+export type Portal = "office" | "production"
+
+export type OrderStage =
+  | "confirmed"
+  | "design"
+  | "artwork_approved"
+  | "materials"
+  | "production"
+  | "qc"
+  | "packing"
+  | "ready"
+  | "out_for_delivery"
+  | "delivered"
+
+export type ItemStage =
+  | "pending"
+  | "design"
+  | "printing"
+  | "manufacturing"
+  | "qc"
+  | "packing"
+  | "ready"
+
+export type ArtworkStatus = "awaiting" | "in_review" | "approved" | "locked"
+
+export type PayState = "unpaid" | "partial" | "paid"
+
+export type QuoteStatus = "draft" | "sent" | "approved" | "converted"
+
+export type PayMethod = "Bank transfer" | "Cash" | "Card" | "Cheque"
+
+export type QcFlag = "design" | "quantity" | "logo" | "print" | "damage" | "packaging"
+
+export interface User {
+  id: string
+  name: string
+  email: string
+  password: string
+  role: Role
+  title: string
+  customerId?: string
+}
+
+export interface Customer {
+  id: string
+  company: string
+  contact: string
+  phone: string
+  email: string
+  address: string
+  sector: string
+  salespersonId: string
+}
+
+export interface LineDraft {
+  name: string
+  category: string
+  qty: number
+  unitPrice: number
+  unitCost: number
+  technique: string
+}
+
+export interface OrderItem extends LineDraft {
+  id: string
+  stage: ItemStage
+  shortage: string
+}
+
+export interface QcCheck {
+  design: boolean
+  quantity: boolean
+  logo: boolean
+  print: boolean
+  damage: boolean
+  packaging: boolean
+  approvedBy: string
+  approvedAt: string
+}
+
+export interface Order {
+  id: string
+  customerId: string
+  salespersonId: string
+  createdAt: string
+  deliveryDate: string
+  deliveredOn: string
+  stage: OrderStage
+  items: OrderItem[]
+  discount: number
+  vatRate: number
+  instructions: string
+  address: string
+  artworkStatus: ArtworkStatus
+  artworkNote: string
+  productionTeam: string
+  qc: QcCheck
+  quotationId: string
+}
+
+export interface Payment {
+  id: string
+  orderId: string
+  amount: number
+  date: string
+  method: PayMethod
+  note: string
+  recordedBy: string
+}
+
+export interface Quotation {
+  id: string
+  customerId: string
+  salespersonId: string
+  createdAt: string
+  validUntil: string
+  status: QuoteStatus
+  items: LineDraft[]
+  discount: number
+  notes: string
+  orderId: string
+}
+
+export interface Delivery {
+  id: string
+  orderId: string
+  driver: string
+  contact: string
+  phone: string
+  packages: number
+  area: string
+  scheduledDate: string
+  status: "scheduled" | "out" | "delivered"
+  deliveredAt: string
+  proofNote: string
+  signature: string
+  proofPhoto: string
+}
+
+export interface Activity {
+  id: string
+  at: string
+  actor: string
+  message: string
+  entityId: string
+}
+
+export interface Supplier {
+  id: string
+  name: string
+  contact: string
+  phone: string
+  email: string
+  category: string
+}
+
+export interface StockItem {
+  id: string
+  sku: string
+  name: string
+  covers: string
+  unit: string
+  onHand: number
+  reserved: number
+  damaged: number
+  reorderLevel: number
+  purchasePrice: number
+  supplierId: string
+}
+
+export interface StockMove {
+  id: string
+  stockId: string
+  date: string
+  kind: "in" | "damage"
+  qty: number
+  note: string
+  actor: string
+}
+
+export interface PurchaseLine {
+  id: string
+  stockId: string
+  qty: number
+  unitCost: number
+  received: number
+}
+
+export type PurchaseStatus = "sent" | "received" | "cancelled"
+
+export interface Purchase {
+  id: string
+  supplierId: string
+  createdAt: string
+  expectedOn: string
+  status: PurchaseStatus
+  note: string
+  lines: PurchaseLine[]
+}
+
+export type ExpenseCategory = "production" | "delivery" | "overhead" | "supplier"
+
+export interface Expense {
+  id: string
+  date: string
+  category: ExpenseCategory
+  amount: number
+  note: string
+  orderId: string
+  supplierId: string
+  purchaseId: string
+  recordedBy: string
+}
+
+export interface Task {
+  id: string
+  orderId: string
+  title: string
+  assigneeId: string
+  due: string
+  status: "open" | "doing" | "done"
+  createdAt: string
+}
+
+export interface Db {
+  version: number
+  revision: number
+  users: User[]
+  customers: Customer[]
+  orders: Order[]
+  quotations: Quotation[]
+  payments: Payment[]
+  deliveries: Delivery[]
+  activities: Activity[]
+  suppliers: Supplier[]
+  stocks: StockItem[]
+  moves: StockMove[]
+  purchases: Purchase[]
+  expenses: Expense[]
+  tasks: Task[]
+}

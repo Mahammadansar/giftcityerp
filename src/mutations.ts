@@ -1,0 +1,571 @@
+import {
+  activeDelivery,
+  advanceBlocker,
+  canAdvance,
+  canBuy,
+  canDeliver,
+  canExpense,
+  canQc,
+  canRecordPayment,
+  canSell,
+  collected,
+  doneQc,
+  emptyQc,
+  machineStage,
+  nextNumberedId,
+  nextStage,
+  orderMoney,
+  payState,
+  pendingOf,
+  qcPassed,
+  qar,
+  STAGE_LABEL,
+  todayISO,
+  uid,
+} from "./domain.ts"
+import type {
+  Activity,
+  ArtworkStatus,
+  Customer,
+  Db,
+  Delivery,
+  ItemStage,
+  LineDraft,
+  Order,
+  OrderStage,
+  PayMethod,
+  QcFlag,
+  ExpenseCategory,
+  QuoteStatus,
+  Task,
+  User,
+} from "./types.ts"
+
+export type Mutation = { db: Db } | { error: string }
+
+export interface OrderInput {
+  customerId: string
+  salespersonId: string
+  deliveryDate: string
+  discount: number
+  vatRate: number
+  instructions: string
+  address: string
+  productionTeam: string
+  items: LineDraft[]
+}
+
+export interface CustomerInput {
+  company: string
+  contact: string
+  phone: string
+  email: string
+  address: string
+  sector: string
+  salespersonId: string
+}
+
+export interface QuoteInput {
+  customerId: string
+  salespersonId: string
+  validUntil: string
+  discount: number
+  notes: string
+  items: LineDraft[]
+}
+
+export interface PaymentInput {
+  orderId: string
+  amount: number
+  method: PayMethod
+  note: string
+  date: string
+}
+
+export interface DeliveryInput {
+  orderId: string
+  driver: string
+  contact: string
+  phone: string
+  packages: number
+  area: string
+  scheduledDate: string
+  proofNote: string
+  signature: string
+  proofPhoto: string
+}
+
+function act(db: Db, user: User, entityId: string, message: string): Db {
+  const entry: Activity = {
+    id: uid("act"),
+    at: new Date().toISOString(),
+    actor: user.name,
+    message,
+    entityId,
+  }
+  return { ...db, activities: [entry, ...db.activities].slice(0, 240) }
+}
+
+function replaceOrder(db: Db, order: Order) {
+  return { ...db, orders: db.orders.map((row) => (row.id === order.id ? order : row)) }
+}
+
+function ownCustomer(db: Db, user: User, customerId: string): Customer | string {
+  const customer = db.customers.find((row) => row.id === customerId)
+  if (!customer) return "Choose a customer."
+  if (user.role === "sales_executive" && customer.salespersonId !== user.id) {
+    return "That customer is on another salesperson's book."
+  }
+  return customer
+}
+
+function cleanLines(items: LineDraft[]): LineDraft[] | string {
+  const lines = items
+    .map((item) => ({
+      ...item,
+      name: item.name.trim(),
+      category: item.category.trim() || "General",
+      technique: item.technique.trim() || "Customization",
+      qty: Number(item.qty),
+      unitPrice: Number(item.unitPrice),
+      unitCost: Number(item.unitCost),
+    }))
+    .filter((item) => item.name)
+  if (!lines.length) return "Add at least one product."
+  if (lines.some((item) => !Number.isFinite(item.qty) || item.qty <= 0)) return "Every product needs a quantity."
+  if (lines.some((item) => !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) return "Check the unit prices."
+  return lines
+}
+
+export function addCustomer(db: Db, user: User, input: CustomerInput): Mutation {
+  if (!canSell(user.role)) return { error: "Your role cannot add customers." }
+  const company = input.company.trim()
+  const contact = input.contact.trim()
+  const phone = input.phone.trim()
+  if (!company || !contact || !phone) return { error: "Company, contact, and phone are required." }
+  const salespersonId = user.role === "sales_executive" ? user.id : input.salespersonId || user.id
+  const customer = {
+    id: uid("cus"),
+    company,
+    contact,
+    phone,
+    email: input.email.trim(),
+    address: input.address.trim(),
+    sector: input.sector.trim() || "Corporate",
+    salespersonId,
+  }
+  return { db: act({ ...db, customers: [customer, ...db.customers] }, user, customer.id, `Added customer ${company}.`) }
+}
+
+export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
+  if (!canSell(user.role)) return { error: "Your role cannot write quotations." }
+  const owned = ownCustomer(db, user, input.customerId)
+  if (typeof owned === "string") return { error: owned }
+  const cleaned = cleanLines(input.items)
+  if (typeof cleaned === "string") return { error: cleaned }
+  const quote = {
+    id: nextNumberedId(db.quotations.map((row) => row.id), "QT"),
+    customerId: owned.id,
+    salespersonId: user.role === "sales_executive" ? user.id : input.salespersonId || user.id,
+    createdAt: todayISO(),
+    validUntil: input.validUntil || shiftSafe(14),
+    status: "draft" as const,
+    items: cleaned,
+    discount: Math.max(0, Number(input.discount) || 0),
+    notes: input.notes.trim(),
+    orderId: "",
+  }
+  return { db: act({ ...db, quotations: [quote, ...db.quotations] }, user, quote.id, `Drafted quotation ${quote.id} for ${owned.company}.`) }
+}
+
+function shiftSafe(days: number) {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+export function setQuoteStatus(db: Db, user: User, quoteId: string, status: QuoteStatus): Mutation {
+  if (!canSell(user.role)) return { error: "Your role cannot update quotations." }
+  if (status === "converted") return { error: "Convert the quotation into an order instead." }
+  const quote = db.quotations.find((row) => row.id === quoteId)
+  if (!quote) return { error: "Quotation not found." }
+  if (quote.status === "converted") return { error: "This quotation is already an order." }
+  const owned = ownCustomer(db, user, quote.customerId)
+  if (typeof owned === "string") return { error: owned }
+  const next = { ...db, quotations: db.quotations.map((row) => (row.id === quoteId ? { ...row, status } : row)) }
+  return { db: act(next, user, quoteId, `Quotation ${quoteId} marked ${status}.`) }
+}
+
+export function convertQuotation(db: Db, user: User, quoteId: string): Mutation {
+  if (!canSell(user.role)) return { error: "Your role cannot convert quotations." }
+  const quote = db.quotations.find((row) => row.id === quoteId)
+  if (!quote) return { error: "Quotation not found." }
+  if (quote.status === "converted") return { error: "This quotation is already an order." }
+  if (quote.status !== "approved") return { error: "Approve the quotation before it becomes an order." }
+  const owned = ownCustomer(db, user, quote.customerId)
+  if (typeof owned === "string") return { error: owned }
+  const orderId = nextNumberedId(db.orders.map((row) => row.id), "GC")
+  const order: Order = {
+    id: orderId,
+    customerId: quote.customerId,
+    salespersonId: quote.salespersonId,
+    createdAt: todayISO(),
+    deliveryDate: shiftSafe(14),
+    deliveredOn: "",
+    stage: "design",
+    items: quote.items.map((item) => ({ ...item, id: uid("li"), stage: "design", shortage: "" })),
+    discount: quote.discount,
+    vatRate: 0,
+    instructions: quote.notes,
+    address: owned.address,
+    artworkStatus: "awaiting",
+    artworkNote: "",
+    productionTeam: "Atelier",
+    qc: emptyQc(),
+    quotationId: quote.id,
+  }
+  const quotations = db.quotations.map((row) => (row.id === quote.id ? { ...row, status: "converted" as const, orderId } : row))
+  const next = { ...db, orders: [order, ...db.orders], quotations }
+  return { db: act(next, user, order.id, `Converted ${quote.id} into order ${order.id}.`) }
+}
+
+export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
+  if (!canSell(user.role)) return { error: "Your role cannot open orders." }
+  const owned = ownCustomer(db, user, input.customerId)
+  if (typeof owned === "string") return { error: owned }
+  const cleaned = cleanLines(input.items)
+  if (typeof cleaned === "string") return { error: cleaned }
+  if (!input.deliveryDate) return { error: "Choose a delivery date." }
+  const order: Order = {
+    id: nextNumberedId(db.orders.map((row) => row.id), "GC"),
+    customerId: owned.id,
+    salespersonId: user.role === "sales_executive" ? user.id : input.salespersonId || user.id,
+    createdAt: todayISO(),
+    deliveryDate: input.deliveryDate,
+    deliveredOn: "",
+    stage: "confirmed",
+    items: cleaned.map((item) => ({ ...item, id: uid("li"), stage: "pending", shortage: "" })),
+    discount: Math.max(0, Number(input.discount) || 0),
+    vatRate: Math.max(0, Number(input.vatRate) || 0),
+    instructions: input.instructions.trim(),
+    address: input.address.trim() || owned.address,
+    artworkStatus: "awaiting",
+    artworkNote: "",
+    productionTeam: input.productionTeam.trim() || "Unassigned",
+    qc: emptyQc(),
+    quotationId: "",
+  }
+  return { db: act({ ...db, orders: [order, ...db.orders] }, user, order.id, `Opened order ${order.id} for ${owned.company}.`) }
+}
+
+export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
+  if (!canRecordPayment(user.role)) return { error: "Your role cannot record payments." }
+  const order = db.orders.find((row) => row.id === input.orderId)
+  if (!order) return { error: "Order not found." }
+  if (user.role === "sales_executive" && order.salespersonId !== user.id) return { error: "This order is not on your book." }
+  const amount = Number(input.amount)
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter a payment amount." }
+  const due = pendingOf(db, order)
+  if (amount > due + 0.5) return { error: `The pending balance is ${qar(due)}.` }
+  const payment = {
+    id: uid("pay"),
+    orderId: order.id,
+    amount,
+    date: input.date || todayISO(),
+    method: input.method,
+    note: input.note.trim(),
+    recordedBy: user.name,
+  }
+  const next = { ...db, payments: [payment, ...db.payments] }
+  const state = payState(next, order)
+  const label = state === "paid" ? "fully paid" : "partially paid"
+  return { db: act(next, user, order.id, `Recorded ${qar(amount)} by ${input.method}. Order is ${label}.`) }
+}
+
+export function setArtwork(db: Db, user: User, orderId: string, status: ArtworkStatus, note?: string): Mutation {
+  const allowed = user.role === "ceo" || user.role === "admin" || user.role === "production_manager" || user.role === "designer" || user.role === "sales_manager" || user.role === "sales_executive" || user.role === "customer"
+  if (!allowed) return { error: "Your role cannot update artwork." }
+  if (user.role === "customer" && status !== "approved") return { error: "You can approve the artwork. The studio locks it after that." }
+  const order = db.orders.find((row) => row.id === orderId)
+  if (!order) return { error: "Order not found." }
+  if (user.role === "sales_executive" && order.salespersonId !== user.id) return { error: "This order is not on your book." }
+  if (user.role === "customer" && order.customerId !== user.customerId) return { error: "This order belongs to another company." }
+  if (user.role === "customer" && (order.artworkStatus === "locked" || order.artworkStatus === "approved")) {
+    return { error: "This artwork is already approved." }
+  }
+  if (status === "locked" && order.artworkStatus !== "approved" && order.artworkStatus !== "locked") {
+    return { error: "The customer has to approve the artwork before it is locked." }
+  }
+  if ((user.role === "sales_executive" || user.role === "sales_manager") && status === "locked") {
+    return { error: "The studio locks artwork after the customer approves it." }
+  }
+  const updated: Order = {
+    ...order,
+    artworkStatus: status,
+    artworkNote: note === undefined ? order.artworkNote : note.trim(),
+  }
+  return { db: act(replaceOrder(db, updated), user, order.id, `Artwork on ${order.id} is now ${status.replaceAll("_", " ")}.`) }
+}
+
+export function setItemStage(db: Db, user: User, orderId: string, itemId: string, stage: ItemStage): Mutation {
+  const allowed = user.role === "ceo" || user.role === "admin" || user.role === "production_manager" || user.role === "production_staff" || user.role === "designer"
+  if (!allowed) return { error: "Your role cannot update product progress." }
+  const order = db.orders.find((row) => row.id === orderId)
+  if (!order) return { error: "Order not found." }
+  if (user.role === "designer" && stage !== "design" && stage !== "pending") {
+    return { error: "Designers hand the line back once it leaves the studio." }
+  }
+  const item = order.items.find((row) => row.id === itemId)
+  if (!item) return { error: "Product line not found." }
+  const updated: Order = { ...order, items: order.items.map((row) => (row.id === itemId ? { ...row, stage } : row)) }
+  return { db: act(replaceOrder(db, updated), user, order.id, `${item.name} on ${order.id} moved to ${stage}.`) }
+}
+
+export function toggleQc(db: Db, user: User, orderId: string, flag: QcFlag): Mutation {
+  if (!canQc(user.role)) return { error: "A production supervisor has to sign the quality check." }
+  const order = db.orders.find((row) => row.id === orderId)
+  if (!order) return { error: "Order not found." }
+  const qc = { ...order.qc, [flag]: !order.qc[flag] }
+  if (qcPassed(qc)) {
+    qc.approvedBy = user.name
+    qc.approvedAt = todayISO()
+  } else {
+    qc.approvedBy = ""
+    qc.approvedAt = ""
+  }
+  return { db: act(replaceOrder(db, { ...order, qc }), user, order.id, `Updated the quality checklist on ${order.id}.`) }
+}
+
+export function advanceOrder(db: Db, user: User, orderId: string): Mutation {
+  const order = db.orders.find((row) => row.id === orderId)
+  if (!order) return { error: "Order not found." }
+  if (!canAdvance(user.role, order.stage)) return { error: "Your role cannot move this stage." }
+  const blocker = advanceBlocker(order, db)
+  if (blocker) return { error: blocker }
+  const upcoming = nextStage(order.stage)
+  if (!upcoming) return { error: "This order is already delivered." }
+  let items = order.items
+  if (upcoming === "production") {
+    items = items.map((item) => (item.stage === "pending" || item.stage === "design" ? { ...item, stage: machineStage(item.technique) } : item))
+  }
+  if (upcoming === "packing") {
+    items = items.map((item) => (item.stage === "ready" ? item : { ...item, stage: "packing" }))
+  }
+  if (upcoming === "ready" || upcoming === "out_for_delivery" || upcoming === "delivered") {
+    items = items.map((item) => ({ ...item, stage: "ready" as const }))
+  }
+  let artworkStatus = order.artworkStatus
+  if (upcoming === "artwork_approved" && artworkStatus !== "locked") artworkStatus = "approved"
+  if (upcoming === "materials") artworkStatus = "locked"
+  const updated: Order = {
+    ...order,
+    stage: upcoming,
+    items,
+    artworkStatus,
+    deliveredOn: upcoming === "delivered" ? todayISO() : order.deliveredOn,
+    qc: upcoming === "packing" && !qcPassed(order.qc) ? order.qc : order.qc,
+  }
+  let deliveries = db.deliveries
+  if (upcoming === "out_for_delivery") {
+    deliveries = deliveries.map((delivery) => (delivery.orderId === order.id && delivery.status !== "delivered" ? { ...delivery, status: "out" } : delivery))
+  }
+  if (upcoming === "delivered") {
+    deliveries = deliveries.map((delivery) =>
+      delivery.orderId === order.id && delivery.status !== "delivered"
+        ? { ...delivery, status: "delivered", deliveredAt: new Date().toISOString() }
+        : delivery,
+    )
+  }
+  const from = STAGE_LABEL[order.stage]
+  const to = STAGE_LABEL[upcoming]
+  return { db: act({ ...replaceOrder(db, updated), deliveries }, user, order.id, `${order.id} moved from ${from} to ${to}.`) }
+}
+
+export function overrideStage(db: Db, user: User, orderId: string, stage: OrderStage): Mutation {
+  if (user.role !== "ceo" && user.role !== "admin") return { error: "Only the owner or admin can jump a stage." }
+  const order = db.orders.find((row) => row.id === orderId)
+  if (!order) return { error: "Order not found." }
+  const updated: Order = {
+    ...order,
+    stage,
+    deliveredOn: stage === "delivered" ? order.deliveredOn || todayISO() : "",
+    qc: stage === "delivered" || stage === "ready" ? doneQc(todayISO()) : order.qc,
+  }
+  return { db: act(replaceOrder(db, updated), user, order.id, `Stage on ${order.id} set to ${STAGE_LABEL[stage]}.`) }
+}
+
+export function saveDelivery(db: Db, user: User, input: DeliveryInput): Mutation {
+  if (!canDeliver(user.role)) return { error: "Your role cannot schedule deliveries." }
+  const order = db.orders.find((row) => row.id === input.orderId)
+  if (!order) return { error: "Order not found." }
+  if (!input.driver.trim()) return { error: "Enter the driver." }
+  if (!Number.isFinite(input.packages) || input.packages <= 0) return { error: "Enter the number of packages." }
+  const current = activeDelivery(db, order.id)
+  const record: Delivery = {
+    id: current?.id ?? uid("dlv"),
+    orderId: order.id,
+    driver: input.driver.trim(),
+    contact: input.contact.trim(),
+    phone: input.phone.trim(),
+    packages: Math.round(input.packages),
+    area: input.area.trim(),
+    scheduledDate: input.scheduledDate || order.deliveryDate,
+    status: current?.status === "out" ? "out" : "scheduled",
+    deliveredAt: "",
+    proofNote: input.proofNote.trim(),
+    signature: input.signature.trim(),
+    proofPhoto: input.proofPhoto,
+  }
+  const deliveries = current ? db.deliveries.map((delivery) => (delivery.id === current.id ? record : delivery)) : [record, ...db.deliveries]
+  return { db: act({ ...db, deliveries }, user, order.id, `Delivery for ${order.id} assigned to ${record.driver}.`) }
+}
+
+export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutation {
+  if (!canDeliver(user.role)) return { error: "Your role cannot confirm delivery." }
+  const order = db.orders.find((row) => row.id === input.orderId)
+  if (!order) return { error: "Order not found." }
+  if (order.stage !== "ready" && order.stage !== "out_for_delivery") {
+    return { error: "The order has to be ready before it can be delivered." }
+  }
+  if (!input.driver.trim()) return { error: "Assign a driver." }
+  if (!input.proofNote.trim() && !input.signature.trim()) return { error: "Add a receiver note or a signature name." }
+  const current = activeDelivery(db, order.id)
+  const record: Delivery = {
+    id: current?.id ?? uid("dlv"),
+    orderId: order.id,
+    driver: input.driver.trim(),
+    contact: input.contact.trim(),
+    phone: input.phone.trim(),
+    packages: Math.max(1, Math.round(Number(input.packages) || 1)),
+    area: input.area.trim(),
+    scheduledDate: input.scheduledDate || todayISO(),
+    status: "delivered",
+    deliveredAt: new Date().toISOString(),
+    proofNote: input.proofNote.trim(),
+    signature: input.signature.trim(),
+    proofPhoto: input.proofPhoto,
+  }
+  const deliveries = current ? db.deliveries.map((delivery) => (delivery.id === current.id ? record : delivery)) : [record, ...db.deliveries]
+  const updated: Order = { ...order, stage: "delivered", deliveredOn: todayISO(), items: order.items.map((item) => ({ ...item, stage: "ready" })) }
+  return { db: act({ ...replaceOrder(db, updated), deliveries }, user, order.id, `${order.id} delivered by ${record.driver}.`) }
+}
+
+export function paidEnough(db: Db, order: Order) {
+  return collected(db, order.id) + 0.5 >= orderMoney(order).total
+}
+
+export function recordDamage(db: Db, user: User, stockId: string, qty: number, note: string): Mutation {
+  if (!canBuy(user.role)) return { error: "Your role cannot adjust stock." }
+  const stock = db.stocks.find((item) => item.id === stockId)
+  if (!stock) return { error: "Material not found." }
+  const amount = Number(qty)
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter the damaged quantity." }
+  if (amount > stock.onHand) return { error: `Only ${stock.onHand} ${stock.unit} are on hand.` }
+  const stocks = db.stocks.map((item) => (item.id === stockId ? { ...item, onHand: item.onHand - amount, damaged: item.damaged + amount } : item))
+  const moves = [{ id: uid("mov"), stockId, date: todayISO(), kind: "damage" as const, qty: amount, note: note.trim() || "Damaged in the workshop", actor: user.name }, ...db.moves]
+  return { db: act({ ...db, stocks, moves }, user, stockId, `Recorded ${amount} damaged ${stock.name}.`) }
+}
+
+export function addPurchase(db: Db, user: User, input: { supplierId: string; stockId: string; qty: number; unitCost: number; expectedOn: string; note: string }): Mutation {
+  if (!canBuy(user.role)) return { error: "Your role cannot raise a purchase." }
+  const supplier = db.suppliers.find((row) => row.id === input.supplierId)
+  const stock = db.stocks.find((row) => row.id === input.stockId)
+  if (!supplier || !stock) return { error: "Choose a supplier and a material." }
+  const qty = Number(input.qty)
+  const unitCost = Number(input.unitCost)
+  if (!Number.isFinite(qty) || qty <= 0) return { error: "Enter the quantity." }
+  if (!Number.isFinite(unitCost) || unitCost < 0) return { error: "Enter the purchase price." }
+  const purchase = {
+    id: nextNumberedId(db.purchases.map((row) => row.id), "PO"),
+    supplierId: supplier.id,
+    createdAt: todayISO(),
+    expectedOn: input.expectedOn || todayISO(),
+    status: "sent" as const,
+    note: input.note.trim(),
+    lines: [{ id: uid("pl"), stockId: stock.id, qty, unitCost, received: 0 }],
+  }
+  return { db: act({ ...db, purchases: [purchase, ...db.purchases] }, user, purchase.id, `Sent ${purchase.id} to ${supplier.name} for ${qty} ${stock.name}.`) }
+}
+
+export function receivePurchase(db: Db, user: User, purchaseId: string): Mutation {
+  if (!canBuy(user.role)) return { error: "Your role cannot receive goods." }
+  const purchase = db.purchases.find((row) => row.id === purchaseId)
+  if (!purchase) return { error: "Purchase not found." }
+  if (purchase.status !== "sent") return { error: "This purchase is already closed." }
+  let stocks = db.stocks
+  let orders = db.orders
+  const moves = [...db.moves]
+  let receivedValue = 0
+  const lines = purchase.lines.map((line) => {
+    const pending = line.qty - line.received
+    const stock = stocks.find((item) => item.id === line.stockId)
+    if (!stock || pending <= 0) return line
+    const onHand = stock.onHand + pending
+    receivedValue += pending * line.unitCost
+    stocks = stocks.map((item) => (item.id === stock.id ? { ...item, onHand } : item))
+    moves.unshift({ id: uid("mov"), stockId: stock.id, date: todayISO(), kind: "in", qty: pending, note: `Received on ${purchase.id}`, actor: user.name })
+    if (stock.covers && onHand >= stock.reserved) {
+      orders = orders.map((order) => ({
+        ...order,
+        items: order.items.map((item) => (item.name === stock.covers ? { ...item, shortage: "" } : item)),
+      }))
+    }
+    return { ...line, received: line.qty }
+  })
+  const purchases = db.purchases.map((row) => (row.id === purchase.id ? { ...row, lines, status: "received" as const } : row))
+  const already = db.expenses.some((expense) => expense.purchaseId === purchase.id)
+  const expenses = already || receivedValue <= 0
+    ? db.expenses
+    : [{ id: uid("exp"), date: todayISO(), category: "supplier" as const, amount: receivedValue, note: `Supplier invoice for ${purchase.id}`, orderId: "", supplierId: purchase.supplierId, purchaseId: purchase.id, recordedBy: user.name }, ...db.expenses]
+  return { db: act({ ...db, stocks, orders, moves, purchases, expenses }, user, purchase.id, `Received ${purchase.id} into stock.`) }
+}
+
+export function addExpense(db: Db, user: User, input: { category: ExpenseCategory; amount: number; date: string; note: string; orderId: string }): Mutation {
+  if (!canExpense(user.role)) return { error: "Your role cannot record expenses." }
+  if (input.category === "supplier") return { error: "Supplier invoices are recorded when a purchase is received." }
+  const amount = Number(input.amount)
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter the amount." }
+  if (input.orderId && !db.orders.some((order) => order.id === input.orderId)) return { error: "That order does not exist." }
+  const expense = {
+    id: uid("exp"),
+    date: input.date || todayISO(),
+    category: input.category,
+    amount,
+    note: input.note.trim(),
+    orderId: input.orderId.trim(),
+    supplierId: "",
+    purchaseId: "",
+    recordedBy: user.name,
+  }
+  return { db: act({ ...db, expenses: [expense, ...db.expenses] }, user, expense.orderId || expense.id, `Recorded ${qar(amount)} ${input.category} expense.`) }
+}
+
+export function addTask(db: Db, user: User, input: { title: string; assigneeId: string; orderId: string; due: string }): Mutation {
+  if (user.role === "customer") return { error: "Customers cannot assign workshop tasks." }
+  const title = input.title.trim()
+  if (!title) return { error: "Describe the task." }
+  if (!db.users.some((row) => row.id === input.assigneeId)) return { error: "Choose who will do it." }
+  const task: Task = {
+    id: uid("task"),
+    title,
+    assigneeId: input.assigneeId,
+    orderId: input.orderId.trim(),
+    due: input.due || todayISO(),
+    status: "open",
+    createdAt: todayISO(),
+  }
+  return { db: act({ ...db, tasks: [task, ...db.tasks] }, user, task.orderId || task.id, `Assigned “${title}”.`) }
+}
+
+export function setTaskStatus(db: Db, user: User, taskId: string, status: Task["status"]): Mutation {
+  const task = db.tasks.find((row) => row.id === taskId)
+  if (!task) return { error: "Task not found." }
+  const mine = task.assigneeId === user.id
+  const desk = user.role === "ceo" || user.role === "admin" || user.role === "production_manager" || user.role === "store_manager"
+  if (!mine && !desk) return { error: "Only the assignee or a manager can update this task." }
+  const tasks = db.tasks.map((row) => (row.id === taskId ? { ...row, status } : row))
+  return { db: act({ ...db, tasks }, user, task.orderId || task.id, `${task.title} is ${status}.`) }
+}
