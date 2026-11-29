@@ -118,6 +118,10 @@ export interface Payment {
   method: PayMethod
   note: string
   recordedBy: string
+  /** Set once the payment is voided. It stays on record but no longer counts. */
+  voidedAt?: string
+  voidedBy?: string
+  voidReason?: string
 }
 
 export interface Quotation {

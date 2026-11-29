@@ -7,10 +7,12 @@ import {
   canExpense,
   canQc,
   canRecordPayment,
+  canVoidPayment,
   canSell,
   canSetArtwork,
   canSetItemStage,
   collected,
+  formatDate,
   doneQc,
   emptyQc,
   machineStage,
@@ -323,6 +325,18 @@ export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
   const state = payState(next, order)
   const label = state === "paid" ? "fully paid" : "partially paid"
   return { db: act(next, user, order.id, `Recorded ${qar(amount)} by ${input.method}. Order is ${label}.`) }
+}
+
+export function voidPayment(db: Db, user: User, orderId: string, paymentId: string, reason: string): Mutation {
+  if (!canVoidPayment(user.role)) return { error: "Your role cannot void payments." }
+  const payment = db.payments.find((row) => row.id === paymentId && row.orderId === orderId)
+  if (!payment) return { error: "Payment not found." }
+  if (payment.voidedAt) return { error: "This payment is already void." }
+  const why = reason.trim()
+  if (!why) return { error: "Give a reason for voiding this payment." }
+  const voided = { ...payment, voidedAt: new Date().toISOString(), voidedBy: user.name, voidReason: why }
+  const next = { ...db, payments: db.payments.map((row) => (row.id === payment.id ? voided : row)) }
+  return { db: act(next, user, orderId, `Voided the ${qar(payment.amount)} ${payment.method} payment dated ${formatDate(payment.date)} on ${orderId}. Reason: ${why}`) }
 }
 
 export function setArtwork(db: Db, user: User, orderId: string, status: ArtworkStatus, note?: string): Mutation {

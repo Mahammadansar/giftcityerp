@@ -269,6 +269,12 @@ a { color: inherit; }
 .columns { align-items: start; }
 .num { text-align: right !important; white-space: nowrap; }
 .print-only { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; max-width: 640px; }
+.voided .amount { text-decoration: line-through; color: var(--muted); }
+.void-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; overflow-wrap: anywhere; }
+.order-cards .btn { align-self: flex-start; }
+.drawer .check { background: var(--warn-bg); border-radius: 12px; padding: 12px 14px; margin: 0; }
 
 .toolbar { display: flex; flex-direction: column; gap: 10px; }
 .toolbar .search { width: min(420px, 100%); margin: 0; }

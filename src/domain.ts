@@ -6,6 +6,7 @@ import type {
   LineDraft,
   Order,
   OrderStage,
+  Payment,
   PayState,
   QcCheck,
   QcFlag,
@@ -259,8 +260,13 @@ export function quoteMoney(quote: Quotation) {
   return { gross, net, total: net }
 }
 
+/** What these payments add up to. A voided payment counts for nothing. */
+export function totalReceived(payments: Payment[]) {
+  return payments.reduce((sum, payment) => sum + (payment.voidedAt ? 0 : inFils(payment.amount)), 0) / 100
+}
+
 export function collected(db: Db, orderId: string) {
-  return db.payments.filter((payment) => payment.orderId === orderId).reduce((sum, payment) => sum + inFils(payment.amount), 0) / 100
+  return totalReceived(db.payments.filter((payment) => payment.orderId === orderId))
 }
 
 export function pendingOf(db: Db, order: Order) {
@@ -513,7 +519,7 @@ export function notices(db: Db, today = todayISO()): Notice[] {
 export function businessBrief(db: Db, today = todayISO()) {
   const month = today.slice(0, 7)
   const opened = db.orders.filter((order) => order.createdAt === today)
-  const collectedToday = db.payments.filter((payment) => payment.date === today).reduce((sum, payment) => sum + payment.amount, 0)
+  const collectedToday = totalReceived(db.payments.filter((payment) => payment.date === today))
   const done = db.orders.filter((order) => order.deliveredOn === today)
   const late = db.orders.filter((order) => isOverdue(order, today))
   const monthOrders = db.orders.filter((order) => order.createdAt.startsWith(month))

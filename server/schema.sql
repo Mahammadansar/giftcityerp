@@ -101,7 +101,11 @@ CREATE TABLE IF NOT EXISTS payments (
   date TEXT NOT NULL,
   method TEXT NOT NULL CHECK (method IN ('Bank transfer','Cash','Card','Cheque')),
   note TEXT NOT NULL,
-  recorded_by TEXT NOT NULL
+  recorded_by TEXT NOT NULL,
+  -- Empty until the payment is voided. Older databases get these from upgrade.ts.
+  voided_at TEXT NOT NULL DEFAULT '',
+  voided_by TEXT NOT NULL DEFAULT '',
+  void_reason TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS deliveries (

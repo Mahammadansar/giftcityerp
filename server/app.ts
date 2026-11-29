@@ -20,7 +20,7 @@ app.use("/api/auth", express.json({ limit: "10kb" }), authRoutes)
 app.use("/api", requireAuth)
 
 app.use("/api/orders", orderRoutes)
-// A read-only overview. Payments are recorded under their order.
+// A read-only overview. Payments are recorded and voided under their order.
 app.use("/api/payments", requireRole(canOpenPayments, "Your role cannot open the payments page."), paymentRoutes)
 
 // Restores the sample company.

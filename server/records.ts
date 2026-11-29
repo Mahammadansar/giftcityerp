@@ -47,7 +47,10 @@ export function saveDelivery(d: Delivery) {
 }
 
 export function savePayment(p: Payment) {
-  insert("payments", { id: p.id, order_id: p.orderId, amount_fils: fils(p.amount), date: p.date, method: p.method, note: p.note, recorded_by: p.recordedBy })
+  upsert("payments", {
+    id: p.id, order_id: p.orderId, amount_fils: fils(p.amount), date: p.date, method: p.method, note: p.note, recorded_by: p.recordedBy,
+    voided_at: p.voidedAt ?? "", voided_by: p.voidedBy ?? "", void_reason: p.voidReason ?? "",
+  })
 }
 
 export function saveActivity(entry: Activity, actorId: string | null) {
@@ -101,7 +104,9 @@ export function loadBooks(): Db {
     items: quoteItems.get(row.id) ?? [], discount: qar(row.discount_fils), notes: row.notes, orderId: text(row.order_id),
   }))
 
-  const payments: Payment[] = rows("SELECT * FROM payments ORDER BY date DESC, rowid DESC").map((row) => ({ id: row.id, orderId: row.order_id, amount: qar(row.amount_fils), date: row.date, method: row.method, note: row.note, recordedBy: row.recorded_by }))
+  const payments: Payment[] = rows("SELECT * FROM payments ORDER BY date DESC, rowid DESC").map((row) => ({ id: row.id, orderId: row.order_id, amount: qar(row.amount_fils), date: row.date, method: row.method, note: row.note, recordedBy: row.recorded_by,
+    ...(row.voided_at ? { voidedAt: row.voided_at, voidedBy: row.voided_by, voidReason: row.void_reason } : {}),
+  }))
   const deliveries: Delivery[] = rows("SELECT * FROM deliveries").map((row) => ({
     id: row.id, orderId: row.order_id, driver: row.driver, contact: row.contact, phone: row.phone, packages: row.packages, area: row.area, scheduledDate: row.scheduled_date,
     status: row.status, deliveredAt: text(row.delivered_at), proofNote: row.proof_note, signature: row.signature, proofPhoto: row.proof_photo,
