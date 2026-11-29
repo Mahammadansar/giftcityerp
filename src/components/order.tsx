@@ -1,7 +1,7 @@
 // The pieces of one order, shared by the office, the production floor, and the customer portal.
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { ARTWORK_LABEL, formatDate, formatWhen, nextActionLabel, qar, STAGE_LABEL, STAGES, todayISO } from "../domain.ts"
+import { ARTWORK_LABEL, formatDate, formatWhen, nextActionLabel, qar, STAGE_LABEL, STAGES } from "../domain.ts"
 import { canAdvance, canDeliver, canManage, canProduction, canRecordPayment } from "../shared/permissions.ts"
 import { PAY_METHODS, type OrderDetailView } from "../shared/api.ts"
 import { useUser } from "../store.tsx"
@@ -140,7 +140,7 @@ export function PaymentsCard({ order, actions }: { order: OrderDetailView; actio
   const canPay = actions && canRecordPayment(user.role) && order.payStatus !== "paid" && (order.money?.pending ?? 0) > 0
 
   async function save() {
-    if (await actions?.send("payments", { amount: Number(amount), method, note, date: todayISO() })) {
+    if (await actions?.send("payments", { amount: Number(amount), method, note })) {
       setAmount("")
       setNote("")
     }
@@ -151,9 +151,16 @@ export function PaymentsCard({ order, actions }: { order: OrderDetailView; actio
       <h2>Payments</h2>
       <ul className="timeline">
         {order.payments.map((payment) => (
-          <li key={payment.id}>
-            <div className="split"><strong>{qar(payment.amount)}</strong><span className="muted">{formatDate(payment.date)}</span></div>
-            <span className="muted">{payment.method} · {payment.note || "Receipt"} · {payment.recordedBy}</span>
+          <li key={payment.id} className={payment.voidedAt ? "voided" : ""}>
+            <div className="split"><strong className="amount">{qar(payment.amount)}</strong><span className="muted">{formatDate(payment.date)}</span></div>
+            <div className="muted">{[payment.method, payment.note || "Receipt", payment.recordedBy].filter(Boolean).join(" · ")}</div>
+            {/* Customers get no reason or staff name, so only the badge shows for them. */}
+            {payment.voidedAt ? (
+              <div className="void-note">
+                <Pill tone="bad">Void</Pill>
+                <span className="muted">{payment.voidReason ? `${payment.voidedBy}: ${payment.voidReason}` : "Not counted."}</span>
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

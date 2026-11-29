@@ -22,6 +22,11 @@ describe("order totals", () => {
     expect(orderMoney(order({ items: twoLines, discount: 100, vatRate: 5 }))).toMatchObject({ net: 100, vat: 5, total: 105 })
   })
 
+  it("rounds VAT half up to a whole fils", () => {
+    const one = [item({ qty: 1, unitPrice: 100.1 })]
+    expect(orderMoney(order({ items: one, vatRate: 5 }))).toMatchObject({ vat: 5.01, total: 105.11 })
+  })
+
   // Current rule: profit is total minus cost, so VAT is counted inside profit.
   it("includes VAT in profit", () => {
     expect(orderMoney(order({ items: twoLines, vatRate: 5 })).profit).toBe(130)
@@ -37,13 +42,21 @@ describe("pay status", () => {
     { paid: [50], state: "partial", pending: 150 },
     { paid: [50, 100], state: "partial", pending: 50 },
     { paid: [199], state: "partial", pending: 1 },
-    // Within half a riyal of the total counts as paid.
-    { paid: [199.5], state: "paid", pending: 0.5 },
+    // There is no tolerance: one fils short is still owed.
+    { paid: [199.5], state: "partial", pending: 0.5 },
+    { paid: [199.99], state: "partial", pending: 0.01 },
     { paid: [200], state: "paid", pending: 0 },
     { paid: [250], state: "paid", pending: 0 },
   ])("paid $paid is $state", ({ paid, state, pending }) => {
     expect(payState(after(...paid), target)).toBe(state)
     expect(pendingOf(after(...paid), target)).toBe(pending)
+  })
+
+  it("adds small payments without losing a fraction", () => {
+    const small = order({ items: [item({ qty: 1, unitPrice: 0.3 })] })
+    const db = books({ orders: [small], payments: [payment(0.1), payment(0.2)] })
+    expect(payState(db, small)).toBe("paid")
+    expect(pendingOf(db, small)).toBe(0)
   })
 
   it("ignores payments for other orders", () => {

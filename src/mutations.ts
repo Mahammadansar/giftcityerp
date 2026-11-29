@@ -7,10 +7,12 @@ import {
   canExpense,
   canQc,
   canRecordPayment,
+  canVoidPayment,
   canSell,
   canSetArtwork,
   canSetItemStage,
   collected,
+  formatDate,
   doneQc,
   emptyQc,
   machineStage,
@@ -292,7 +294,7 @@ export function updateOrderDetails(db: Db, user: User, orderId: string, input: O
     const money = orderMoney(updated)
     if (updated.discount > money.gross) return { error: "The discount cannot be more than the value of the products." }
     const paid = collected(db, order.id)
-    if (money.total + 0.5 < paid) return { error: `${qar(paid)} is already collected, so the total cannot drop below that.` }
+    if (money.total < paid) return { error: `${qar(paid)} is already collected, so the total cannot drop below that.` }
   }
   // Long text is named in the log, short values are shown before and after.
   const summary = changes.map((key) => (key === "instructions" || key === "address" ? DETAIL_LABEL[key] : `${DETAIL_LABEL[key]} from ${order[key]} to ${updated[key]}`)).join(", ")
@@ -307,12 +309,14 @@ export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
   const amount = Number(input.amount)
   if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter a payment amount." }
   const due = pendingOf(db, order)
-  if (amount > due + 0.5) return { error: `The pending balance is ${qar(due)}.` }
+  if (amount > due) return { error: `The pending balance is ${qar(due)}.` }
+  const date = input.date || todayISO()
+  if (date > todayISO()) return { error: "The payment date cannot be in the future." }
   const payment = {
     id: uid("pay"),
     orderId: order.id,
     amount,
-    date: input.date || todayISO(),
+    date,
     method: input.method,
     note: input.note.trim(),
     recordedBy: user.name,
@@ -321,6 +325,18 @@ export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
   const state = payState(next, order)
   const label = state === "paid" ? "fully paid" : "partially paid"
   return { db: act(next, user, order.id, `Recorded ${qar(amount)} by ${input.method}. Order is ${label}.`) }
+}
+
+export function voidPayment(db: Db, user: User, orderId: string, paymentId: string, reason: string): Mutation {
+  if (!canVoidPayment(user.role)) return { error: "Your role cannot void payments." }
+  const payment = db.payments.find((row) => row.id === paymentId && row.orderId === orderId)
+  if (!payment) return { error: "Payment not found." }
+  if (payment.voidedAt) return { error: "This payment is already void." }
+  const why = reason.trim()
+  if (!why) return { error: "Give a reason for voiding this payment." }
+  const voided = { ...payment, voidedAt: new Date().toISOString(), voidedBy: user.name, voidReason: why }
+  const next = { ...db, payments: db.payments.map((row) => (row.id === payment.id ? voided : row)) }
+  return { db: act(next, user, orderId, `Voided the ${qar(payment.amount)} ${payment.method} payment dated ${formatDate(payment.date)} on ${orderId}. Reason: ${why}`) }
 }
 
 export function setArtwork(db: Db, user: User, orderId: string, status: ArtworkStatus, note?: string): Mutation {
@@ -487,10 +503,6 @@ export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutat
   const deliveries = current ? db.deliveries.map((delivery) => (delivery.id === current.id ? record : delivery)) : [record, ...db.deliveries]
   const updated: Order = { ...order, stage: "delivered", deliveredOn: todayISO(), items: order.items.map((item) => ({ ...item, stage: "ready" })) }
   return { db: act({ ...replaceOrder(db, updated), deliveries }, user, order.id, `${order.id} delivered by ${record.driver}.`) }
-}
-
-export function paidEnough(db: Db, order: Order) {
-  return collected(db, order.id) + 0.5 >= orderMoney(order).total
 }
 
 export function recordDamage(db: Db, user: User, stockId: string, qty: number, note: string): Mutation {

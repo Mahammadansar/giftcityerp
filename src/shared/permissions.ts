@@ -33,6 +33,16 @@ export function canRecordPayment(role: Role) {
   return canSell(role) || role === "accountant"
 }
 
+/** The company-wide payments page. Others see payments only on the orders they can open. */
+export function canOpenPayments(role: Role) {
+  return role === "ceo" || role === "admin" || role === "sales_manager" || role === "accountant"
+}
+
+/** Voiding takes money off the books, so selling roles may record a payment but not void it. */
+export function canVoidPayment(role: Role) {
+  return role === "ceo" || role === "admin" || role === "accountant"
+}
+
 export function canReport(role: Role) {
   return role === "ceo" || role === "admin" || role === "sales_manager" || role === "accountant"
 }

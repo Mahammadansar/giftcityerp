@@ -20,6 +20,7 @@ import {
 import {
   addOrder,
   addPayment,
+  voidPayment,
   advanceOrder,
   confirmDelivery,
   convertQuotation,
@@ -33,9 +34,9 @@ import {
   type Mutation,
   type OrderInput,
 } from "../src/mutations.ts"
-import { canAdvance, canDeliver, canManage, canQc, canRecordPayment, canSeeMoney, canSeePrices, canSell, canSetArtwork, canSetItemStage, scopeCustomers, scopeOrders, scopeQuotes } from "../src/shared/permissions.ts"
+import { canAdvance, canDeliver, canManage, canQc, canRecordPayment, canSeeMoney, canSeePrices, canSell, canSetArtwork, canSetItemStage, canVoidPayment, scopeCustomers, scopeOrders, scopeQuotes } from "../src/shared/permissions.ts"
 import { PAY_METHODS, type OrderDetailView, type OrderOptions, type OrderSummary } from "../src/shared/api.ts"
-import type { ArtworkStatus, Db, Order, PayState, User } from "../src/types.ts"
+import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/types.ts"
 import { currentUser, requireRole } from "./auth.ts"
 import { sql } from "./db.ts"
 import { activityFor, loadBooks, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./records.ts"
@@ -101,11 +102,18 @@ function summary(db: Db, user: User, order: Order): OrderSummary {
 /** Matches the log entries that mutations.ts writes about money, plus the sample ones. */
 const MONEY_NOTE = /QAR|discount|VAT rate|payment|recorded the advance/i
 
+/** Customers see that a payment of theirs was voided, but not why or which staff were involved. */
+function paymentsFor(db: Db, user: User, orderId: string): Payment[] {
+  return db.payments
+    .filter((payment) => payment.orderId === orderId)
+    .map((payment) => (user.role === "customer" && payment.voidedAt ? { ...payment, recordedBy: "", voidedBy: undefined, voidReason: undefined } : payment))
+}
+
 function detail(db: Db, user: User, order: Order): OrderDetailView {
   const showMoney = canSeeMoney(user.role)
   return {
     ...present(db, user, order),
-    payments: showMoney ? db.payments.filter((payment) => payment.orderId === order.id) : [],
+    payments: showMoney ? paymentsFor(db, user, order.id) : [],
     delivery: deliveryOf(db, order.id) ?? null,
     // The activity log names staff and internal steps, so customers do not receive it.
     activity: user.role === "customer" ? [] : activityFor(order.id).filter((entry) => showMoney || !MONEY_NOTE.test(entry.message)),
@@ -138,7 +146,7 @@ function change(user: User, work: (db: Db) => { db: Db; orderId: string }) {
       for (const order of changed(before.orders, db.orders)) saveOrder(order)
       for (const quote of changed(before.quotations, db.quotations)) saveQuotation(quote)
       for (const delivery of changed(before.deliveries, db.deliveries)) saveDelivery(delivery)
-      // Payments are only ever added.
+      // Payments are added or marked void, never deleted.
       for (const payment of changed(before.payments, db.payments)) savePayment(payment)
       // Mutations put the newest entry first. Insert oldest first.
       for (const entry of db.activities.toReversed()) saveActivity(entry, user.id)
@@ -435,6 +443,20 @@ orderRoutes.post("/:id/payments", (req, res) => {
     return { db: apply(addPayment(before, user, { orderId: id, ...readPayment(req.body) })), orderId: id }
   })
   res.status(201).json({ order: updated })
+})
+
+orderRoutes.post("/:id/payments/:paymentId/void", (req, res) => {
+  const user = currentUser(res)
+  const id = String(req.params.id)
+  const paymentId = String(req.params.paymentId)
+  const updated = change(user, (before) => {
+    findOrder(before, user, id)
+    if (!canVoidPayment(user.role)) throw new Problem(403, "Your role cannot void payments.")
+    const input = object(req.body, "The void", ["reason"])
+    if (!before.payments.some((payment) => payment.id === paymentId && payment.orderId === id)) throw new Problem(404, "Payment not found.")
+    return { db: apply(voidPayment(before, user, id, paymentId, text(input.reason ?? "", "Reason", 500))), orderId: id }
+  })
+  res.json({ order: updated })
 })
 
 /** Records proof and closes the order in one step, from ready or out for delivery. */

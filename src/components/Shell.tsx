@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { canDeliver, canOffice, canProduction, COMPANY, homeFor } from "../domain.ts"
+import { COMPANY, homeFor } from "../domain.ts"
+import { canDeliver, canOffice, canOpenPayments, canProduction } from "../shared/permissions.ts"
 import { useDesk } from "../store.tsx"
 import { Mark } from "./ui.tsx"
 
@@ -23,7 +24,10 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
   if (portal === "customer" && user.role !== "customer") return <Navigate to={homeFor(user)} replace />
 
   const links = portal === "office"
-    ? [{ to: "/office/orders", label: "Orders", show: true }]
+    ? [
+        { to: "/office/orders", label: "Orders", show: true },
+        { to: "/office/payments", label: "Payments", show: canOpenPayments(user.role) },
+      ]
     : portal === "production"
       ? [
           { to: "/production/orders", label: "Orders", show: user.role !== "delivery" },

@@ -32,6 +32,33 @@ export interface OrderSummary extends OrderBase {
   delivery: Pick<Delivery, "status" | "driver"> | null
 }
 
+/** An order that still owes money. */
+export interface BalanceRow {
+  id: string
+  customerId: string
+  company: string
+  createdAt: string
+  total: number
+  paid: number
+  pending: number
+}
+
+export type PaymentRow = Payment & { customerId: string; company: string }
+
+/** GET /api/payments. Voided payments are listed but left out of every figure. */
+export interface PaymentsView {
+  /** The server's date, which "collected today" and the latest allowed payment date follow. */
+  today: string
+  collectedToday: number
+  collectedThisMonth: number
+  outstanding: number
+  ordersWithBalance: number
+  /** Orders with a balance, oldest first. */
+  owing: BalanceRow[]
+  /** Every payment, newest first. */
+  payments: PaymentRow[]
+}
+
 /** One order in full, returned by GET /api/orders/:id and by every change. */
 export interface OrderDetailView extends OrderBase {
   delivery: Delivery | null
