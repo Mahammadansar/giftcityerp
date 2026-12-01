@@ -33,11 +33,15 @@ import type {
   Order,
   OrderStage,
   PayMethod,
+  Product,
+  Purchase,
   QcFlag,
   ExpenseCategory,
   QuoteStatus,
   Reservation,
+  StockItem,
   StockMove,
+  Supplier,
   Task,
   User,
 } from "./types.ts"
@@ -586,6 +590,224 @@ export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutat
   const deliveries = current ? db.deliveries.map((delivery) => (delivery.id === current.id ? record : delivery)) : [record, ...db.deliveries]
   const updated: Order = { ...order, stage: "delivered", deliveredOn: today(db), items: order.items.map((item) => ({ ...item, stage: "ready" })) }
   return { db: act(settleStock(db, { ...replaceOrder(db, updated), deliveries }, user), user, order.id, `${order.id} delivered by ${record.driver}.`) }
+}
+
+// ---- stock, products, suppliers, and purchases ----
+
+export interface MaterialInput {
+  sku: string
+  name: string
+  unit: string
+  reorderLevel: number
+  supplierId: string
+  /** Kept as it was when the person may not see costs. */
+  purchasePrice?: number
+  /** Only for a new material. Later changes are made by counting. */
+  openingCount?: number
+}
+
+export type SupplierInput = Omit<Supplier, "id">
+
+export interface ProductInput {
+  name: string
+  category: string
+  technique: string
+  qty: number
+  /** Money the person may not see is left as it was. */
+  unitPrice?: number
+  unitCost?: number
+}
+
+export interface PurchaseInput {
+  supplierId: string
+  expectedOn: string
+  note: string
+  lines: { stockId: string; qty: number; unitCost: number }[]
+}
+
+const whole = (value: number) => Number.isInteger(value) && value > 0
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+function move(db: Db, user: User, entry: Pick<StockMove, "stockId" | "kind" | "qty" | "note"> & { purchaseId?: string }): StockMove {
+  return { orderId: "", purchaseId: "", ...entry, id: uid("mov"), date: today(db), actor: user.name }
+}
+
+/** Adds a material, or changes the one with this id. */
+export function saveMaterial(db: Db, user: User, input: MaterialInput, id?: string): Mutation {
+  if (!can(user, "stock.edit")) return { error: "Your role cannot change stock." }
+  const current = db.stocks.find((item) => item.id === id)
+  if (id && !current) return { error: "Material not found." }
+  const sku = input.sku.trim()
+  const name = input.name.trim()
+  const unit = input.unit.trim()
+  if (!sku || !name || !unit) return { error: "Code, name, and unit are required." }
+  if (db.stocks.some((item) => item.id !== id && sameText(item.sku, sku))) return { error: `Another material already uses the code ${sku}.` }
+  if (!Number.isInteger(input.reorderLevel) || input.reorderLevel < 0) return { error: "The reorder level must be a whole number." }
+  if (input.supplierId && !db.suppliers.some((supplier) => supplier.id === input.supplierId)) return { error: "Choose a supplier from the list." }
+  const price = can(user, "cost.view") && input.purchasePrice !== undefined ? input.purchasePrice : (current?.purchasePrice ?? 0)
+  if (!Number.isFinite(price) || price < 0) return { error: "Enter the buying price." }
+  const opening = current ? 0 : (input.openingCount ?? 0)
+  if (!Number.isInteger(opening) || opening < 0) return { error: "The opening count must be a whole number." }
+  const item: StockItem = {
+    id: current?.id ?? uid("stk"), sku, name, unit, reorderLevel: input.reorderLevel, supplierId: input.supplierId, purchasePrice: price,
+    onHand: current?.onHand ?? opening, damaged: current?.damaged ?? 0,
+  }
+  const stocks = current ? db.stocks.map((row) => (row.id === item.id ? item : row)) : [...db.stocks, item]
+  const moves = opening ? [move(db, user, { stockId: item.id, kind: "count", qty: opening, note: "Opening count" }), ...db.moves] : db.moves
+  const message = current ? `Changed the material ${name} (${sku}).` : `Added the material ${name} (${sku}) with ${opening} ${unit} on hand.`
+  return { db: act({ ...db, stocks, moves }, user, item.id, message) }
+}
+
+/** Records what a stock count found on the shelf. */
+export function countStock(db: Db, user: User, stockId: string, counted: number, note: string): Mutation {
+  if (!can(user, "stock.edit")) return { error: "Your role cannot change stock." }
+  const stock = db.stocks.find((item) => item.id === stockId)
+  if (!stock) return { error: "Material not found." }
+  if (!Number.isInteger(counted) || counted < 0) return { error: "Enter the quantity counted, as a whole number." }
+  const difference = counted - stock.onHand
+  const why = note.trim()
+  const message = `Counted ${counted} ${stock.unit} of ${stock.name}. The record said ${stock.onHand}.${why ? ` ${why}` : ""}`
+  // A count that agrees with the record is still worth logging, but moves nothing.
+  if (!difference) return { db: act(db, user, stock.id, message) }
+  const stocks = db.stocks.map((item) => (item.id === stock.id ? { ...item, onHand: counted } : item))
+  const moves = [move(db, user, { stockId, kind: "count", qty: difference, note: why || "Stock count" }), ...db.moves]
+  return { db: act({ ...db, stocks, moves }, user, stock.id, message) }
+}
+
+export function recordDamage(db: Db, user: User, stockId: string, qty: number, note: string): Mutation {
+  if (!can(user, "stock.edit")) return { error: "Your role cannot change stock." }
+  const stock = db.stocks.find((item) => item.id === stockId)
+  if (!stock) return { error: "Material not found." }
+  if (!whole(qty)) return { error: "Enter the damaged quantity, as a whole number." }
+  if (qty > stock.onHand) return { error: `Only ${Math.max(0, stock.onHand)} ${stock.unit} are on hand.` }
+  const stocks = db.stocks.map((item) => (item.id === stockId ? { ...item, onHand: item.onHand - qty, damaged: item.damaged + qty } : item))
+  const moves = [move(db, user, { stockId, kind: "damage", qty, note: note.trim() || "Damaged in the workshop" }), ...db.moves]
+  return { db: act({ ...db, stocks, moves }, user, stockId, `Recorded ${qty} ${stock.unit} of ${stock.name} as damaged.`) }
+}
+
+export function saveSupplierDetails(db: Db, user: User, input: SupplierInput, id?: string): Mutation {
+  if (!can(user, "purchases.manage")) return { error: "Your role cannot manage suppliers." }
+  const current = db.suppliers.find((row) => row.id === id)
+  if (id && !current) return { error: "Supplier not found." }
+  const name = input.name.trim()
+  if (!name) return { error: "Enter the supplier's name." }
+  if (db.suppliers.some((row) => row.id !== id && sameText(row.name, name))) return { error: `${name} is already a supplier.` }
+  const supplier: Supplier = {
+    id: current?.id ?? uid("sup"), name, contact: input.contact.trim(), phone: input.phone.trim(), email: input.email.trim(), category: input.category.trim(),
+  }
+  const suppliers = current ? db.suppliers.map((row) => (row.id === supplier.id ? supplier : row)) : [...db.suppliers, supplier]
+  return { db: act({ ...db, suppliers }, user, supplier.id, `${current ? "Changed" : "Added"} the supplier ${name}.`) }
+}
+
+/** Adds a product to the catalog, or changes the one with this id. Its bill of materials is kept. */
+export function saveProductDetails(db: Db, user: User, input: ProductInput, id?: string): Mutation {
+  if (!can(user, "settings.manage")) return { error: "Your role cannot change products." }
+  const current = db.products.find((row) => row.id === id)
+  if (id && !current) return { error: "Product not found." }
+  const name = input.name.trim()
+  if (!name) return { error: "Enter the product's name." }
+  if (db.products.some((row) => row.id !== id && sameText(row.name, name))) return { error: `There is already a product called ${name}.` }
+  if (!whole(input.qty)) return { error: "The usual quantity must be a whole number." }
+  const unitPrice = can(user, "prices.view") && input.unitPrice !== undefined ? input.unitPrice : (current?.unitPrice ?? 0)
+  const unitCost = can(user, "cost.view") && input.unitCost !== undefined ? input.unitCost : (current?.unitCost ?? 0)
+  if (![unitPrice, unitCost].every((value) => Number.isFinite(value) && value >= 0)) return { error: "Check the price and the cost." }
+  const product: Product = {
+    id: current?.id ?? uid("prd"), name, category: input.category.trim() || "General", technique: input.technique.trim() || "Customization",
+    qty: input.qty, unitPrice, unitCost, materials: current?.materials ?? [],
+  }
+  const products = current ? db.products.map((row) => (row.id === product.id ? product : row)) : [...db.products, product]
+  return { db: act({ ...db, products }, user, product.id, `${current ? "Changed" : "Added"} the product ${name}.`) }
+}
+
+/**
+ * Sets what one unit of a product takes. Order lines that already hold material keep it. Open
+ * orders holding nothing for this product start holding it.
+ */
+export function saveBillOfMaterials(db: Db, user: User, productId: string, materials: Product["materials"]): Mutation {
+  if (!can(user, "stock.edit")) return { error: "Your role cannot change bills of materials." }
+  const product = db.products.find((row) => row.id === productId)
+  if (!product) return { error: "Product not found." }
+  if (materials.some((row) => !db.stocks.some((item) => item.id === row.stockId))) return { error: "Choose materials from the stock list." }
+  if (new Set(materials.map((row) => row.stockId)).size !== materials.length) return { error: "List each material once." }
+  if (materials.some((row) => !whole(row.qty))) return { error: "Every quantity must be a whole number above zero." }
+  const products = db.products.map((row) => (row.id === product.id ? { ...row, materials } : row))
+  const list = materials.length ? materialList(db, materials) : "nothing"
+  const next = act({ ...db, products }, user, product.id, `One ${product.name} now takes ${list}.`)
+  return { db: holdMaterials(next, user, db.orders, product.id) }
+}
+
+export function addPurchase(db: Db, user: User, input: PurchaseInput): Mutation {
+  if (!can(user, "purchases.manage")) return { error: "Your role cannot raise a purchase." }
+  if (!can(user, "cost.view")) return { error: "Raising a purchase needs permission to see costs." }
+  const supplier = db.suppliers.find((row) => row.id === input.supplierId)
+  if (!supplier) return { error: "Choose a supplier." }
+  if (!input.lines.length) return { error: "Add at least one material." }
+  if (input.lines.some((line) => !db.stocks.some((item) => item.id === line.stockId))) return { error: "Choose materials from the stock list." }
+  if (input.lines.some((line) => !whole(line.qty))) return { error: "Every quantity must be a whole number above zero." }
+  if (input.lines.some((line) => !Number.isFinite(line.unitCost) || line.unitCost < 0)) return { error: "Check the unit costs." }
+  const purchase: Purchase = {
+    id: nextNumberedId(db, db.purchases.map((row) => row.id), db.settings.purchasePrefix),
+    supplierId: supplier.id,
+    createdAt: today(db),
+    expectedOn: input.expectedOn || today(db),
+    status: "sent",
+    note: input.note.trim(),
+    lines: input.lines.map((line) => ({ id: uid("pl"), stockId: line.stockId, qty: line.qty, unitCost: line.unitCost, received: 0 })),
+  }
+  const list = materialList(db, input.lines)
+  return { db: act({ ...db, purchases: [purchase, ...db.purchases] }, user, purchase.id, `Sent ${purchase.id} to ${supplier.name} for ${list}.`) }
+}
+
+/**
+ * Takes in some or all of what a purchase is still waiting for. The supplier expense covers only
+ * what arrives now, so the same goods are never charged twice.
+ */
+export function receivePurchase(db: Db, user: User, purchaseId: string, receipts: { lineId: string; qty: number }[]): Mutation {
+  if (!can(user, "purchases.manage")) return { error: "Your role cannot receive goods." }
+  const purchase = db.purchases.find((row) => row.id === purchaseId)
+  if (!purchase) return { error: "Purchase not found." }
+  if (purchase.status === "cancelled") return { error: "This purchase is cancelled." }
+  if (purchase.status === "received") return { error: "Everything on this purchase has already been received." }
+  if (!receipts.length) return { error: "Enter what arrived." }
+  if (new Set(receipts.map((row) => row.lineId)).size !== receipts.length) return { error: "List each line once." }
+  for (const receipt of receipts) {
+    const line = purchase.lines.find((row) => row.id === receipt.lineId)
+    if (!line) return { error: "That line is not on this purchase." }
+    if (!whole(receipt.qty)) return { error: "Enter the quantity that arrived, as a whole number." }
+    const waiting = line.qty - line.received
+    if (receipt.qty > waiting) {
+      const stock = db.stocks.find((item) => item.id === line.stockId)
+      return { error: `Only ${waiting} ${stock?.unit ?? ""} of ${stock?.name ?? "this material"} are still to come.` }
+    }
+  }
+  const arriving = new Map(receipts.map((row) => [row.lineId, row.qty]))
+  const taken = purchase.lines.filter((line) => arriving.has(line.id)).map((line) => ({ stockId: line.stockId, qty: arriving.get(line.id)!, unitCost: line.unitCost }))
+  const amounts = byMaterial(taken)
+  const stocks = db.stocks.map((item) => (amounts.has(item.id) ? { ...item, onHand: item.onHand + amounts.get(item.id)! } : item))
+  const moves = [...amounts].map(([stockId, qty]) => move(db, user, { stockId, kind: "in", qty, note: `Received on ${purchase.id}`, purchaseId: purchase.id }))
+  const lines = purchase.lines.map((line) => ({ ...line, received: line.received + (arriving.get(line.id) ?? 0) }))
+  const status = lines.every((line) => line.received === line.qty) ? ("received" as const) : ("partly_received" as const)
+  const purchases = db.purchases.map((row) => (row.id === purchase.id ? { ...row, lines, status } : row))
+  // Added in hundredths.
+  const value = taken.reduce((sum, line) => sum + line.qty * Math.round(line.unitCost * 100), 0) / 100
+  const expenses = value > 0
+    ? [{ id: uid("exp"), date: today(db), category: "supplier" as const, amount: value, note: `Goods received on ${purchase.id}`, orderId: "", supplierId: purchase.supplierId, purchaseId: purchase.id, recordedBy: user.name }, ...db.expenses]
+    : db.expenses
+  const message = `Received ${materialList(db, taken)} on ${purchase.id}.${status === "received" ? " Nothing more is due." : ""}`
+  return { db: act({ ...db, stocks, moves: [...moves, ...db.moves], purchases, expenses }, user, purchase.id, message) }
+}
+
+/** Stops waiting for the rest. What already arrived stays in stock, with its expense. */
+export function cancelPurchase(db: Db, user: User, purchaseId: string): Mutation {
+  if (!can(user, "purchases.manage")) return { error: "Your role cannot cancel purchases." }
+  const purchase = db.purchases.find((row) => row.id === purchaseId)
+  if (!purchase) return { error: "Purchase not found." }
+  if (purchase.status === "cancelled") return { error: "This purchase is already cancelled." }
+  if (purchase.status === "received") return { error: "Everything on this purchase has arrived, so it cannot be cancelled." }
+  const purchases = db.purchases.map((row) => (row.id === purchase.id ? { ...row, status: "cancelled" as const } : row))
+  const kept = purchase.lines.filter((line) => line.received > 0).map((line) => ({ stockId: line.stockId, qty: line.received }))
+  const message = `Cancelled ${purchase.id}.${kept.length ? ` Already received and kept in stock: ${materialList(db, kept)}.` : ""}`
+  return { db: act({ ...db, purchases }, user, purchase.id, message) }
 }
 
 export function addExpense(db: Db, user: User, input: { category: ExpenseCategory; amount: number; date: string; note: string; orderId: string }): Mutation {

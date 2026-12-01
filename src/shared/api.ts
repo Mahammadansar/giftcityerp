@@ -1,6 +1,6 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
 import type { Grants, PermissionKey, RoleKind, Scope } from "./permissions.ts"
-import type { Activity, Customer, Delivery, LineDraft, Order, OrderItem, Payment, PayState, QuoteStatus, StockItem, User } from "../types.ts"
+import type { Activity, Customer, Delivery, LineDraft, Material, Order, OrderItem, Payment, PayState, Product, Purchase, PurchaseLine, QuoteStatus, StockItem, StockMove, Supplier, User } from "../types.ts"
 
 export interface OrderMoney {
   gross: number
@@ -126,7 +126,35 @@ export interface HomeView {
   stock?: StockRow[]
 }
 
-export type StockRow = Pick<StockItem, "id" | "sku" | "name" | "unit" | "onHand" | "reorderLevel"> & { reserved: number; supplier: string; purchasePrice?: number }
+export type StockRow = Omit<StockItem, "purchasePrice"> & { reserved: number; supplier: string; purchasePrice?: number }
+
+/** What a material is called, sent along wherever only its id is stored. */
+interface MaterialName {
+  material: string
+  unit: string
+}
+
+export type ProductView = Omit<Product, "unitPrice" | "unitCost" | "materials"> & { unitPrice?: number; unitCost?: number; materials: (Material & MaterialName)[] }
+
+export type PurchaseView = Omit<Purchase, "lines"> & {
+  supplier: string
+  lines: (Omit<PurchaseLine, "unitCost"> & MaterialName & { unitCost?: number })[]
+  total?: number
+}
+
+/**
+ * GET /api/stock, and the answer to every change there. Products come to anyone who may open the
+ * page. The rest needs permission to see stock.
+ */
+export interface StockView {
+  today: string
+  products: ProductView[]
+  materials?: StockRow[]
+  /** The latest movements, newest first. */
+  moves?: (StockMove & MaterialName)[]
+  purchases?: PurchaseView[]
+  suppliers?: Supplier[]
+}
 
 export interface OrderOptions {
   customers: Pick<Customer, "id" | "company" | "address">[]

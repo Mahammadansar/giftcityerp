@@ -29,7 +29,6 @@ import {
   toggleQc,
   updateOrderDetails,
   type DeliveryInput,
-  type Mutation,
   type OrderInput,
 } from "../src/mutations.ts"
 import { can, canAdvance, covers, scopeCustomers, scopeOrders, scopeQuotes, type PermissionKey } from "../src/shared/permissions.ts"
@@ -37,7 +36,8 @@ import type { OrderDetailView, OrderOptions, OrderSummary } from "../src/shared/
 import type { CompanySettings } from "../src/shared/settings.ts"
 import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
-import { activityFor, loadBooks, saveChanges } from "./data/books.ts"
+import { apply, changeBooks } from "./change.ts"
+import { activityFor, loadBooks } from "./data/books.ts"
 import type { TenantData } from "./data/tenant.ts"
 import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
 
@@ -124,28 +124,21 @@ async function detail(data: TenantData, db: Db, user: User, order: Order): Promi
   }
 }
 
-/** Runs one rule from mutations.ts. A refusal becomes an error carrying the rule's own message. */
-function apply(mutation: Mutation) {
-  if ("error" in mutation) fail(mutation.error)
-  return mutation.db
-}
-
-/**
- * Loads, changes, and saves in one transaction, so a failed step saves nothing
- * and two requests cannot take the same order number.
- */
+/** Changes one order and answers with it as the person now sees it. */
 function change(res: Response, work: (db: Db) => { db: Db; orderId: string }) {
   const user = currentUser(res)
-  const data = currentData(res)
-  return data.transaction(async () => {
-    const before = await loadBooks(data)
-    const { db, orderId } = work(before)
-    // Cancelling is final, whichever route asks for the next change.
-    if (before.orders.find((order) => order.id === orderId)?.cancelledAt) throw new Problem(409, "This order is cancelled and can no longer change.")
-    await saveChanges(data, before, db, user.id)
-    const saved = await loadBooks(data)
-    return detail(data, saved, user, findOrder(saved, user, orderId))
-  })
+  let id = ""
+  return changeBooks(
+    res,
+    (before) => {
+      const { db, orderId } = work(before)
+      // Cancelling is final, whichever route asks for the next change.
+      if (before.orders.find((order) => order.id === orderId)?.cancelledAt) throw new Problem(409, "This order is cancelled and can no longer change.")
+      id = orderId
+      return db
+    },
+    (saved) => detail(currentData(res), saved, user, findOrder(saved, user, id)),
+  )
 }
 
 function readFilters(query: unknown) {

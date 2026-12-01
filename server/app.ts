@@ -8,6 +8,7 @@ import { orderRoutes } from "./orders.ts"
 import { paymentRoutes } from "./payments.ts"
 import { platformRoutes } from "./platform.ts"
 import { settingsRoutes } from "./settings.ts"
+import { stockRoutes } from "./stock.ts"
 import { Problem } from "./validate.ts"
 
 export const app = express()
@@ -33,6 +34,8 @@ app.use("/api/home", homeRoutes)
 app.use("/api/orders", orderRoutes)
 app.use("/api/settings", requirePermission("settings.manage", "Only the owner or admin can manage company settings."), settingsRoutes)
 app.use("/api/access", accessRoutes)
+// Each stock route asks for its own permission.
+app.use("/api/stock", stockRoutes)
 // A read-only overview. Payments are recorded and voided under their order.
 app.use("/api/payments", requirePermission("payments.view", "Your role cannot open the payments page."), paymentRoutes)
 
