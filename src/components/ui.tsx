@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react"
-import { COMPANY, formatDate, ITEM_LABEL, itemTone, payLabel, payTone, qar } from "../domain.ts"
+import { formatDate, ITEM_LABEL, itemTone, payLabel, payTone } from "../domain.ts"
+import { useCompany } from "../store.tsx"
 import type { OrderDetailView, OrderItemView } from "../shared/api.ts"
 import type { LineDraft } from "../types.ts"
 
@@ -56,32 +57,34 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
 }
 
 export function MoneyCard({ order }: { order: OrderDetailView }) {
+  const { cash } = useCompany()
   const { money, payStatus } = order
   if (!money || !payStatus) return null
   return (
     <section className="money-card">
       <Pill tone={payTone(payStatus)}>{payLabel(payStatus)}</Pill>
-      <strong>{qar(money.total)}</strong>
+      <strong>{cash(money.total)}</strong>
       <span>Total order value · {order.id}</span>
       <dl>
-        <div><dt>Collected</dt><dd>{qar(money.paid)}</dd></div>
-        <div><dt>Pending payment</dt><dd>{qar(money.pending)}</dd></div>
+        <div><dt>Collected</dt><dd>{cash(money.paid)}</dd></div>
+        <div><dt>Pending payment</dt><dd>{cash(money.pending)}</dd></div>
       </dl>
       <div className="pay-bar" aria-hidden="true"><span style={{ width: `${money.total ? Math.min(100, (money.paid / money.total) * 100) : 0}%` }} /></div>
-      <p className="muted">Collected includes advances and later receipts.{money.profit === undefined ? "" : ` Estimated gross profit ${qar(money.profit)}.`}</p>
+      <p className="muted">Collected includes advances and later receipts.{money.profit === undefined ? "" : ` Estimated gross profit ${cash(money.profit)}.`}</p>
     </section>
   )
 }
 
 /** A price shows only when the server sent one. */
 export function ProductTrack({ items }: { items: OrderItemView[] }) {
+  const { cash } = useCompany()
   return (
     <ol className="track">
       {items.map((item) => (
         <li key={item.id}>
           <div>
             <strong>{item.qty} × {item.name}</strong>
-            <span className="muted">{item.technique}{item.unitPrice === undefined ? "" : ` · ${qar(item.unitPrice)} each`}</span>
+            <span className="muted">{item.technique}{item.unitPrice === undefined ? "" : ` · ${cash(item.unitPrice)} each`}</span>
             {item.shortage ? <p className="shortage">{item.shortage}</p> : null}
           </div>
           <Pill tone={itemTone(item.stage)}>{ITEM_LABEL[item.stage]}</Pill>
@@ -114,34 +117,35 @@ export function DocumentSheet({
   paid?: number
   notes: string
 }) {
+  const { company, cash } = useCompany()
   const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0)
   const net = Math.max(0, gross - discount)
   const vat = net * (vatRate / 100)
   const total = net + vat
   return (
     <article className="print-sheet">
-      <p className="eyebrow">{COMPANY.legal}</p>
+      <p className="eyebrow">{company.legalName}</p>
       <h2 className="doc-title">{kind} {number}</h2>
-      <p className="muted">{COMPANY.address}<br />{COMPANY.phone} · {COMPANY.cr}<br />{formatDate(date)}</p>
+      <p className="muted">{company.address}<br />{[company.phone, company.registrationNo].filter(Boolean).join(" · ")}<br />{formatDate(date)}</p>
       <p><strong>{party}</strong><br />{address}</p>
       <table className="doc-table">
         <tbody>
           {lines.map((line) => (
             <tr key={`${line.name}-${line.qty}`}>
               <td>{line.qty} × {line.name}<br /><span className="muted">{line.technique}</span></td>
-              <td style={{ textAlign: "right" }}>{qar(line.qty * line.unitPrice)}</td>
+              <td style={{ textAlign: "right" }}>{cash(line.qty * line.unitPrice)}</td>
             </tr>
           ))}
-          <tr><td>Discount</td><td style={{ textAlign: "right" }}>{qar(discount)}</td></tr>
-          <tr><td>VAT {vatRate}%</td><td style={{ textAlign: "right" }}>{qar(vat)}</td></tr>
-          <tr><td><strong>Total</strong></td><td style={{ textAlign: "right" }}><strong>{qar(total)}</strong></td></tr>
+          <tr><td>Discount</td><td style={{ textAlign: "right" }}>{cash(discount)}</td></tr>
+          <tr><td>VAT {vatRate}%</td><td style={{ textAlign: "right" }}>{cash(vat)}</td></tr>
+          <tr><td><strong>Total</strong></td><td style={{ textAlign: "right" }}><strong>{cash(total)}</strong></td></tr>
           {paid !== undefined ? (
-            <tr><td>Pending</td><td style={{ textAlign: "right" }}>{qar(Math.max(0, total - paid))}</td></tr>
+            <tr><td>Pending</td><td style={{ textAlign: "right" }}>{cash(Math.max(0, total - paid))}</td></tr>
           ) : null}
         </tbody>
       </table>
       {notes ? <p>{notes}</p> : null}
-      <p className="muted">Qatar VAT is not added unless a rate is set on the order.</p>
+      {company.invoiceNote ? <p className="muted">{company.invoiceNote}</p> : null}
     </article>
   )
 }

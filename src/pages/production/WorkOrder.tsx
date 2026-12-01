@@ -7,11 +7,9 @@ import {
   ITEM_STAGES,
   QC_ITEMS,
   qcPassed,
-  STAGE_LABEL,
-  todayISO,
 } from "../../domain.ts"
 import { canOffice, canQc } from "../../shared/permissions.ts"
-import { useUser } from "../../store.tsx"
+import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
 import { Field, ProductTrack } from "../../components/ui.tsx"
 import { NextStep, OrderPending, StageTimeline } from "../../components/order.tsx"
@@ -27,6 +25,7 @@ function Job({ id }: { id: string }) {
   const { user } = useUser()
   const { order, loadError, reload, error, failed, busy, send } = useOrder(id)
   const [note, setNote] = useState("")
+  const { company, today } = useCompany()
   useEffect(() => {
     setNote(order?.artworkNote ?? "")
   }, [order?.id, order?.artworkNote])
@@ -36,13 +35,13 @@ function Job({ id }: { id: string }) {
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">{STAGE_LABEL[order.stage]}</p>
+          <p className="eyebrow">{company.stages[order.stage].label}</p>
           <h1>{order.id}</h1>
           <p className="sub">{order.customer?.company} · deliver {formatDate(order.deliveryDate)} · {order.productionTeam}</p>
         </div>
         {canOffice(user.role) ? <Link className="btn" to={`/office/orders/${order.id}`}>Open in the office</Link> : null}
       </header>
-      {order.deliveryDate < todayISO() && order.stage !== "delivered" ? <p className="banner">This job is past its delivery date.</p> : null}
+      {order.deliveryDate < today && order.stage !== "delivered" ? <p className="banner">This job is past its delivery date.</p> : null}
       <article className="card stack">
         <StageTimeline stage={order.stage} />
         <NextStep order={order} actions={{ error, failed, busy, send }} onFloor />

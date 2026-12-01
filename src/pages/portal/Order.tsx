@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom"
-import { formatDate, STAGE_LABEL, stageTone } from "../../domain.ts"
+import { formatDate, stageTone } from "../../domain.ts"
+import { useCompany } from "../../store.tsx"
 import { useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
 import { DocumentSheet, MoneyCard, Pill } from "../../components/ui.tsx"
@@ -14,6 +15,7 @@ export function PortalOrder() {
 function CustomerOrder({ id }: { id: string }) {
   const { user } = useUser()
   const { order, loadError, reload, ...actions } = useOrder(id)
+  const { company } = useCompany()
 
   if (!order) return <OrderPending error={loadError} back="/portal" retry={reload} />
 
@@ -26,7 +28,7 @@ function CustomerOrder({ id }: { id: string }) {
           <p className="sub">Deliver by {formatDate(order.deliveryDate)}</p>
         </div>
         <div className="row-actions">
-          <Pill tone={stageTone(order.stage)}>{STAGE_LABEL[order.stage]}</Pill>
+          <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
           <button type="button" className="btn" onClick={() => window.print()}>Download invoice</button>
         </div>
       </header>
@@ -50,7 +52,7 @@ function CustomerOrder({ id }: { id: string }) {
       <div className="print-only">
         <DocumentSheet
           kind="Invoice"
-          number={order.id.replace("GC", "INV")}
+          number={order.id.replace(/^[^-]+/, company.invoicePrefix)}
           date={order.createdAt}
           party={user.title}
           address={order.address}

@@ -22,8 +22,8 @@ import {
   payState,
   pendingOf,
   qcPassed,
-  qar,
-  STAGE_LABEL,
+  formatMoney,
+  shiftDate,
   todayISO,
   uid,
 } from "./domain.ts"
@@ -110,6 +110,10 @@ function act(db: Db, user: User, entityId: string, message: string): Db {
   return { ...db, activities: [entry, ...db.activities].slice(0, 240) }
 }
 
+const today = (db: Db) => todayISO(new Date(), db.settings.timezone)
+const cash = (db: Db, value: number) => formatMoney(value, db.settings.currency)
+const stageName = (db: Db, stage: OrderStage) => db.settings.stages[stage].label
+
 function replaceOrder(db: Db, order: Order) {
   return { ...db, orders: db.orders.map((row) => (row.id === order.id ? order : row)) }
 }
@@ -168,11 +172,11 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
   const cleaned = cleanLines(input.items)
   if (typeof cleaned === "string") return { error: cleaned }
   const quote = {
-    id: nextNumberedId(db.quotations.map((row) => row.id), "QT"),
+    id: nextNumberedId(db, db.quotations.map((row) => row.id), db.settings.quotePrefix),
     customerId: owned.id,
     salespersonId: user.role === "sales_executive" ? user.id : input.salespersonId || user.id,
-    createdAt: todayISO(),
-    validUntil: input.validUntil || shiftSafe(14),
+    createdAt: today(db),
+    validUntil: input.validUntil || shiftDate(14, today(db)),
     status: "draft" as const,
     items: cleaned,
     discount: Math.max(0, Number(input.discount) || 0),
@@ -180,15 +184,6 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
     orderId: "",
   }
   return { db: act({ ...db, quotations: [quote, ...db.quotations] }, user, quote.id, `Drafted quotation ${quote.id} for ${owned.company}.`) }
-}
-
-function shiftSafe(days: number) {
-  const date = new Date()
-  date.setDate(date.getDate() + days)
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, "0")
-  const d = String(date.getDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
 }
 
 export function setQuoteStatus(db: Db, user: User, quoteId: string, status: QuoteStatus): Mutation {
@@ -211,23 +206,23 @@ export function convertQuotation(db: Db, user: User, quoteId: string): Mutation 
   if (quote.status !== "approved") return { error: "Approve the quotation before it becomes an order." }
   const owned = ownCustomer(db, user, quote.customerId)
   if (typeof owned === "string") return { error: owned }
-  const orderId = nextNumberedId(db.orders.map((row) => row.id), "GC")
+  const orderId = nextNumberedId(db, db.orders.map((row) => row.id), db.settings.orderPrefix)
   const order: Order = {
     id: orderId,
     customerId: quote.customerId,
     salespersonId: quote.salespersonId,
-    createdAt: todayISO(),
-    deliveryDate: shiftSafe(14),
+    createdAt: today(db),
+    deliveryDate: shiftDate(14, today(db)),
     deliveredOn: "",
     stage: "design",
     items: quote.items.map((item) => ({ ...item, id: uid("li"), stage: "design", shortage: "" })),
     discount: quote.discount,
-    vatRate: 0,
+    vatRate: db.settings.vatRate,
     instructions: quote.notes,
     address: owned.address,
     artworkStatus: "awaiting",
     artworkNote: "",
-    productionTeam: "Atelier",
+    productionTeam: db.settings.quoteTeam,
     qc: emptyQc(),
     quotationId: quote.id,
   }
@@ -244,10 +239,10 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
   if (typeof cleaned === "string") return { error: cleaned }
   if (!input.deliveryDate) return { error: "Choose a delivery date." }
   const order: Order = {
-    id: nextNumberedId(db.orders.map((row) => row.id), "GC"),
+    id: nextNumberedId(db, db.orders.map((row) => row.id), db.settings.orderPrefix),
     customerId: owned.id,
     salespersonId: user.role === "sales_executive" ? user.id : input.salespersonId || user.id,
-    createdAt: todayISO(),
+    createdAt: today(db),
     deliveryDate: input.deliveryDate,
     deliveredOn: "",
     stage: "confirmed",
@@ -294,7 +289,7 @@ export function updateOrderDetails(db: Db, user: User, orderId: string, input: O
     const money = orderMoney(updated)
     if (updated.discount > money.gross) return { error: "The discount cannot be more than the value of the products." }
     const paid = collected(db, order.id)
-    if (money.total < paid) return { error: `${qar(paid)} is already collected, so the total cannot drop below that.` }
+    if (money.total < paid) return { error: `${cash(db, paid)} is already collected, so the total cannot drop below that.` }
   }
   // Long text is named in the log, short values are shown before and after.
   const summary = changes.map((key) => (key === "instructions" || key === "address" ? DETAIL_LABEL[key] : `${DETAIL_LABEL[key]} from ${order[key]} to ${updated[key]}`)).join(", ")
@@ -309,9 +304,10 @@ export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
   const amount = Number(input.amount)
   if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter a payment amount." }
   const due = pendingOf(db, order)
-  if (amount > due) return { error: `The pending balance is ${qar(due)}.` }
-  const date = input.date || todayISO()
-  if (date > todayISO()) return { error: "The payment date cannot be in the future." }
+  if (!db.settings.paymentMethods.includes(input.method)) return { error: "Choose a payment method." }
+  if (amount > due) return { error: `The pending balance is ${cash(db, due)}.` }
+  const date = input.date || today(db)
+  if (date > today(db)) return { error: "The payment date cannot be in the future." }
   const payment = {
     id: uid("pay"),
     orderId: order.id,
@@ -324,7 +320,7 @@ export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
   const next = { ...db, payments: [payment, ...db.payments] }
   const state = payState(next, order)
   const label = state === "paid" ? "fully paid" : "partially paid"
-  return { db: act(next, user, order.id, `Recorded ${qar(amount)} by ${input.method}. Order is ${label}.`) }
+  return { db: act(next, user, order.id, `Recorded ${cash(db, amount)} by ${input.method}. Order is ${label}.`) }
 }
 
 export function voidPayment(db: Db, user: User, orderId: string, paymentId: string, reason: string): Mutation {
@@ -336,7 +332,7 @@ export function voidPayment(db: Db, user: User, orderId: string, paymentId: stri
   if (!why) return { error: "Give a reason for voiding this payment." }
   const voided = { ...payment, voidedAt: new Date().toISOString(), voidedBy: user.name, voidReason: why }
   const next = { ...db, payments: db.payments.map((row) => (row.id === payment.id ? voided : row)) }
-  return { db: act(next, user, orderId, `Voided the ${qar(payment.amount)} ${payment.method} payment dated ${formatDate(payment.date)} on ${orderId}. Reason: ${why}`) }
+  return { db: act(next, user, orderId, `Voided the ${cash(db, payment.amount)} ${payment.method} payment dated ${formatDate(payment.date)} on ${orderId}. Reason: ${why}`) }
 }
 
 export function setArtwork(db: Db, user: User, orderId: string, status: ArtworkStatus, note?: string): Mutation {
@@ -383,7 +379,7 @@ export function toggleQc(db: Db, user: User, orderId: string, flag: QcFlag): Mut
   const qc = { ...order.qc, [flag]: !order.qc[flag] }
   if (qcPassed(qc)) {
     qc.approvedBy = user.name
-    qc.approvedAt = todayISO()
+    qc.approvedAt = today(db)
   } else {
     qc.approvedBy = ""
     qc.approvedAt = ""
@@ -401,7 +397,7 @@ export function advanceOrder(db: Db, user: User, orderId: string): Mutation {
   if (!upcoming) return { error: "This order is already delivered." }
   let items = order.items
   if (upcoming === "production") {
-    items = items.map((item) => (item.stage === "pending" || item.stage === "design" ? { ...item, stage: machineStage(item.technique) } : item))
+    items = items.map((item) => (item.stage === "pending" || item.stage === "design" ? { ...item, stage: machineStage(item.technique, db.settings.manufacturingTechniques) } : item))
   }
   if (upcoming === "packing") {
     items = items.map((item) => (item.stage === "ready" ? item : { ...item, stage: "packing" }))
@@ -417,7 +413,7 @@ export function advanceOrder(db: Db, user: User, orderId: string): Mutation {
     stage: upcoming,
     items,
     artworkStatus,
-    deliveredOn: upcoming === "delivered" ? todayISO() : order.deliveredOn,
+    deliveredOn: upcoming === "delivered" ? today(db) : order.deliveredOn,
     qc: upcoming === "packing" && !qcPassed(order.qc) ? order.qc : order.qc,
   }
   let deliveries = db.deliveries
@@ -431,8 +427,8 @@ export function advanceOrder(db: Db, user: User, orderId: string): Mutation {
         : delivery,
     )
   }
-  const from = STAGE_LABEL[order.stage]
-  const to = STAGE_LABEL[upcoming]
+  const from = stageName(db, order.stage)
+  const to = stageName(db, upcoming)
   return { db: act({ ...replaceOrder(db, updated), deliveries }, user, order.id, `${order.id} moved from ${from} to ${to}.`) }
 }
 
@@ -443,10 +439,10 @@ export function overrideStage(db: Db, user: User, orderId: string, stage: OrderS
   const updated: Order = {
     ...order,
     stage,
-    deliveredOn: stage === "delivered" ? order.deliveredOn || todayISO() : "",
-    qc: stage === "delivered" || stage === "ready" ? doneQc(todayISO()) : order.qc,
+    deliveredOn: stage === "delivered" ? order.deliveredOn || today(db) : "",
+    qc: stage === "delivered" || stage === "ready" ? doneQc(today(db), user.name) : order.qc,
   }
-  return { db: act(replaceOrder(db, updated), user, order.id, `Stage on ${order.id} set to ${STAGE_LABEL[stage]}.`) }
+  return { db: act(replaceOrder(db, updated), user, order.id, `Stage on ${order.id} set to ${stageName(db, stage)}.`) }
 }
 
 export function saveDelivery(db: Db, user: User, input: DeliveryInput): Mutation {
@@ -493,7 +489,7 @@ export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutat
     phone: input.phone.trim(),
     packages: Math.max(1, Math.round(Number(input.packages) || 1)),
     area: input.area.trim(),
-    scheduledDate: input.scheduledDate || todayISO(),
+    scheduledDate: input.scheduledDate || today(db),
     status: "delivered",
     deliveredAt: new Date().toISOString(),
     proofNote: input.proofNote.trim(),
@@ -501,7 +497,7 @@ export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutat
     proofPhoto: input.proofPhoto,
   }
   const deliveries = current ? db.deliveries.map((delivery) => (delivery.id === current.id ? record : delivery)) : [record, ...db.deliveries]
-  const updated: Order = { ...order, stage: "delivered", deliveredOn: todayISO(), items: order.items.map((item) => ({ ...item, stage: "ready" })) }
+  const updated: Order = { ...order, stage: "delivered", deliveredOn: today(db), items: order.items.map((item) => ({ ...item, stage: "ready" })) }
   return { db: act({ ...replaceOrder(db, updated), deliveries }, user, order.id, `${order.id} delivered by ${record.driver}.`) }
 }
 
@@ -513,7 +509,7 @@ export function recordDamage(db: Db, user: User, stockId: string, qty: number, n
   if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter the damaged quantity." }
   if (amount > stock.onHand) return { error: `Only ${stock.onHand} ${stock.unit} are on hand.` }
   const stocks = db.stocks.map((item) => (item.id === stockId ? { ...item, onHand: item.onHand - amount, damaged: item.damaged + amount } : item))
-  const moves = [{ id: uid("mov"), stockId, date: todayISO(), kind: "damage" as const, qty: amount, note: note.trim() || "Damaged in the workshop", actor: user.name }, ...db.moves]
+  const moves = [{ id: uid("mov"), stockId, date: today(db), kind: "damage" as const, qty: amount, note: note.trim() || "Damaged in the workshop", actor: user.name }, ...db.moves]
   return { db: act({ ...db, stocks, moves }, user, stockId, `Recorded ${amount} damaged ${stock.name}.`) }
 }
 
@@ -527,10 +523,10 @@ export function addPurchase(db: Db, user: User, input: { supplierId: string; sto
   if (!Number.isFinite(qty) || qty <= 0) return { error: "Enter the quantity." }
   if (!Number.isFinite(unitCost) || unitCost < 0) return { error: "Enter the purchase price." }
   const purchase = {
-    id: nextNumberedId(db.purchases.map((row) => row.id), "PO"),
+    id: nextNumberedId(db, db.purchases.map((row) => row.id), db.settings.purchasePrefix),
     supplierId: supplier.id,
-    createdAt: todayISO(),
-    expectedOn: input.expectedOn || todayISO(),
+    createdAt: today(db),
+    expectedOn: input.expectedOn || today(db),
     status: "sent" as const,
     note: input.note.trim(),
     lines: [{ id: uid("pl"), stockId: stock.id, qty, unitCost, received: 0 }],
@@ -554,7 +550,7 @@ export function receivePurchase(db: Db, user: User, purchaseId: string): Mutatio
     const onHand = stock.onHand + pending
     receivedValue += pending * line.unitCost
     stocks = stocks.map((item) => (item.id === stock.id ? { ...item, onHand } : item))
-    moves.unshift({ id: uid("mov"), stockId: stock.id, date: todayISO(), kind: "in", qty: pending, note: `Received on ${purchase.id}`, actor: user.name })
+    moves.unshift({ id: uid("mov"), stockId: stock.id, date: today(db), kind: "in", qty: pending, note: `Received on ${purchase.id}`, actor: user.name })
     if (stock.covers && onHand >= stock.reserved) {
       orders = orders.map((order) => ({
         ...order,
@@ -567,7 +563,7 @@ export function receivePurchase(db: Db, user: User, purchaseId: string): Mutatio
   const already = db.expenses.some((expense) => expense.purchaseId === purchase.id)
   const expenses = already || receivedValue <= 0
     ? db.expenses
-    : [{ id: uid("exp"), date: todayISO(), category: "supplier" as const, amount: receivedValue, note: `Supplier invoice for ${purchase.id}`, orderId: "", supplierId: purchase.supplierId, purchaseId: purchase.id, recordedBy: user.name }, ...db.expenses]
+    : [{ id: uid("exp"), date: today(db), category: "supplier" as const, amount: receivedValue, note: `Supplier invoice for ${purchase.id}`, orderId: "", supplierId: purchase.supplierId, purchaseId: purchase.id, recordedBy: user.name }, ...db.expenses]
   return { db: act({ ...db, stocks, orders, moves, purchases, expenses }, user, purchase.id, `Received ${purchase.id} into stock.`) }
 }
 
@@ -579,7 +575,7 @@ export function addExpense(db: Db, user: User, input: { category: ExpenseCategor
   if (input.orderId && !db.orders.some((order) => order.id === input.orderId)) return { error: "That order does not exist." }
   const expense = {
     id: uid("exp"),
-    date: input.date || todayISO(),
+    date: input.date || today(db),
     category: input.category,
     amount,
     note: input.note.trim(),
@@ -588,7 +584,7 @@ export function addExpense(db: Db, user: User, input: { category: ExpenseCategor
     purchaseId: "",
     recordedBy: user.name,
   }
-  return { db: act({ ...db, expenses: [expense, ...db.expenses] }, user, expense.orderId || expense.id, `Recorded ${qar(amount)} ${input.category} expense.`) }
+  return { db: act({ ...db, expenses: [expense, ...db.expenses] }, user, expense.orderId || expense.id, `Recorded ${cash(db, amount)} ${input.category} expense.`) }
 }
 
 export function addTask(db: Db, user: User, input: { title: string; assigneeId: string; orderId: string; due: string }): Mutation {
@@ -601,9 +597,9 @@ export function addTask(db: Db, user: User, input: { title: string; assigneeId: 
     title,
     assigneeId: input.assigneeId,
     orderId: input.orderId.trim(),
-    due: input.due || todayISO(),
+    due: input.due || today(db),
     status: "open",
-    createdAt: todayISO(),
+    createdAt: today(db),
   }
   return { db: act({ ...db, tasks: [task, ...db.tasks] }, user, task.orderId || task.id, `Assigned “${title}”.`) }
 }

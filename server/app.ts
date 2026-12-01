@@ -4,6 +4,7 @@ import { authRoutes, currentData, requireAuth, requireRole } from "./auth.ts"
 import { restoreSample } from "./data/samples.ts"
 import { orderRoutes } from "./orders.ts"
 import { paymentRoutes } from "./payments.ts"
+import { settingsRoutes } from "./settings.ts"
 import { Problem } from "./validate.ts"
 
 export const app = express()
@@ -20,6 +21,7 @@ app.use("/api/auth", express.json({ limit: "10kb" }), authRoutes)
 app.use("/api", requireAuth)
 
 app.use("/api/orders", orderRoutes)
+app.use("/api/settings", requireRole(canManage, "Only the owner or admin can manage company settings."), settingsRoutes)
 // A read-only overview. Payments are recorded and voided under their order.
 app.use("/api/payments", requireRole(canOpenPayments, "Your role cannot open the payments page."), paymentRoutes)
 

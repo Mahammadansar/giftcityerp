@@ -2,7 +2,6 @@
 import express, { Router, type Response } from "express"
 import {
   advanceBlocker,
-  CATALOG,
   collected,
   customerName,
   deliveryOf,
@@ -13,7 +12,6 @@ import {
   QC_ITEMS,
   ROLE_LABEL,
   salesPeople,
-  STAGE_LABEL,
   STAGES,
   todayISO,
 } from "../src/domain.ts"
@@ -35,7 +33,8 @@ import {
   type OrderInput,
 } from "../src/mutations.ts"
 import { canAdvance, canDeliver, canManage, canQc, canRecordPayment, canSeeMoney, canSeePrices, canSell, canSetArtwork, canSetItemStage, canVoidPayment, scopeCustomers, scopeOrders, scopeQuotes } from "../src/shared/permissions.ts"
-import { PAY_METHODS, type OrderDetailView, type OrderOptions, type OrderSummary } from "../src/shared/api.ts"
+import type { OrderDetailView, OrderOptions, OrderSummary } from "../src/shared/api.ts"
+import type { CompanySettings } from "../src/shared/settings.ts"
 import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/types.ts"
 import { currentData, currentUser, requireRole } from "./auth.ts"
 import { activityFor, loadBooks, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./data/books.ts"
@@ -147,7 +146,7 @@ function change(res: Response, work: (db: Db) => { db: Db; orderId: string }) {
     // Payments are added or marked void, never deleted.
     for (const payment of changed(before.payments, db.payments)) await savePayment(data, payment)
     // Mutations put the newest entry first. Insert oldest first.
-    for (const entry of db.activities.toReversed()) await saveActivity(data, entry, user.id, "QAR")
+    for (const entry of db.activities.toReversed()) await saveActivity(data, entry, user.id, db.settings.currency)
     const saved = await loadBooks(data)
     return detail(data, saved, user, findOrder(saved, user, orderId))
   })
@@ -166,7 +165,7 @@ function readFilters(query: unknown) {
   return filters
 }
 
-function readNewOrder(body: unknown): OrderInput {
+function readNewOrder(body: unknown): Omit<OrderInput, "vatRate"> & { vatRate?: number } {
   const input = object(body, "The order", ["customerId", "salespersonId", "items", ...DETAIL_KEYS])
   const items = list(input.items, "items").map((value, index) => {
     const label = `Product ${index + 1}`
@@ -187,7 +186,8 @@ function readNewOrder(body: unknown): OrderInput {
     salespersonId: text(input.salespersonId ?? "", "Salesperson", 100),
     deliveryDate: date(input.deliveryDate, "Delivery date"),
     discount,
-    vatRate: percent(input.vatRate ?? 0, "VAT rate"),
+    // Left out means the company's own rate, which is known once its books are loaded.
+    vatRate: input.vatRate === undefined ? undefined : percent(input.vatRate, "VAT rate"),
     instructions: text(input.instructions ?? "", "Instructions"),
     address: text(input.address ?? "", "Address", 500),
     productionTeam: text(input.productionTeam ?? "", "Production team", 100),
@@ -232,14 +232,14 @@ function deliveryInput(db: Db, order: Order, sent: ReturnType<typeof readDeliver
   }
 }
 
-function readPayment(body: unknown) {
+function readPayment(body: unknown, settings: CompanySettings) {
   const input = object(body, "The payment", ["amount", "method", "date", "note"])
   const amount = money(input.amount ?? 0, "Amount")
   if (!amount) fail("Enter a payment amount.")
   return {
     amount,
-    method: oneOf(input.method, "Method", PAY_METHODS),
-    date: input.date === undefined ? todayISO() : date(input.date, "Payment date"),
+    method: oneOf(input.method, "Method", settings.paymentMethods),
+    date: input.date === undefined ? todayISO(new Date(), settings.timezone) : date(input.date, "Payment date"),
     note: text(input.note ?? "", "Note", 500),
   }
 }
@@ -354,7 +354,7 @@ orderRoutes.get("/options", requireRole(canSell, "Your role cannot open orders."
   const options: OrderOptions = {
     customers: scopeCustomers(db, currentUser(res)).map(({ id, company, address }) => ({ id, company, address })),
     salespeople: salesPeople(db).map(({ id, name }) => ({ id, name })),
-    catalog: CATALOG,
+    catalog: db.settings.catalog,
   }
   res.json(options)
 })
@@ -365,7 +365,7 @@ orderRoutes.post("/", requireRole(canSell, "Your role cannot open orders."), asy
   const created = await change(res, (before) => {
     const chosen = input.salespersonId
     if (chosen && chosen !== user.id && !before.users.some((row) => row.id === chosen && canSell(row.role))) fail("Choose a salesperson from the sales team.")
-    const db = apply(addOrder(before, user, input))
+    const db = apply(addOrder(before, user, { ...input, vatRate: input.vatRate ?? before.settings.vatRate }))
     return { db, orderId: db.orders[0]!.id }
   })
   res.status(201).json({ order: created })
@@ -408,10 +408,10 @@ orderRoutes.post("/:id/advance", async (req, res) => {
     const order = findOrder(before, user, id)
     // "from" is the stage the person was looking at, so a second click cannot skip a stage.
     const { from } = object(req.body ?? {}, "The request", ["from"])
-    if (from !== undefined && from !== order.stage) throw new Problem(409, `This order is now at "${STAGE_LABEL[order.stage]}". Check it and try again.`)
+    if (from !== undefined && from !== order.stage) throw new Problem(409, `This order is now at "${before.settings.stages[order.stage].label}". Check it and try again.`)
     if (order.stage === "delivered") throw new Problem(409, "This order is already delivered.")
     if (!canAdvance(user.role, order.stage)) {
-      throw new Problem(403, `Your role (${ROLE_LABEL[user.role]}) cannot move an order on from "${STAGE_LABEL[order.stage]}".`)
+      throw new Problem(403, `Your role (${ROLE_LABEL[user.role]}) cannot move an order on from "${before.settings.stages[order.stage].label}".`)
     }
     const blocker = advanceBlocker(order, before)
     if (blocker) throw new Problem(409, blocker)
@@ -426,7 +426,7 @@ orderRoutes.post("/:id/override-stage", requireRole(canManage, "Only the owner o
   const updated = await change(res, (before) => {
     const order = findOrder(before, user, id)
     const stage = oneOf(object(req.body, "The request", ["stage"]).stage, "stage", STAGES)
-    if (order.stage === stage) fail(`This order is already at "${STAGE_LABEL[stage]}".`)
+    if (order.stage === stage) fail(`This order is already at "${before.settings.stages[stage].label}".`)
     return { db: apply(overrideStage(before, user, id, stage)), orderId: id }
   })
   res.json({ order: updated })
@@ -438,7 +438,7 @@ orderRoutes.post("/:id/payments", async (req, res) => {
   const updated = await change(res, (before) => {
     findOrder(before, user, id)
     if (!canRecordPayment(user.role)) throw new Problem(403, "Your role cannot record payments.")
-    return { db: apply(addPayment(before, user, { orderId: id, ...readPayment(req.body) })), orderId: id }
+    return { db: apply(addPayment(before, user, { orderId: id, ...readPayment(req.body, before.settings) })), orderId: id }
   })
   res.status(201).json({ order: updated })
 })

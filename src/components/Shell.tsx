@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { COMPANY, homeFor } from "../domain.ts"
+import { homeFor } from "../domain.ts"
 import { canDeliver, canOffice, canOpenPayments, canProduction } from "../shared/permissions.ts"
 import { useDesk } from "../store.tsx"
 import { Mark } from "./ui.tsx"
@@ -17,8 +17,8 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
     window.scrollTo(0, 0)
   }, [location.pathname])
 
-  if (!desk.user) return null
-  const user = desk.user
+  if (!desk.user || !desk.company) return null
+  const { user, company } = desk
   if (portal === "office" && !canOffice(user.role)) return <Navigate to={homeFor(user)} replace />
   if (portal === "production" && !canProduction(user.role)) return <Navigate to={homeFor(user)} replace />
   if (portal === "customer" && user.role !== "customer") return <Navigate to={homeFor(user)} replace />
@@ -43,7 +43,7 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
         <div className="side-brand">
           <Mark />
           <div>
-            <strong>{COMPANY.name}</strong>
+            <strong>{company.name}</strong>
             <span>{portalName}</span>
           </div>
         </div>
@@ -55,8 +55,8 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
           ))}
         </nav>
         <div className="side-foot">
-          <div>{COMPANY.address}</div>
-          {(user.role === "ceo" || user.role === "admin") && (
+          <div>{company.address}</div>
+          {company.isSample && (user.role === "ceo" || user.role === "admin") && (
             <button
               type="button"
               className="btn ghost small"

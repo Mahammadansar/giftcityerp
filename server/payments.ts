@@ -10,7 +10,7 @@ export const paymentRoutes = Router()
 paymentRoutes.get("/", async (_req, res) => {
   const user = currentUser(res)
   const db = await loadBooks(currentData(res))
-  const today = todayISO()
+  const today = todayISO(new Date(), db.settings.timezone)
   const orders = new Map(scopeOrders(db, user).map((order) => [order.id, order]))
   const owing: BalanceRow[] = [...orders.values()]
     .map((order) => ({

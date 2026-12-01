@@ -1,6 +1,6 @@
 {
-  "name": "Gift City",
-  "short_name": "Gift City",
+  "name": "Order Desk",
+  "short_name": "Order Desk",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f4efe6",

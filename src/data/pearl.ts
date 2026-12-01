@@ -1,8 +1,33 @@
 // A second, small sample company. It exists to show and test that companies cannot see each other.
 // Its order numbers start at 1, and it reuses the customer id "c-abc" on purpose.
 import { emptyQc, shiftDate, todayISO } from "../domain.ts"
+import { defaultSettings, type CompanySettings } from "../shared/settings.ts"
 import type { Customer, Db, Order, Payment } from "../types.ts"
 import { PEARL_USERS } from "./demo.ts"
+
+function pearlSettings(): CompanySettings {
+  const settings = defaultSettings("Pearl Prints", "USD")
+  return {
+    ...settings,
+    legalName: "Pearl Prints LLC",
+    tagline: "Print and signage",
+    address: "21 Harbor Lane",
+    phone: "+1 555 0100",
+    email: "hello@pearlprints.example",
+    registrationNo: "REG 5512",
+    // The same prefix as the other sample company, so the two number ranges overlap on purpose.
+    orderPrefix: "GC",
+    catalog: [
+      { category: "Signage", name: "Event banner", qty: 2, unitPrice: 90, unitCost: 35, technique: "Large format" },
+      { category: "Apparel", name: "Printed apron", qty: 25, unitPrice: 12, unitCost: 5, technique: "Screen printing" },
+    ],
+    areas: ["Harbor", "Old Town"],
+    teams: ["Press Room", "Unassigned"],
+    quoteTeam: "Press Room",
+    stages: { ...settings.stages, production: { label: "On press", action: "Send to quality check", waitingOn: "the press room" } },
+    branding: { logo: "", primary: "#1f2f5c", primaryDark: "#141f3d", accent: "#9a4f1c", accentLight: "#f6d9b8", background: "#eef1f8" },
+  }
+}
 
 export function pearlDb(): Db {
   const today = todayISO()
@@ -33,7 +58,7 @@ export function pearlDb(): Db {
   ]
 
   return {
-    version: 2, revision: 0, users: PEARL_USERS.map((user) => ({ ...user })), customers, orders, payments,
+    version: 2, revision: 0, settings: pearlSettings(), numbers: {}, users: PEARL_USERS.map((user) => ({ ...user })), customers, orders, payments,
     quotations: [], deliveries: [], activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [],
   }
 }

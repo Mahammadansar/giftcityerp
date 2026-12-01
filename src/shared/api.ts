@@ -1,7 +1,5 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
-import type { Activity, Customer, Delivery, LineDraft, Order, OrderItem, Payment, PayMethod, PayState, User } from "../types.ts"
-
-export const PAY_METHODS: readonly PayMethod[] = ["Bank transfer", "Cash", "Card", "Cheque"]
+import type { Activity, Customer, Delivery, LineDraft, Order, OrderItem, Payment, PayState, User } from "../types.ts"
 
 export interface OrderMoney {
   gross: number

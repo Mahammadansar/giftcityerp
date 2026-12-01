@@ -4,6 +4,7 @@ import type { Activity, Customer, Db, Delivery, LineDraft, Order, OrderItem, Pay
 import { DB_VERSION } from "../../src/domain.ts"
 import type { Row } from "./driver.ts"
 import { mentionsMoney } from "./money.ts"
+import { loadSettings } from "./settings.ts"
 import { nextSeq, type Fields, type TenantData } from "./tenant.ts"
 
 export const fils = (amount: number) => Math.round(amount * 100)
@@ -13,7 +14,16 @@ function lineColumns(item: LineDraft) {
   return { name: item.name, category: item.category, qty: item.qty, unit_price_fils: fils(item.unitPrice), unit_cost_fils: fils(item.unitCost), technique: item.technique }
 }
 
+/** Remembers the highest number used for a prefix and year, so it is not handed out again. */
+async function keepNumber(data: TenantData, id: string) {
+  const [, kind, year, number] = /^(.+)-(\d{4})-(\d+)$/.exec(id) ?? []
+  if (!kind) return
+  const row = await data.one("counters", { kind, year: Number(year) })
+  if (!row || row.value < Number(number)) await data.upsert("counters", { kind, year: Number(year), value: Number(number) }, ["kind", "year"])
+}
+
 export async function saveOrder(data: TenantData, order: Order) {
+  await keepNumber(data, order.id)
   await data.upsert("orders", {
     id: order.id, customer_id: order.customerId, salesperson_id: order.salespersonId, created_at: order.createdAt, delivery_date: order.deliveryDate, delivered_on: orNull(order.deliveredOn),
     stage: order.stage, discount_fils: fils(order.discount), vat_rate_bp: Math.round(order.vatRate * 100), instructions: order.instructions, address: order.address,
@@ -111,5 +121,7 @@ export async function loadBooks(data: TenantData): Promise<Db> {
     status: row.status, deliveredAt: text(row.delivered_at), proofNote: row.proof_note, signature: row.signature, proofPhoto: row.proof_photo,
   }))
 
-  return { version: DB_VERSION, revision: 0, users, customers, orders, quotations, payments, deliveries, activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [] }
+  const numbers = Object.fromEntries((await data.find("counters")).map((row) => [`${row.kind}-${row.year}`, row.value as number]))
+
+  return { version: DB_VERSION, revision: 0, settings: await loadSettings(data), numbers, users, customers, orders, quotations, payments, deliveries, activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [] }
 }

@@ -3,6 +3,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import type Database from "better-sqlite3"
+import { GIFT_CITY_SETTINGS } from "../../src/data/giftcity.ts"
 import { upgrade } from "../upgrade.ts"
 import { mentionsMoney } from "./money.ts"
 import { ROLE_TEMPLATE } from "./templates.ts"
@@ -43,6 +44,7 @@ export function migrateToTenants(database: Database.Database, schema: string, ba
         database
           .prepare("INSERT INTO tenants (id, name, slug, plan, status, is_sample, created_at) VALUES (@id, @name, @slug, @plan, @status, @is_sample, @created_at)")
           .run({ ...FIRST_TENANT, created_at: new Date().toISOString() })
+        database.prepare("INSERT INTO tenant_settings (tenant_id, data) VALUES (?, ?)").run(FIRST_TENANT.id, JSON.stringify(GIFT_CITY_SETTINGS))
         const addRole = database.prepare("INSERT INTO roles (tenant_id, id, name, kind) VALUES (?, ?, ?, ?)")
         for (const role of ROLE_TEMPLATE) addRole.run(FIRST_TENANT.id, role.id, role.name, role.kind)
 
@@ -60,7 +62,7 @@ export function migrateToTenants(database: Database.Database, schema: string, ba
 
         const flag = database.prepare("UPDATE activities SET is_money = 1 WHERE id = ?")
         for (const row of database.prepare("SELECT id, message FROM activities").all() as { id: string; message: string }[]) {
-          if (mentionsMoney(row.message, "QAR")) flag.run(row.id)
+          if (mentionsMoney(row.message, GIFT_CITY_SETTINGS.currency)) flag.run(row.id)
         }
 
         // Children first.

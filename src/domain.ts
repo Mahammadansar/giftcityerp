@@ -3,7 +3,6 @@ import type {
   Db,
   Delivery,
   ItemStage,
-  LineDraft,
   Order,
   OrderStage,
   Payment,
@@ -17,43 +16,6 @@ import type {
 export * from "./shared/permissions.ts"
 
 export const DB_VERSION = 2
-
-export const COMPANY = {
-  name: "Gift City",
-  legal: "Gift City W.L.L.",
-  line: "Corporate gifts · Doha, Qatar",
-  address: "Building 18, Al Sadd Street, Doha, Qatar",
-  phone: "+974 4442 1900",
-  email: "hello@giftcity.qa",
-  cr: "CR 184422",
-}
-
-export const CATALOG: LineDraft[] = [
-  { category: "Drinkware", name: "Ceramic mug", qty: 100, unitPrice: 18, unitCost: 8, technique: "Pad printing" },
-  { category: "Writing", name: "Metal pen", qty: 100, unitPrice: 10, unitCost: 4, technique: "Engraving" },
-  { category: "Packaging", name: "Gift box", qty: 50, unitPrice: 45, unitCost: 18, technique: "Assembly" },
-  { category: "Stationery", name: "Hardcover notebook", qty: 50, unitPrice: 22, unitCost: 9, technique: "Foil stamping" },
-  { category: "Leather", name: "Leather folder", qty: 20, unitPrice: 85, unitCost: 40, technique: "Debossing" },
-  { category: "Awards", name: "Crystal award", qty: 10, unitPrice: 180, unitCost: 70, technique: "Engraving" },
-  { category: "Apparel", name: "Embroidered polo", qty: 50, unitPrice: 65, unitCost: 28, technique: "Embroidery" },
-  { category: "Tech", name: "Power bank", qty: 25, unitPrice: 55, unitCost: 30, technique: "Pad printing" },
-  { category: "Hampers", name: "Date hamper", qty: 20, unitPrice: 120, unitCost: 55, technique: "Assembly" },
-  { category: "Bags", name: "Canvas tote", qty: 100, unitPrice: 18, unitCost: 7, technique: "Screen printing" },
-]
-
-export const AREAS = [
-  "West Bay",
-  "Al Sadd",
-  "Msheireb",
-  "Lusail",
-  "The Pearl",
-  "Katara",
-  "Aspire Zone",
-  "Corniche",
-  "Old Airport",
-  "Al Wakrah",
-  "Industrial Area",
-]
 
 export const STAGES: OrderStage[] = [
   "confirmed",
@@ -77,19 +39,6 @@ export const ITEM_STAGES: ItemStage[] = [
   "packing",
   "ready",
 ]
-
-export const STAGE_LABEL: Record<OrderStage, string> = {
-  confirmed: "Confirmed",
-  design: "Design",
-  artwork_approved: "Artwork approved",
-  materials: "Materials",
-  production: "In production",
-  qc: "Quality check",
-  packing: "Packing",
-  ready: "Ready for delivery",
-  out_for_delivery: "Out for delivery",
-  delivered: "Delivered",
-}
 
 export const ITEM_LABEL: Record<ItemStage, string> = {
   pending: "Not started",
@@ -131,9 +80,9 @@ export const QC_ITEMS: { key: QcFlag; label: string }[] = [
   { key: "packaging", label: "Packaging check" },
 ]
 
-const MANUFACTURING = new Set(["Embroidery", "Assembly", "Engraving", "Debossing"])
-
-export function todayISO(now = new Date()) {
+/** The date now, in a company's time zone, or on this machine's clock when none is given. */
+export function todayISO(now = new Date(), timeZone = "") {
+  if (timeZone) return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
   const y = now.getFullYear()
   const m = String(now.getMonth() + 1).padStart(2, "0")
   const d = String(now.getDate()).padStart(2, "0")
@@ -179,12 +128,12 @@ export function formatWhen(iso: string) {
   })
 }
 
-/** Shows fils only when there are some, so an exact balance can be read and paid. */
-export function qar(value: number) {
+/** Shows hundredths only when there are some, so an exact balance can be read and paid. */
+export function formatMoney(value: number, currency: string) {
   const rounded = inFils(value) / 100
   const decimals = Number.isInteger(rounded) ? 0 : 2
   const abs = Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
-  return rounded < 0 ? `−QAR ${abs}` : `QAR ${abs}`
+  return rounded < 0 ? `−${currency} ${abs}` : `${currency} ${abs}`
 }
 
 export function greeting(now = new Date()) {
@@ -198,9 +147,11 @@ export function uid(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 7)}${Date.now().toString(36).slice(-3)}`
 }
 
-export function nextNumberedId(existing: string[], prefix: string, year = Number(todayISO().slice(0, 4))) {
+/** The next free number for a prefix and year. A number once handed out is not used again. */
+export function nextNumberedId(db: Pick<Db, "numbers" | "settings">, existing: string[], prefix: string) {
+  const year = todayISO(new Date(), db.settings.timezone).slice(0, 4)
   const matcher = new RegExp(`^${prefix}-${year}-(\\d+)$`)
-  let max = 0
+  let max = db.numbers[`${prefix}-${year}`] ?? 0
   for (const id of existing) {
     const match = id.match(matcher)
     if (match) max = Math.max(max, Number(match[1]))
@@ -221,7 +172,7 @@ export function emptyQc(): QcCheck {
   }
 }
 
-export function doneQc(on = ""): QcCheck {
+export function doneQc(on = "", by = ""): QcCheck {
   return {
     design: true,
     quantity: true,
@@ -229,7 +180,7 @@ export function doneQc(on = ""): QcCheck {
     print: true,
     damage: true,
     packaging: true,
-    approvedBy: "Khalid Al-Mannai",
+    approvedBy: by,
     approvedAt: on,
   }
 }
@@ -238,12 +189,12 @@ export function qcPassed(qc: QcCheck) {
   return qc.design && qc.quantity && qc.logo && qc.print && qc.damage && qc.packaging
 }
 
-/** Whole fils (100 to a riyal). Money is added and compared in fils, so no fraction is left over. */
+/** Whole hundredths (fils, cents). Money is added and compared in them, so no fraction is left over. */
 function inFils(value: number) {
   return Math.round(value * 100)
 }
 
-/** All results are in QAR, to whole fils. VAT is rounded half up. */
+/** All results are in the company's currency, to whole hundredths. VAT is rounded half up. */
 export function orderMoney(order: Order) {
   const gross = order.items.reduce((sum, item) => sum + item.qty * inFils(item.unitPrice), 0)
   const net = Math.max(0, gross - inFils(order.discount))
@@ -317,33 +268,8 @@ export function nextStage(stage: OrderStage): OrderStage | null {
   return STAGES[index + 1] ?? null
 }
 
-export function nextActionLabel(stage: OrderStage) {
-  switch (stage) {
-    case "confirmed":
-      return "Send to production"
-    case "design":
-      return "Mark artwork approved"
-    case "artwork_approved":
-      return "Allocate materials"
-    case "materials":
-      return "Start production"
-    case "production":
-      return "Send to quality check"
-    case "qc":
-      return "Release to packing"
-    case "packing":
-      return "Mark ready for delivery"
-    case "ready":
-      return "Dispatch"
-    case "out_for_delivery":
-      return "Confirm delivered"
-    default:
-      return "Delivered"
-  }
-}
-
-export function machineStage(technique: string): ItemStage {
-  return MANUFACTURING.has(technique) ? "manufacturing" : "printing"
+export function machineStage(technique: string, manufacturing: string[]): ItemStage {
+  return manufacturing.includes(technique) ? "manufacturing" : "printing"
 }
 
 export function salesPeople(db: Db) {
@@ -469,7 +395,7 @@ export function notices(db: Db, today = todayISO()): Notice[] {
         id: `late-${order.id}`,
         tone: "bad",
         title: `${order.id} is past the delivery date`,
-        detail: `${customerName(db, order.customerId)} · ${STAGE_LABEL[order.stage]}`,
+        detail: `${customerName(db, order.customerId)} · ${db.settings.stages[order.stage].label}`,
         href: `/office/orders/${order.id}`,
       })
     } else if ((order.artworkStatus === "awaiting" || order.artworkStatus === "in_review") && order.stage !== "delivered") {
@@ -529,11 +455,11 @@ export function businessBrief(db: Db, today = todayISO()) {
   const owed = db.orders.reduce((sum, order) => sum + pendingOf(db, order), 0)
   const short = (db.stocks ?? []).filter((stock) => availableStock(stock) < 0)
   const lines = [
-    `Gift City opened ${opened.length} order${opened.length === 1 ? "" : "s"} today and collected ${qar(collectedToday)}. ${done.length} order${done.length === 1 ? "" : "s"} ${done.length === 1 ? "was" : "were"} delivered.`,
+    `${db.settings.name} opened ${opened.length} order${opened.length === 1 ? "" : "s"} today and collected ${formatMoney(collectedToday, db.settings.currency)}. ${done.length} order${done.length === 1 ? "" : "s"} ${done.length === 1 ? "was" : "were"} delivered.`,
     late.length
       ? `${late.length} order${late.length === 1 ? " is" : "s are"} past the delivery date. The oldest pressure is ${late.slice().sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate))[0]?.id ?? "an open job"}.`
       : "Nothing is past its delivery date.",
-    `Customers still owe ${qar(owed)}. This month's orders carry about ${qar(margin)} of margin after item cost, and the workshop has spent ${qar(spent)} on delivery, production, and overhead.`,
+    `Customers still owe ${formatMoney(owed, db.settings.currency)}. This month's orders carry about ${formatMoney(margin, db.settings.currency)} of margin after item cost, and the workshop has spent ${formatMoney(spent, db.settings.currency)} on delivery, production, and overhead.`,
     short.length
       ? `${short.map((stock) => stock.name).join(" and ")} cannot cover what is already promised. Receive the open purchase, or the floor will stay short.`
       : "Promised materials are covered by what is on the shelf.",

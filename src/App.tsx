@@ -15,7 +15,7 @@ export default function App() {
   if (!ready) {
     return (
       <div className="load-screen">
-        <strong>Gift City</strong>
+        <strong>Order Desk</strong>
         <p>Opening the books…</p>
       </div>
     )

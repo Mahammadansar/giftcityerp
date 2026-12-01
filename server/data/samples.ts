@@ -6,6 +6,7 @@ import { seedDb } from "../../src/data/seed.ts"
 import type { Db } from "../../src/types.ts"
 import { fils, orNull, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./books.ts"
 import { FIRST_TENANT } from "./migrate.ts"
+import { saveSettings } from "./settings.ts"
 import { ROLE_TEMPLATE } from "./templates.ts"
 import { TENANT_TABLES, tenantData, type TenantData } from "./tenant.ts"
 import { findTenant, insertTenant, updateTenant } from "./tenants.ts"
@@ -16,19 +17,19 @@ interface Sample {
   id: string
   name: string
   slug: string
-  currency: string
   books: () => Db
 }
 
 export const SAMPLES: Sample[] = [
-  { id: FIRST_TENANT.id, name: FIRST_TENANT.name, slug: FIRST_TENANT.slug, currency: "QAR", books: seedDb },
-  { id: "pearl", name: "Pearl Prints", slug: "pearl-prints", currency: "USD", books: pearlDb },
+  { id: FIRST_TENANT.id, name: FIRST_TENANT.name, slug: FIRST_TENANT.slug, books: seedDb },
+  { id: "pearl", name: "Pearl Prints", slug: "pearl-prints", books: pearlDb },
 ]
 
 /** Sessions stay, so nobody is signed out. The audit log stays, because it is a record of what happened. */
 const KEPT: string[] = ["sessions", "audit_log"]
 
-async function writeBooks(data: TenantData, sample: Sample, db: Db, hashes: Map<string, string>) {
+async function writeBooks(data: TenantData, db: Db, hashes: Map<string, string>) {
+  await saveSettings(data, db.settings)
   for (const role of ROLE_TEMPLATE) await data.insert("roles", { ...role })
   for (const c of db.customers) {
     await data.insert("customers", { id: c.id, company: c.company, contact: c.contact, phone: c.phone, email: c.email, address: c.address, sector: c.sector, salesperson_id: c.salespersonId })
@@ -47,7 +48,7 @@ async function writeBooks(data: TenantData, sample: Sample, db: Db, hashes: Map<
   for (const t of db.tasks) {
     await data.insert("tasks", { id: t.id, order_id: orNull(t.orderId), title: t.title, assignee_id: t.assigneeId, due: t.due, status: t.status, created_at: t.createdAt })
   }
-  for (const entry of db.activities.toReversed()) await saveActivity(data, entry, null, sample.currency)
+  for (const entry of db.activities.toReversed()) await saveActivity(data, entry, null, db.settings.currency)
 }
 
 /**
@@ -67,7 +68,7 @@ export function restoreSample(tenantId: string): Promise<boolean> {
     if (existing) await updateTenant(sample.id, { name: sample.name, plan: "sample", status: "active" })
     else await insertTenant({ id: sample.id, name: sample.name, slug: sample.slug, plan: "sample", status: "active", isSample: true, createdAt: new Date().toISOString() })
     for (const table of TENANT_TABLES) if (!KEPT.includes(table)) await data.remove(table)
-    await writeBooks(data, sample, db, hashes)
+    await writeBooks(data, db, hashes)
     return true
   })
 }

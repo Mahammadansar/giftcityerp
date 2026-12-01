@@ -1,3 +1,5 @@
+import type { CompanySettings } from "./shared/settings.ts"
+
 export type Role =
   | "ceo"
   | "admin"
@@ -40,7 +42,8 @@ export type PayState = "unpaid" | "partial" | "paid"
 
 export type QuoteStatus = "draft" | "sent" | "approved" | "converted"
 
-export type PayMethod = "Bank transfer" | "Cash" | "Card" | "Cheque"
+/** One of the company's own payment methods. */
+export type PayMethod = string
 
 export type QcFlag = "design" | "quantity" | "logo" | "print" | "damage" | "packaging"
 
@@ -241,6 +244,10 @@ export interface Task {
 export interface Db {
   version: number
   revision: number
+  /** The company these books belong to. */
+  settings: CompanySettings
+  /** The highest number handed out so far, keyed by "PREFIX-year". */
+  numbers: Record<string, number>
   users: User[]
   customers: Customer[]
   orders: Order[]

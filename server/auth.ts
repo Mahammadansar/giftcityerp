@@ -3,6 +3,7 @@ import bcrypt from "bcrypt"
 import { Router, type CookieOptions, type Request, type RequestHandler, type Response } from "express"
 import type { Role, User } from "../src/types.ts"
 import { endSession as removeSession, findAccountByEmail, findSession, startSession, type Account } from "./data/accounts.ts"
+import { companyView } from "./data/settings.ts"
 import { tenantData, type TenantData } from "./data/tenant.ts"
 
 const COOKIE = "gc_session"
@@ -102,7 +103,8 @@ authRoutes.post("/login", async (req, res) => {
   const token = randomBytes(32).toString("base64url")
   await endSession(req)
   await startSession(digest(token), account.tenant.id, account.user.id, Date.now() + SESSION_MS)
-  res.cookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_MS }).json({ user: account.user })
+  const company = await companyView(tenantData(account.tenant.id))
+  res.cookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_MS }).json({ user: account.user, company })
 })
 
 authRoutes.post("/logout", requireAuth, async (req, res) => {
@@ -110,6 +112,6 @@ authRoutes.post("/logout", requireAuth, async (req, res) => {
   res.clearCookie(COOKIE, cookieOptions).json({ ok: true })
 })
 
-authRoutes.get("/me", requireAuth, (_req, res) => {
-  res.json({ user: currentUser(res) })
+authRoutes.get("/me", requireAuth, async (_req, res) => {
+  res.json({ user: currentUser(res), company: await companyView(currentData(res)) })
 })

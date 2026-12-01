@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { AREAS, formatDate, formatWhen } from "../../domain.ts"
+import { formatDate, formatWhen } from "../../domain.ts"
 import { canDeliver } from "../../shared/permissions.ts"
 import type { OrderDetailView, OrderSummary } from "../../shared/api.ts"
 import { useUser } from "../../store.tsx"
@@ -78,13 +78,13 @@ interface RunInput {
 
 /** Mounted once the order has loaded, so the fields start from what is saved and typing is never overwritten. */
 function RunForm({ order, error, busy, save }: { order: OrderDetailView; error: string; busy: boolean; save: (closeJob: boolean, body: RunInput) => Promise<void> }) {
-  const { user } = useUser()
+  const { user, company } = useUser()
   const { customer, delivery: current } = order
-  const [driver, setDriver] = useState(current?.driver || (user.role === "delivery" ? user.name : "Saoud Al-Kaabi"))
+  const [driver, setDriver] = useState(current?.driver || (user.role === "delivery" ? user.name : ""))
   const [contact, setContact] = useState(current?.contact || customer?.contact || "")
   const [phone, setPhone] = useState(current?.phone || customer?.phone || "")
   const [packages, setPackages] = useState(current?.packages || 1)
-  const [area, setArea] = useState(current?.area || AREAS[0] || "Doha")
+  const [area, setArea] = useState(current?.area || company.areas[0] || "")
   const [proofNote, setProofNote] = useState(current?.proofNote || "")
   const [signature, setSignature] = useState(current?.signature || "")
   const [proofPhoto, setProofPhoto] = useState(current?.proofPhoto || "")
@@ -103,7 +103,7 @@ function RunForm({ order, error, busy, save }: { order: OrderDetailView; error: 
       <div className="fields two">
         <Field label="Packages"><input type="number" min={1} value={packages} onChange={(event) => setPackages(Number(event.target.value))} /></Field>
         <Field label="Area">
-          <select value={area} onChange={(event) => setArea(event.target.value)}>{AREAS.map((name) => <option key={name}>{name}</option>)}</select>
+          <select value={area} onChange={(event) => setArea(event.target.value)}>{company.areas.map((name) => <option key={name}>{name}</option>)}</select>
         </Field>
       </div>
       <Field label="Proof note"><textarea rows={3} value={proofNote} onChange={(event) => setProofNote(event.target.value)} placeholder="Who received it, and where." /></Field>
