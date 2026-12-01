@@ -1,3 +1,3 @@
-import { printReport } from "./report.ts"
+import { printReport } from "./data/report.ts"
 
 printReport()

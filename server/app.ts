@@ -1,9 +1,9 @@
 import express, { type ErrorRequestHandler } from "express"
 import { canManage, canOpenPayments } from "../src/shared/permissions.ts"
-import { authRoutes, requireAuth, requireRole } from "./auth.ts"
+import { authRoutes, currentData, requireAuth, requireRole } from "./auth.ts"
+import { restoreSample } from "./data/samples.ts"
 import { orderRoutes } from "./orders.ts"
 import { paymentRoutes } from "./payments.ts"
-import { seedAll } from "./seed.ts"
 import { Problem } from "./validate.ts"
 
 export const app = express()
@@ -23,9 +23,12 @@ app.use("/api/orders", orderRoutes)
 // A read-only overview. Payments are recorded and voided under their order.
 app.use("/api/payments", requireRole(canOpenPayments, "Your role cannot open the payments page."), paymentRoutes)
 
-// Restores the sample company.
-app.post("/api/db/reset", requireRole(canManage, "Only the owner or admin can restore the sample data."), (_req, res) => {
-  seedAll()
+// Restores the signed-in user's company, and only if it is a sample company.
+app.post("/api/db/reset", requireRole(canManage, "Only the owner or admin can restore the sample data."), async (_req, res) => {
+  if (!(await restoreSample(currentData(res).tenantId))) {
+    res.status(403).json({ error: "Only a sample company can be restored." })
+    return
+  }
   res.json({ ok: true })
 })
 

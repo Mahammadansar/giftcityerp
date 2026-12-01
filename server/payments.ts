@@ -2,14 +2,14 @@ import { Router } from "express"
 import { collected, customerName, orderMoney, pendingOf, todayISO, totalReceived } from "../src/domain.ts"
 import type { BalanceRow, PaymentRow, PaymentsView } from "../src/shared/api.ts"
 import { scopeOrders, scopePayments } from "../src/shared/permissions.ts"
-import { currentUser } from "./auth.ts"
-import { fils, loadBooks } from "./records.ts"
+import { currentData, currentUser } from "./auth.ts"
+import { fils, loadBooks } from "./data/books.ts"
 
 export const paymentRoutes = Router()
 
-paymentRoutes.get("/", (_req, res) => {
+paymentRoutes.get("/", async (_req, res) => {
   const user = currentUser(res)
-  const db = loadBooks()
+  const db = await loadBooks(currentData(res))
   const today = todayISO()
   const orders = new Map(scopeOrders(db, user).map((order) => [order.id, order]))
   const owing: BalanceRow[] = [...orders.values()]

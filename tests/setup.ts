@@ -9,7 +9,7 @@ process.env.GIFTCITY_DATA_DIR = dir
 
 afterAll(async () => {
   // Windows cannot delete an open database file.
-  const { sql } = await import("../server/db.ts")
+  const { sql } = await import("../server/data/sqlite.ts")
   sql.close()
   fs.rmSync(dir, { recursive: true, force: true })
 })

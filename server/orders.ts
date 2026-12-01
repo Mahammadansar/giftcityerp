@@ -1,5 +1,5 @@
 // Orders API, backed by the SQLite tables. Business rules come from src/domain.ts and src/mutations.ts.
-import express, { Router } from "express"
+import express, { Router, type Response } from "express"
 import {
   advanceBlocker,
   CATALOG,
@@ -37,9 +37,9 @@ import {
 import { canAdvance, canDeliver, canManage, canQc, canRecordPayment, canSeeMoney, canSeePrices, canSell, canSetArtwork, canSetItemStage, canVoidPayment, scopeCustomers, scopeOrders, scopeQuotes } from "../src/shared/permissions.ts"
 import { PAY_METHODS, type OrderDetailView, type OrderOptions, type OrderSummary } from "../src/shared/api.ts"
 import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/types.ts"
-import { currentUser, requireRole } from "./auth.ts"
-import { sql } from "./db.ts"
-import { activityFor, loadBooks, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./records.ts"
+import { currentData, currentUser, requireRole } from "./auth.ts"
+import { activityFor, loadBooks, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./data/books.ts"
+import type { TenantData } from "./data/tenant.ts"
 import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
 
 const ARTWORK: readonly ArtworkStatus[] = ["awaiting", "in_review", "approved", "locked"]
@@ -99,9 +99,6 @@ function summary(db: Db, user: User, order: Order): OrderSummary {
   return { ...present(db, user, order), delivery: delivery ? { status: delivery.status, driver: delivery.driver } : null }
 }
 
-/** Matches the log entries that mutations.ts writes about money, plus the sample ones. */
-const MONEY_NOTE = /QAR|discount|VAT rate|payment|recorded the advance/i
-
 /** Customers see that a payment of theirs was voided, but not why or which staff were involved. */
 function paymentsFor(db: Db, user: User, orderId: string): Payment[] {
   return db.payments
@@ -109,14 +106,14 @@ function paymentsFor(db: Db, user: User, orderId: string): Payment[] {
     .map((payment) => (user.role === "customer" && payment.voidedAt ? { ...payment, recordedBy: "", voidedBy: undefined, voidReason: undefined } : payment))
 }
 
-function detail(db: Db, user: User, order: Order): OrderDetailView {
+async function detail(data: TenantData, db: Db, user: User, order: Order): Promise<OrderDetailView> {
   const showMoney = canSeeMoney(user.role)
   return {
     ...present(db, user, order),
     payments: showMoney ? paymentsFor(db, user, order.id) : [],
     delivery: deliveryOf(db, order.id) ?? null,
     // The activity log names staff and internal steps, so customers do not receive it.
-    activity: user.role === "customer" ? [] : activityFor(order.id).filter((entry) => showMoney || !MONEY_NOTE.test(entry.message)),
+    activity: user.role === "customer" ? [] : await activityFor(data, order.id, showMoney),
     // Blockers are internal instructions to staff.
     blocker: order.stage === "delivered" || user.role === "customer" ? "" : advanceBlocker(order, db),
   }
@@ -138,22 +135,22 @@ function changed<T extends { id: string }>(before: T[], after: T[]) {
  * Loads, changes, and saves in one transaction, so a failed step saves nothing
  * and two requests cannot take the same order number.
  */
-function change(user: User, work: (db: Db) => { db: Db; orderId: string }) {
-  return sql
-    .transaction(() => {
-      const before = loadBooks()
-      const { db, orderId } = work(before)
-      for (const order of changed(before.orders, db.orders)) saveOrder(order)
-      for (const quote of changed(before.quotations, db.quotations)) saveQuotation(quote)
-      for (const delivery of changed(before.deliveries, db.deliveries)) saveDelivery(delivery)
-      // Payments are added or marked void, never deleted.
-      for (const payment of changed(before.payments, db.payments)) savePayment(payment)
-      // Mutations put the newest entry first. Insert oldest first.
-      for (const entry of db.activities.toReversed()) saveActivity(entry, user.id)
-      const saved = loadBooks()
-      return detail(saved, user, findOrder(saved, user, orderId))
-    })
-    .immediate()
+function change(res: Response, work: (db: Db) => { db: Db; orderId: string }) {
+  const user = currentUser(res)
+  const data = currentData(res)
+  return data.transaction(async () => {
+    const before = await loadBooks(data)
+    const { db, orderId } = work(before)
+    for (const quote of changed(before.quotations, db.quotations)) await saveQuotation(data, quote)
+    for (const order of changed(before.orders, db.orders)) await saveOrder(data, order)
+    for (const delivery of changed(before.deliveries, db.deliveries)) await saveDelivery(data, delivery)
+    // Payments are added or marked void, never deleted.
+    for (const payment of changed(before.payments, db.payments)) await savePayment(data, payment)
+    // Mutations put the newest entry first. Insert oldest first.
+    for (const entry of db.activities.toReversed()) await saveActivity(data, entry, user.id, "QAR")
+    const saved = await loadBooks(data)
+    return detail(data, saved, user, findOrder(saved, user, orderId))
+  })
 }
 
 function readFilters(query: unknown) {
@@ -331,11 +328,11 @@ export const orderRoutes = Router()
 // Proof of delivery photos arrive in PATCH, hence the limit.
 orderRoutes.use(express.json({ limit: "25mb" }))
 
-orderRoutes.get("/", (req, res) => {
+orderRoutes.get("/", async (req, res) => {
   const user = currentUser(res)
   const filters = readFilters(req.query)
   if (filters.payment && !canSeeMoney(user.role)) throw new Problem(403, "Your role cannot filter by payment status.")
-  const db = loadBooks()
+  const db = await loadBooks(currentData(res))
   const orders = scopeOrders(db, user)
     .filter((order) => {
       const haystack = `${order.id} ${customerName(db, order.customerId)} ${order.items.map((item) => item.name).join(" ")}`.toLowerCase()
@@ -352,8 +349,8 @@ orderRoutes.get("/", (req, res) => {
 })
 
 /** What the new-order form needs. Registered before /:id. */
-orderRoutes.get("/options", requireRole(canSell, "Your role cannot open orders."), (_req, res) => {
-  const db = loadBooks()
+orderRoutes.get("/options", requireRole(canSell, "Your role cannot open orders."), async (_req, res) => {
+  const db = await loadBooks(currentData(res))
   const options: OrderOptions = {
     customers: scopeCustomers(db, currentUser(res)).map(({ id, company, address }) => ({ id, company, address })),
     salespeople: salesPeople(db).map(({ id, name }) => ({ id, name })),
@@ -362,10 +359,10 @@ orderRoutes.get("/options", requireRole(canSell, "Your role cannot open orders."
   res.json(options)
 })
 
-orderRoutes.post("/", requireRole(canSell, "Your role cannot open orders."), (req, res) => {
+orderRoutes.post("/", requireRole(canSell, "Your role cannot open orders."), async (req, res) => {
   const user = currentUser(res)
   const input = readNewOrder(req.body)
-  const created = change(user, (before) => {
+  const created = await change(res, (before) => {
     const chosen = input.salespersonId
     if (chosen && chosen !== user.id && !before.users.some((row) => row.id === chosen && canSell(row.role))) fail("Choose a salesperson from the sales team.")
     const db = apply(addOrder(before, user, input))
@@ -374,10 +371,10 @@ orderRoutes.post("/", requireRole(canSell, "Your role cannot open orders."), (re
   res.status(201).json({ order: created })
 })
 
-orderRoutes.post("/from-quotation/:quoteId", requireRole(canSell, "Your role cannot convert quotations."), (req, res) => {
+orderRoutes.post("/from-quotation/:quoteId", requireRole(canSell, "Your role cannot convert quotations."), async (req, res) => {
   const user = currentUser(res)
   const quoteId = String(req.params.quoteId)
-  const created = change(user, (before) => {
+  const created = await change(res, (before) => {
     if (!scopeQuotes(before, user).some((quote) => quote.id === quoteId)) throw new Problem(404, "Quotation not found.")
     const db = apply(convertQuotation(before, user, quoteId))
     return { db, orderId: db.orders[0]!.id }
@@ -385,16 +382,17 @@ orderRoutes.post("/from-quotation/:quoteId", requireRole(canSell, "Your role can
   res.status(201).json({ order: created })
 })
 
-orderRoutes.get("/:id", (req, res) => {
+orderRoutes.get("/:id", async (req, res) => {
   const user = currentUser(res)
-  const db = loadBooks()
-  res.json({ order: detail(db, user, findOrder(db, user, String(req.params.id))) })
+  const data = currentData(res)
+  const db = await loadBooks(data)
+  res.json({ order: await detail(data, db, user, findOrder(db, user, String(req.params.id))) })
 })
 
-orderRoutes.patch("/:id", (req, res) => {
+orderRoutes.patch("/:id", async (req, res) => {
   const user = currentUser(res)
   const id = String(req.params.id)
-  const updated = change(user, (before) => {
+  const updated = await change(res, (before) => {
     findOrder(before, user, id)
     const patch = readPatch(req.body)
     checkPatchRoles(user, patch)
@@ -403,10 +401,10 @@ orderRoutes.patch("/:id", (req, res) => {
   res.json({ order: updated })
 })
 
-orderRoutes.post("/:id/advance", (req, res) => {
+orderRoutes.post("/:id/advance", async (req, res) => {
   const user = currentUser(res)
   const id = String(req.params.id)
-  const updated = change(user, (before) => {
+  const updated = await change(res, (before) => {
     const order = findOrder(before, user, id)
     // "from" is the stage the person was looking at, so a second click cannot skip a stage.
     const { from } = object(req.body ?? {}, "The request", ["from"])
@@ -422,10 +420,10 @@ orderRoutes.post("/:id/advance", (req, res) => {
   res.json({ order: updated })
 })
 
-orderRoutes.post("/:id/override-stage", requireRole(canManage, "Only the owner or admin can jump a stage."), (req, res) => {
+orderRoutes.post("/:id/override-stage", requireRole(canManage, "Only the owner or admin can jump a stage."), async (req, res) => {
   const user = currentUser(res)
   const id = String(req.params.id)
-  const updated = change(user, (before) => {
+  const updated = await change(res, (before) => {
     const order = findOrder(before, user, id)
     const stage = oneOf(object(req.body, "The request", ["stage"]).stage, "stage", STAGES)
     if (order.stage === stage) fail(`This order is already at "${STAGE_LABEL[stage]}".`)
@@ -434,10 +432,10 @@ orderRoutes.post("/:id/override-stage", requireRole(canManage, "Only the owner o
   res.json({ order: updated })
 })
 
-orderRoutes.post("/:id/payments", (req, res) => {
+orderRoutes.post("/:id/payments", async (req, res) => {
   const user = currentUser(res)
   const id = String(req.params.id)
-  const updated = change(user, (before) => {
+  const updated = await change(res, (before) => {
     findOrder(before, user, id)
     if (!canRecordPayment(user.role)) throw new Problem(403, "Your role cannot record payments.")
     return { db: apply(addPayment(before, user, { orderId: id, ...readPayment(req.body) })), orderId: id }
@@ -445,11 +443,11 @@ orderRoutes.post("/:id/payments", (req, res) => {
   res.status(201).json({ order: updated })
 })
 
-orderRoutes.post("/:id/payments/:paymentId/void", (req, res) => {
+orderRoutes.post("/:id/payments/:paymentId/void", async (req, res) => {
   const user = currentUser(res)
   const id = String(req.params.id)
   const paymentId = String(req.params.paymentId)
-  const updated = change(user, (before) => {
+  const updated = await change(res, (before) => {
     findOrder(before, user, id)
     if (!canVoidPayment(user.role)) throw new Problem(403, "Your role cannot void payments.")
     const input = object(req.body, "The void", ["reason"])
@@ -460,10 +458,10 @@ orderRoutes.post("/:id/payments/:paymentId/void", (req, res) => {
 })
 
 /** Records proof and closes the order in one step, from ready or out for delivery. */
-orderRoutes.post("/:id/deliver", (req, res) => {
+orderRoutes.post("/:id/deliver", async (req, res) => {
   const user = currentUser(res)
   const id = String(req.params.id)
-  const updated = change(user, (before) => {
+  const updated = await change(res, (before) => {
     const order = findOrder(before, user, id)
     if (!canDeliver(user.role)) throw new Problem(403, "Your role cannot confirm delivery.")
     const sent = readDelivery(req.body, "The delivery")

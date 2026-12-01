@@ -1,0 +1,57 @@
+// The only file that talks to SQLite. A Postgres adapter would replace it and keep the same Driver.
+import { AsyncLocalStorage } from "node:async_hooks"
+import fs from "node:fs"
+import path from "node:path"
+import Database from "better-sqlite3"
+import type { Driver, Row, Value } from "./driver.ts"
+import { migrateToTenants } from "./migrate.ts"
+
+const root = path.resolve(import.meta.dirname, "..", "..")
+
+/** GIFTCITY_DATA_DIR lets a test run use a throwaway folder. */
+export const DATA_DIR = path.resolve(process.env.GIFTCITY_DATA_DIR || path.join(root, "data"))
+
+fs.mkdirSync(DATA_DIR, { recursive: true })
+
+export const sql = new Database(path.join(DATA_DIR, "giftcity.sqlite"))
+sql.pragma("journal_mode = WAL")
+sql.pragma("foreign_keys = ON")
+
+const schema = fs.readFileSync(path.join(import.meta.dirname, "schema.sql"), "utf8")
+const backup = migrateToTenants(sql, schema, path.join(DATA_DIR, "backups"))
+if (backup) console.log(`Moved the database to the multi-company layout. The earlier copy is saved at ${backup}`)
+sql.exec(schema)
+
+/**
+ * There is one connection, so work is queued. A transaction holds the queue until it ends,
+ * which stops another request's statements from running inside it. Calls made from within
+ * a transaction run at once, as part of it.
+ */
+const inTransaction = new AsyncLocalStorage<boolean>()
+let tail: Promise<unknown> = Promise.resolve()
+
+function queued<T>(work: () => T | Promise<T>): Promise<T> {
+  if (inTransaction.getStore()) return Promise.resolve().then(work)
+  const result = tail.then(work)
+  tail = result.catch(() => undefined)
+  return result
+}
+
+export const driver: Driver = {
+  all: (query: string, params: Value[] = []) => queued(() => sql.prepare(query).all(...params) as Row[]),
+  run: (query: string, params: Value[] = []) => queued(() => sql.prepare(query).run(...params).changes),
+  transaction<T>(work: () => Promise<T>): Promise<T> {
+    if (inTransaction.getStore()) return work()
+    return queued(async () => {
+      sql.exec("BEGIN IMMEDIATE")
+      try {
+        const result = await inTransaction.run(true, work)
+        sql.exec("COMMIT")
+        return result
+      } catch (error) {
+        sql.exec("ROLLBACK")
+        throw error
+      }
+    })
+  },
+}
