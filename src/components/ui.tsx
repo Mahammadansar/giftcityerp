@@ -1,17 +1,22 @@
 import { useEffect, type ReactNode } from "react"
 import { formatDate, ITEM_LABEL, itemTone, payLabel, payTone } from "../domain.ts"
-import { useCompany } from "../store.tsx"
+import { useCompany, useDesk } from "../store.tsx"
 import type { OrderDetailView, OrderItemView } from "../shared/api.ts"
 import type { LineDraft } from "../types.ts"
 
+/** The company's logo, or the plain mark before sign-in and for a company without one. */
 export function Mark() {
+  const logo = useDesk().company?.branding.logo
+  if (logo) return <img className="mark logo" src={logo} alt="" />
   return (
     <span className="mark" aria-hidden="true">
       <svg viewBox="0 0 32 32">
-        <rect width="32" height="32" rx="8" fill="#10241d" />
-        <path d="M8 14.5h16v9.5H8z" fill="none" stroke="#f0d7a2" strokeWidth="1.6" />
-        <path d="M8 14.5 16 9l8 5.5" fill="none" stroke="#f0d7a2" strokeWidth="1.6" />
-        <path d="M16 9v15" stroke="#f0d7a2" strokeWidth="1.6" />
+        <rect width="32" height="32" rx="8" style={{ fill: "var(--forest-deep)" }} />
+        <g fill="none" strokeWidth="1.6" style={{ stroke: "var(--gold-bright)" }}>
+          <path d="M8 14.5h16v9.5H8z" />
+          <path d="M8 14.5 16 9l8 5.5" />
+          <path d="M16 9v15" />
+        </g>
       </svg>
     </span>
   )

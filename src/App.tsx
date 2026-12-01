@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom"
+import { useBranding } from "./branding.ts"
 import { Shell } from "./components/Shell.tsx"
 import { can, homeFor } from "./shared/permissions.ts"
 import { Login } from "./pages/Login.tsx"
@@ -13,7 +14,8 @@ import { WorkOrder } from "./pages/production/WorkOrder.tsx"
 import { useDesk } from "./store.tsx"
 
 export default function App() {
-  const { ready, user } = useDesk()
+  const { ready, user, company } = useDesk()
+  useBranding(company)
   if (!ready) {
     return (
       <div className="load-screen">

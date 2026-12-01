@@ -17,7 +17,7 @@
   --info: #1d5678;
   --info-bg: #e6f0f6;
   --neutral-bg: #f1ece4;
-  --shadow: 0 18px 50px rgba(23, 53, 43, 0.08);
+  --shadow: 0 18px 50px color-mix(in srgb, var(--forest) 8%, transparent);
   --serif: "Fraunces", Georgia, serif;
   --sans: "Outfit", "Segoe UI", sans-serif;
   color: var(--ink);
@@ -45,7 +45,7 @@ a { color: inherit; }
 
 .load-screen, .login-brand {
   background:
-    radial-gradient(900px 420px at 0% 0%, rgba(240, 215, 162, 0.18), transparent 55%),
+    radial-gradient(900px 420px at 0% 0%, color-mix(in srgb, var(--gold-bright) 18%, transparent), transparent 55%),
     linear-gradient(165deg, var(--forest) 0%, var(--forest-deep) 100%);
   color: #f6f3ec;
 }
@@ -112,6 +112,7 @@ a { color: inherit; }
 .side-brand span { color: #d7c7aa; font-size: 12px; }
 .mark { width: 36px; height: 36px; display: grid; place-items: center; }
 .mark svg { width: 36px; height: 36px; }
+img.mark { object-fit: contain; background: white; border-radius: 8px; }
 .side-nav { display: flex; flex-direction: column; gap: 4px; }
 .nav-link {
   text-decoration: none;
@@ -131,7 +132,7 @@ a { color: inherit; }
   border-bottom: 1px solid var(--line);
   position: sticky;
   top: 0;
-  background: rgba(244, 239, 230, 0.92);
+  background: color-mix(in srgb, var(--cream) 92%, transparent);
   backdrop-filter: blur(10px);
   z-index: 2;
 }
@@ -252,7 +253,7 @@ a { color: inherit; }
 .form-error { color: var(--bad); margin: 0; }
 .banner { background: var(--warn-bg); border: 1px solid #ead7b4; padding: 10px 12px; border-radius: 12px; }
 .empty { color: var(--muted); margin: 8px 0; }
-.drawer-back { position: fixed; inset: 0; background: rgba(16, 36, 29, 0.35); display: flex; justify-content: flex-end; z-index: 4; }
+.drawer-back { position: fixed; inset: 0; background: color-mix(in srgb, var(--forest-deep) 35%, transparent); display: flex; justify-content: flex-end; z-index: 4; }
 .drawer { width: min(460px, 100%); height: 100%; background: var(--cream); padding: 22px; overflow: auto; box-shadow: var(--shadow); }
 .drawer header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .photo-proof { width: 100%; border-radius: 12px; margin-top: 8px; }
