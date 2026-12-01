@@ -1,6 +1,7 @@
 // The sample companies. Restoring one touches only that company's rows.
 import bcrypt from "bcrypt"
 import { DEMO_PASSWORD } from "../../src/data/demo.ts"
+import { pearlDb } from "../../src/data/pearl.ts"
 import { seedDb } from "../../src/data/seed.ts"
 import type { Db } from "../../src/types.ts"
 import { fils, orNull, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./books.ts"
@@ -19,7 +20,10 @@ interface Sample {
   books: () => Db
 }
 
-export const SAMPLES: Sample[] = [{ id: FIRST_TENANT.id, name: FIRST_TENANT.name, slug: FIRST_TENANT.slug, currency: "QAR", books: seedDb }]
+export const SAMPLES: Sample[] = [
+  { id: FIRST_TENANT.id, name: FIRST_TENANT.name, slug: FIRST_TENANT.slug, currency: "QAR", books: seedDb },
+  { id: "pearl", name: "Pearl Prints", slug: "pearl-prints", currency: "USD", books: pearlDb },
+]
 
 /** Sessions stay, so nobody is signed out. The audit log stays, because it is a record of what happened. */
 const KEPT: string[] = ["sessions", "audit_log"]

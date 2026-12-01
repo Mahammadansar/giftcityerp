@@ -17,3 +17,11 @@ export const DEMO_USERS: User[] = [
   { id: "u-faisal", name: "Faisal Rahman", email: "faisal@abctrading.qa", role: "customer", title: "ABC Trading Company", customerId: "c-abc" },
   { id: "u-sara", name: "Sara Al-Thani", email: "sara@katara.net", role: "customer", title: "Katara Hospitality", customerId: "c-kat" },
 ]
+
+/** The second sample company, kept apart so tests can tell the two apart. */
+export const PEARL_USERS: User[] = [
+  { id: "u-pearl-owner", name: "Dana Rahimi", email: "dana@pearlprints.example", role: "ceo", title: "Owner" },
+  { id: "u-pearl-sales", name: "Omar Haddad", email: "omar@pearlprints.example", role: "sales_executive", title: "Sales Executive" },
+  { id: "u-pearl-acc", name: "Lina Aziz", email: "lina@pearlprints.example", role: "accountant", title: "Accountant" },
+  { id: "u-pearl-buyer", name: "Nadia Karim", email: "nadia@harborfoods.example", role: "customer", title: "Harbor Foods", customerId: "c-abc" },
+]
