@@ -1,6 +1,6 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
 import type { Grants, PermissionKey, RoleKind, Scope } from "./permissions.ts"
-import type { Activity, Customer, Delivery, LineDraft, Order, OrderItem, Payment, PayState, User } from "../types.ts"
+import type { Activity, Customer, Delivery, LineDraft, Order, OrderItem, Payment, PayState, QuoteStatus, StockItem, User } from "../types.ts"
 
 export interface OrderMoney {
   gross: number
@@ -67,13 +67,19 @@ export interface OrderDetailView extends OrderBase {
   blocker: string
 }
 
-/** A user as shown on the access screen. */
-export type ManagedUser = Pick<User, "id" | "name" | "email" | "role" | "roleName" | "title" | "customerId" | "active">
+/** A user as shown on the access screen, with what the person looking may do to them. */
+export interface ManagedUser extends Pick<User, "id" | "name" | "email" | "role" | "roleName" | "title" | "customerId" | "active"> {
+  /** Whether their access is within the viewer's reach, so they can be changed at all. */
+  manageable: boolean
+  /** False for the last active person who can manage users or roles, and for anyone already disabled. */
+  canDisable: boolean
+}
 
 /** GET /api/access/users */
 export interface AccessUsers {
   users: ManagedUser[]
-  roles: { id: string; name: string; kind: RoleKind }[]
+  /** assignable is false for a role with more access than the viewer may hand out. */
+  roles: { id: string; name: string; kind: RoleKind; assignable: boolean }[]
   customers: Pick<Customer, "id" | "company">[]
 }
 
@@ -104,6 +110,23 @@ export interface AuditEntry {
   oldValue: string
   newValue: string
 }
+
+/**
+ * GET /api/home. A part is present only for someone allowed to see it, and money fields inside
+ * it follow the same rules as everywhere else.
+ */
+export interface HomeView {
+  today: string
+  /** The orders this person can see, earliest delivery date first. */
+  orders: OrderSummary[]
+  payments?: PaymentsView
+  collected?: { today: number; month: number }
+  customers?: Pick<Customer, "id" | "company" | "contact" | "phone" | "salespersonId">[]
+  quotes?: { id: string; company: string; salespersonId: string; validUntil: string; status: QuoteStatus; total?: number }[]
+  stock?: StockRow[]
+}
+
+export type StockRow = Pick<StockItem, "id" | "sku" | "name" | "unit" | "onHand" | "reserved" | "reorderLevel"> & { supplier: string; purchasePrice?: number }
 
 export interface OrderOptions {
   customers: Pick<Customer, "id" | "company" | "address">[]

@@ -92,7 +92,7 @@ function present(db: Db, user: User, order: Order) {
 }
 
 /** A list row. Only the delivery status goes along, because proof photos are large. */
-function summary(db: Db, user: User, order: Order): OrderSummary {
+export function summary(db: Db, user: User, order: Order): OrderSummary {
   const delivery = deliveryOf(db, order.id)
   return { ...present(db, user, order), delivery: delivery ? { status: delivery.status, driver: delivery.driver } : null }
 }

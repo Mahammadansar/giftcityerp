@@ -216,16 +216,6 @@ export function canAdvance(user: Access, stage: OrderStage) {
   return stage !== "delivered" && can(user, `orders.advance.${stage}`)
 }
 
-export function homeFor(user: Pick<User, "kind" | "grants">): string {
-  if (user.kind === "customer") return "/portal"
-  if (can(user, "office.access")) return "/office/orders"
-  if (can(user, "production.access")) {
-    if (can(user, "production.orders")) return "/production/orders"
-    if (can(user, "delivery.manage")) return "/production/deliveries"
-  }
-  return "/no-access"
-}
-
 /** A customer is always held to their own company. Staff follow the permission's scope. */
 function inScope(user: User, key: PermissionKey, salespersonId: string, customerId: string) {
   if (!can(user, key)) return false

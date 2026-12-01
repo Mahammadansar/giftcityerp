@@ -1,19 +1,15 @@
 import { useState } from "react"
-import { Link, Navigate } from "react-router-dom"
+import { Link } from "react-router-dom"
 import { formatDate, formatWhen } from "../../domain.ts"
 import { can } from "../../shared/permissions.ts"
+import { canOpen } from "../../shared/navigation.ts"
 import type { OrderDetailView, OrderSummary } from "../../shared/api.ts"
-import { useUser } from "../../store.tsx"
+import { useCompany, useUser } from "../../store.tsx"
 import { useOrder, useResource } from "../../useResource.ts"
-import { Field } from "../../components/ui.tsx"
+import { Field, PagePending } from "../../components/ui.tsx"
 
 export function Deliveries() {
-  const { user } = useUser()
-  if (!can(user, "delivery.manage")) return <Navigate to="/production" replace />
-  return <DeliveryDesk />
-}
-
-function DeliveryDesk() {
+  const { company } = useCompany()
   const { data, loadError, reload } = useResource<{ orders: OrderSummary[] }>("/orders")
   const [selected, setSelected] = useState("")
   const jobs = (data?.orders ?? []).filter((order) => ["ready", "out_for_delivery", "delivered"].includes(order.stage))
@@ -28,8 +24,8 @@ function DeliveryDesk() {
           <p className="sub">Assign the driver, then close the order with a name or a photo.</p>
         </div>
       </header>
-      {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
-      <section className="grid-2">
+      {data && loadError ? <p className="banner" role="alert">{loadError} Showing the last saved list.</p> : null}
+      {!data ? <PagePending error={loadError} retry={reload} /> : !jobs.length ? <div className="card state"><strong>Nothing is ready to leave.</strong></div> : <section className="grid-2">
         <div className="table-wrap card">
           <table className="table">
             <thead><tr><th>Order</th><th>When</th><th>Status</th></tr></thead>
@@ -38,21 +34,21 @@ function DeliveryDesk() {
                 <tr key={job.id} onClick={() => setSelected(job.id)} style={{ cursor: "pointer" }}>
                   <td><strong>{job.id}</strong><div className="muted">{job.customer?.company}</div></td>
                   <td>{formatDate(job.deliveryDate)}</td>
-                  <td>{job.delivery?.status ?? job.stage}</td>
+                  <td>{company.stages[job.stage].label}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {selected ? <RunSheet key={selected} orderId={selected} onSaved={reload} /> : <p className="empty">{data ? "Nothing is ready to leave." : "Loading deliveries…"}</p>}
-      </section>
+        {selected ? <RunSheet key={selected} orderId={selected} onSaved={reload} /> : null}
+      </section>}
     </div>
   )
 }
 
 function RunSheet({ orderId, onSaved }: { orderId: string; onSaved: () => void }) {
-  const { order, loadError, error, busy, send } = useOrder(orderId)
-  if (!order) return <p className="empty">{loadError || "Loading the run sheet…"}</p>
+  const { order, loadError, reload, error, busy, send } = useOrder(orderId)
+  if (!order) return <PagePending error={loadError} retry={reload} />
   return (
     <RunForm
       order={order}
@@ -94,7 +90,7 @@ function RunForm({ order, error, busy, save }: { order: OrderDetailView; error: 
     <article className="card stack">
       <h2>{order.id}</h2>
       <p>{customer?.company}<br />{order.address}</p>
-      <p><Link to={`/production/orders/${order.id}`}>Open the job</Link></p>
+      {canOpen(user, `/production/orders/${order.id}`) ? <p><Link to={`/production/orders/${order.id}`}>Open the job</Link></p> : null}
       <Field label="Driver"><input value={driver} onChange={(event) => setDriver(event.target.value)} /></Field>
       <div className="fields two">
         <Field label="Receiver"><input value={contact} onChange={(event) => setContact(event.target.value)} /></Field>

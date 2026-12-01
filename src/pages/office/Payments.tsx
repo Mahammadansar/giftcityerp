@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, Navigate, useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { formatDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
 import { can } from "../../shared/permissions.ts"
@@ -12,12 +12,6 @@ import type { PayMethod } from "../../types.ts"
 type FilterKey = "q" | "from" | "to" | "method" | "customer"
 
 export function Payments() {
-  const { user } = useUser()
-  if (!can(user, "payments.view")) return <Navigate to="/office/orders" replace />
-  return <PaymentsDesk />
-}
-
-function PaymentsDesk() {
   const { user } = useUser()
   const { data, loadError, reload } = useResource<PaymentsView>("/payments")
   const [recording, setRecording] = useState(false)

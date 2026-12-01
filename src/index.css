@@ -348,6 +348,9 @@ img.mark { object-fit: contain; background: white; border-radius: 8px; }
   * { transition: none !important; }
 }
 
+.tick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+a.chip { text-decoration: none; }
+
 /* Access screen */
 .permissions { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 24px; }
 .permissions legend { font-weight: 600; padding: 0 0 6px; }

@@ -4,7 +4,7 @@ An order desk that many companies can use. Each company sees only its own data, 
 
 **Gift City**, a corporate gifts company in Qatar, is the first company. **Pearl Prints** is a small made-up second company for trying out the separation.
 
-The app is being rebuilt module by module. **Orders**, **Payments**, and **Access** have screens so far.
+The app is being rebuilt module by module. **Home pages**, **Orders**, **Payments**, and **Access** have screens so far.
 
 ## Run it
 
@@ -48,24 +48,24 @@ To go back, stop the app, check out the earlier version, delete `data/giftcity.s
 
 Every sample account uses the password `giftcity`. In development the sign-in page also has a one-click card for each person. A production build shows no sample accounts.
 
-| Name | Email | Role | Starts at |
+| Name | Email | Role | Home page |
 |---|---|---|---|
-| Layla Al-Thani | `layla@giftcity.qa` | CEO / Owner | Office orders |
-| Yousef Al-Emadi | `yousef@giftcity.qa` | Admin | Office orders |
-| Nora Al-Kuwari | `nora@giftcity.qa` | Sales Manager | Office orders |
-| Hamad Al-Sulaiti | `hamad@giftcity.qa` | Sales Executive | Office orders |
-| Mariam Hassan | `mariam@giftcity.qa` | Accountant | Office orders |
-| Noor Al-Sayed | `noor@giftcity.qa` | Store Manager | Office orders |
-| Khalid Al-Mannai | `khalid@giftcity.qa` | Production Manager | Production orders |
-| Aisha Khan | `aisha@giftcity.qa` | Designer | Production orders |
-| Ravi Menon | `ravi@giftcity.qa` | Production Staff | Production orders |
-| Saoud Al-Kaabi | `saoud@giftcity.qa` | Delivery Staff | Deliveries |
-| Faisal Rahman | `faisal@abctrading.qa` | Customer (ABC Trading Company) | Customer portal |
-| Sara Al-Thani | `sara@katara.net` | Customer (Katara Hospitality) | Customer portal |
-| Dana Rahimi | `dana@pearlprints.example` | Pearl Prints, CEO / Owner | Office orders |
-| Omar Haddad | `omar@pearlprints.example` | Pearl Prints, Sales Executive | Office orders |
-| Lina Aziz | `lina@pearlprints.example` | Pearl Prints, Accountant | Office orders |
-| Nadia Karim | `nadia@harborfoods.example` | Pearl Prints, Customer (Harbor Foods) | Customer portal |
+| Layla Al-Thani | `layla@giftcity.qa` | CEO / Owner | Business overview |
+| Yousef Al-Emadi | `yousef@giftcity.qa` | Admin | Business overview |
+| Nora Al-Kuwari | `nora@giftcity.qa` | Sales Manager | Team pipeline |
+| Hamad Al-Sulaiti | `hamad@giftcity.qa` | Sales Executive | My work |
+| Mariam Hassan | `mariam@giftcity.qa` | Accountant | Payments and dues |
+| Noor Al-Sayed | `noor@giftcity.qa` | Store Manager | Stock and shortages |
+| Khalid Al-Mannai | `khalid@giftcity.qa` | Production Manager | Production board |
+| Aisha Khan | `aisha@giftcity.qa` | Designer | Artwork queue |
+| Ravi Menon | `ravi@giftcity.qa` | Production Staff | My work items |
+| Saoud Al-Kaabi | `saoud@giftcity.qa` | Delivery Staff | Today’s deliveries |
+| Faisal Rahman | `faisal@abctrading.qa` | Customer (ABC Trading Company) | My orders |
+| Sara Al-Thani | `sara@katara.net` | Customer (Katara Hospitality) | My orders |
+| Dana Rahimi | `dana@pearlprints.example` | Pearl Prints, CEO / Owner | Business overview |
+| Omar Haddad | `omar@pearlprints.example` | Pearl Prints, Sales Executive | My work |
+| Lina Aziz | `lina@pearlprints.example` | Pearl Prints, Accountant | Payments and dues |
+| Nadia Karim | `nadia@harborfoods.example` | Pearl Prints, Customer (Harbor Foods) | My orders |
 
 These accounts are sample data for local use.
 
@@ -97,6 +97,34 @@ There is no settings screen yet. People with `settings.manage` use `GET` and `PA
 - A logo is a PNG, JPEG, or WebP data URL of at most 200 KB. Colours must stay readable, so a pale main colour is refused.
 - The sign-in page shows the product name only, because the company is not known yet.
 - Open screens pick up new settings and permissions when reloaded. The server applies them at once.
+
+## Home pages and menus
+
+Everyone lands on `/home`. What it shows, what the menu holds, and which links open all follow the person's permissions, so renaming a role or creating a new one needs no code. The rules are in `src/shared/navigation.ts`.
+
+The first rule that matches picks the home page:
+
+| Home page | Matches a person who | Shows |
+|---|---|---|
+| My orders | has a customer account | Order status, artwork approval, invoices |
+| Team pipeline | is listed as a salesperson and sees all orders | Quotations, orders by stage, dues by salesperson |
+| My work | is listed as a salesperson and sees only their own orders | Their customers, quotations, and orders |
+| Payments and dues | opens the payments page, records payments, and cannot edit orders | Collected today and this month, who owes, recent payments |
+| Business overview | can see reports | Cash collected, orders by stage, late orders, amount owed, profit |
+| Production board | signs the quality check | Orders by stage, checks waiting, late jobs |
+| Artwork queue | updates artwork and cannot move lines past design | Orders waiting on artwork |
+| My work items | moves product lines past design | Lines waiting on a stage they can move on |
+| Today's deliveries | arranges delivery | Due, coming up, and delivered today |
+| Stock and shortages | sees stock and can change it or manage purchases | Shortages on open orders, stock levels |
+| Home | matches none of these but can see something | Whatever the role is allowed to see |
+
+The production, artwork, work item, and delivery pages also need the production screens. A role with nothing ticked sees the no-access page.
+
+- Changing a role's permissions can move its people to a different home page.
+- Anyone who can see reports also has **Business overview** in the menu, when it is not already their home.
+- A link to a page outside the person's permissions opens the no-access page.
+- A button someone cannot use is not shown.
+- Stock is loaded with the Gift City sample. A database upgraded from the single-company version has no stock records, and entering stock is not built yet.
 
 ## Access
 
@@ -225,6 +253,7 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `POST /api/auth/login` | `email`, `password` |
 | `POST /api/auth/logout` | Ends the session |
 | `GET /api/auth/me` | The signed-in user, their permissions, and their company's settings |
+| `GET /api/home` | The parts of the home page this person may see: orders, and where allowed payments, cash collected, customers, quotations, and stock |
 | `GET /api/orders` | Filters: `search`, `stage`, `payment` (`unpaid`, `partial`, `paid`), `from`, `to` (order date, `YYYY-MM-DD`) |
 | `GET /api/orders/options` | Customers, salespeople, and the product catalog for a new order |
 | `GET /api/orders/:id` | Items, money, payments, delivery, activity, and what blocks the next stage |

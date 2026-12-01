@@ -1,13 +1,13 @@
 // Roles, users, and the log of changes to both.
 import { useState } from "react"
-import { Navigate, useSearchParams } from "react-router-dom"
+import { useSearchParams } from "react-router-dom"
 import { formatWhen } from "../../domain.ts"
 import { explain } from "../../api.ts"
 import { can, type PermissionKey, type Scope } from "../../shared/permissions.ts"
 import type { AccessRoles, AccessUsers, AuditEntry, ManagedUser, PermissionRow } from "../../shared/api.ts"
 import { useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
-import { Chip, Drawer, Field, Pill } from "../../components/ui.tsx"
+import { Chip, Drawer, Field, PagePending, Pill } from "../../components/ui.tsx"
 
 const TABS = [
   { id: "roles", label: "Roles", allowed: ["roles.manage"] },
@@ -20,7 +20,8 @@ export function Access() {
   const [params, setParams] = useSearchParams()
   const tabs = TABS.filter((tab) => tab.allowed.some((key) => can(user, key)))
   const current = tabs.find((tab) => tab.id === params.get("tab")) ?? tabs[0]
-  if (!current) return <Navigate to="/office/orders" replace />
+  // The route guard only lets someone in who has at least one tab.
+  if (!current) return null
 
   return (
     <div className="page">
@@ -34,15 +35,6 @@ export function Access() {
         {tabs.map((tab) => <Chip key={tab.id} on={tab.id === current.id} onClick={() => setParams({ tab: tab.id }, { replace: true })}>{tab.label}</Chip>)}
       </div>
       {current.id === "roles" ? <Roles /> : current.id === "users" ? <Users /> : <Activity />}
-    </div>
-  )
-}
-
-function Loading({ error, retry }: { error: string; retry: () => Promise<void> }) {
-  return (
-    <div className="card state" role={error ? "alert" : "status"}>
-      <strong>{error || "Loading…"}</strong>
-      {error ? <button type="button" className="btn primary" onClick={() => void retry()}>Try again</button> : null}
     </div>
   )
 }
@@ -73,7 +65,7 @@ function Roles() {
   const { data, loadError, reload } = useResource<AccessRoles>("/access/roles")
   const [picked, setPicked] = useState("")
   const [adding, setAdding] = useState(false)
-  if (!data) return <Loading error={loadError} retry={reload} />
+  if (!data) return <PagePending error={loadError} retry={reload} />
   const role = data.roles.find((entry) => entry.id === picked) ?? data.roles[0]
 
   return (
@@ -195,7 +187,7 @@ function Users() {
   const { data, loadError, reload } = useResource<AccessUsers>("/access/users")
   const [panel, setPanel] = useState<Panel>(null)
   const [done, setDone] = useState("")
-  if (!data) return <Loading error={loadError} retry={reload} />
+  if (!data) return <PagePending error={loadError} retry={reload} />
   const target = panel && panel.kind !== "add" ? data.users.find((user) => user.id === panel.id) : undefined
   const close = () => setPanel(null)
   const finished = (message: string) => {
@@ -208,6 +200,7 @@ function Users() {
     <section className="stack">
       <div><button type="button" className="btn primary" onClick={() => setPanel({ kind: "add" })}>Add user</button></div>
       {done ? <p className="check" role="status">{done}</p> : null}
+      {!data.users.length ? <div className="card state"><strong>No users yet.</strong></div> : null}
       <div className="table-wrap card">
         <table className="table">
           <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
@@ -219,11 +212,14 @@ function Users() {
                 <td>{user.roleName}</td>
                 <td><Pill tone={user.active ? "good" : "bad"}>{user.active ? "Active" : "Disabled"}</Pill></td>
                 <td>
-                  <div className="row-actions">
-                    <button type="button" className="btn small" onClick={() => setPanel({ kind: "edit", id: user.id })}>Edit</button>
-                    <button type="button" className="btn small" onClick={() => setPanel({ kind: "password", id: user.id })}>Reset password</button>
-                    <button type="button" className={user.active ? "btn small danger" : "btn small"} onClick={() => setPanel({ kind: "status", id: user.id })}>{user.active ? "Disable" : "Enable"}</button>
-                  </div>
+                  {user.manageable ? (
+                    <div className="row-actions">
+                      <button type="button" className="btn small" onClick={() => setPanel({ kind: "edit", id: user.id })}>Edit</button>
+                      <button type="button" className="btn small" onClick={() => setPanel({ kind: "password", id: user.id })}>Reset password</button>
+                      {user.canDisable ? <button type="button" className="btn small danger" onClick={() => setPanel({ kind: "status", id: user.id })}>Disable</button> : null}
+                      {!user.active ? <button type="button" className="btn small" onClick={() => setPanel({ kind: "status", id: user.id })}>Enable</button> : null}
+                    </div>
+                  ) : <span className="muted">Has more access than you</span>}
                 </td>
               </tr>
             ))}
@@ -268,7 +264,7 @@ function AddUser({ data, onClose, onDone }: PanelProps & { data: AccessUsers }) 
         <Field label="Role">
           <select value={role} onChange={(event) => setRole(event.target.value)}>
             <option value="">Choose a role</option>
-            {data.roles.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            {data.roles.filter((entry) => entry.assignable).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select>
         </Field>
         {isCustomer ? (
@@ -310,7 +306,7 @@ function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUs
         <Field label="Job title"><input value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
         <Field label="Role">
           <select value={role} onChange={(event) => setRole(event.target.value)}>
-            {data.roles.filter((entry) => entry.kind === kind).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            {data.roles.filter((entry) => entry.kind === kind && (entry.assignable || entry.id === user.role)).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select>
         </Field>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
@@ -371,7 +367,7 @@ function ChangeStatus({ user, onClose, onDone }: PanelProps & { user: ManagedUse
 
 function Activity() {
   const { data, loadError, reload } = useResource<{ entries: AuditEntry[] }>("/access/activity")
-  if (!data) return <Loading error={loadError} retry={reload} />
+  if (!data) return <PagePending error={loadError} retry={reload} />
   if (!data.entries.length) return <div className="card state"><strong>No changes to users or roles yet.</strong></div>
   return (
     <div className="table-wrap card">

@@ -1,41 +1,27 @@
 import { useEffect, useState } from "react"
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { homeFor } from "../domain.ts"
+import { canOpen, menuFor } from "../shared/navigation.ts"
 import { can } from "../shared/permissions.ts"
 import { useDesk } from "../store.tsx"
 import { Mark } from "./ui.tsx"
 
-export function Shell({ portal }: { portal: "office" | "production" | "customer" }) {
+export function Shell() {
   const desk = useDesk()
   const navigate = useNavigate()
   const location = useLocation()
-  const [open, setOpen] = useState(false)
+  // The page the menu was opened on, so moving to another page closes it.
+  const [openOn, setOpenOn] = useState("")
   const [query, setQuery] = useState("")
 
   useEffect(() => {
-    setOpen(false)
     window.scrollTo(0, 0)
   }, [location.pathname])
 
   if (!desk.user || !desk.company) return null
   const { user, company } = desk
-  if (portal === "office" && !can(user, "office.access")) return <Navigate to={homeFor(user)} replace />
-  if (portal === "production" && !can(user, "production.access")) return <Navigate to={homeFor(user)} replace />
-  if (portal === "customer" && user.kind !== "customer") return <Navigate to={homeFor(user)} replace />
-
-  const links = portal === "office"
-    ? [
-        { to: "/office/orders", label: "Orders", show: true },
-        { to: "/office/payments", label: "Payments", show: can(user, "payments.view") },
-        { to: "/office/access", label: "Access", show: can(user, "users.manage") || can(user, "roles.manage") },
-      ]
-    : portal === "production"
-      ? [
-          { to: "/production/orders", label: "Orders", show: can(user, "production.orders") },
-          { to: "/production/deliveries", label: "Deliveries", show: can(user, "delivery.manage") },
-        ]
-      : [{ to: "/portal", label: "Your orders", show: true }]
-  const portalName = portal === "office" ? "Office" : portal === "production" ? "Production" : "Customer"
+  // The one gate for every page: a link to something outside the person's permissions ends here.
+  if (!canOpen(user, location.pathname)) return <Navigate to="/no-access" replace />
+  const open = openOn === location.pathname
 
   return (
     <div className="app-shell">
@@ -45,12 +31,12 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
           <Mark />
           <div>
             <strong>{company.name}</strong>
-            <span>{portalName}</span>
+            <span>{user.roleName}</span>
           </div>
         </div>
         <nav className="side-nav">
-          {links.filter((link) => link.show).map((link) => (
-            <NavLink key={link.to} to={link.to} className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
+          {menuFor(user).map((link) => (
+            <NavLink key={link.path} to={link.path} onClick={() => setOpenOn("")} className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
               {link.label}
             </NavLink>
           ))}
@@ -75,14 +61,9 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <button type="button" className="btn small menu-btn" onClick={() => setOpen((value) => !value)}>Menu</button>
-          {can(user, "office.access") && can(user, "production.access") ? (
-            <div className="portal-switch">
-              <NavLink to="/office" className={portal === "office" ? "on" : ""}>Office</NavLink>
-              <NavLink to="/production" className={portal === "production" ? "on" : ""}>Production</NavLink>
-            </div>
-          ) : <strong>{portalName}</strong>}
-          {portal === "office" ? (
+          <button type="button" className="btn small menu-btn" onClick={() => setOpenOn(open ? "" : location.pathname)}>Menu</button>
+          <strong>{company.name}</strong>
+          {canOpen(user, "/office/orders") ? (
             <form
               className="top-search"
               onSubmit={(event) => {

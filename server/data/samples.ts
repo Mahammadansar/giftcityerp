@@ -48,6 +48,12 @@ async function writeBooks(data: TenantData, db: Db, hashes: Map<string, string>)
   for (const t of db.tasks) {
     await data.insert("tasks", { id: t.id, order_id: orNull(t.orderId), title: t.title, assignee_id: t.assigneeId, due: t.due, status: t.status, created_at: t.createdAt })
   }
+  for (const s of db.suppliers) {
+    await data.insert("suppliers", { id: s.id, name: s.name, contact: s.contact, phone: s.phone, email: s.email, category: s.category })
+  }
+  for (const s of db.stocks) {
+    await data.insert("stock_items", { id: s.id, sku: s.sku, name: s.name, covers: s.covers, unit: s.unit, on_hand: s.onHand, reserved: s.reserved, damaged: s.damaged, reorder_level: s.reorderLevel, purchase_price_fils: fils(s.purchasePrice), supplier_id: orNull(s.supplierId) })
+  }
   for (const entry of db.activities.toReversed()) await saveActivity(data, entry, null, db.settings.currency)
 }
 

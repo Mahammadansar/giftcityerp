@@ -2,7 +2,8 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { ARTWORK_LABEL, formatDate, formatWhen, STAGES } from "../domain.ts"
-import { can, canAdvance } from "../shared/permissions.ts"
+import { can, canAdvance, covers, type PermissionKey } from "../shared/permissions.ts"
+import { canOpen } from "../shared/navigation.ts"
 import type { OrderDetailView } from "../shared/api.ts"
 import { useCompany, useUser } from "../store.tsx"
 import type { useOrder } from "../useResource.ts"
@@ -37,9 +38,9 @@ export function StageTimeline({ stage }: { stage: OrderStage }) {
 
 /** Where a blocker gets cleared, when this person can go there. */
 function fixLink(stage: OrderStage, user: User, id: string, onFloor: boolean) {
-  if ((stage === "ready" || stage === "out_for_delivery") && can(user, "delivery.manage")) return { to: "/production/deliveries", label: "Open deliveries" }
+  if ((stage === "ready" || stage === "out_for_delivery") && canOpen(user, "/production/deliveries")) return { to: "/production/deliveries", label: "Open deliveries" }
   const onWorkOrder = stage === "design" || stage === "artwork_approved" || stage === "qc" || stage === "packing"
-  if (onWorkOrder && !onFloor && can(user, "production.access")) return { to: `/production/orders/${id}`, label: "Open the work order" }
+  if (onWorkOrder && !onFloor && canOpen(user, `/production/orders/${id}`)) return { to: `/production/orders/${id}`, label: "Open the work order" }
   return null
 }
 
@@ -54,7 +55,7 @@ export function NextStep({ order, actions, onFloor = false }: { order: OrderDeta
       </div>
     )
   }
-  const allowed = canAdvance(user, stage)
+  const allowed = canAdvance(user, stage) && covers(user, `orders.advance.${stage}` as PermissionKey, order.salesperson?.id ?? "")
   const link = blocker ? fixLink(stage, user, order.id, onFloor) : null
   return (
     // On a phone the stylesheet lifts this above the tall timeline.
@@ -126,7 +127,7 @@ export function PaymentsCard({ order, actions }: { order: OrderDetailView; actio
   const { company, cash } = useCompany()
   const [method, setMethod] = useState<PayMethod>(company.paymentMethods[0] ?? "")
   const [note, setNote] = useState("")
-  const canPay = actions && can(user, "payments.record") && order.payStatus !== "paid" && (order.money?.pending ?? 0) > 0
+  const canPay = actions && covers(user, "payments.record", order.salesperson?.id ?? "") && order.payStatus !== "paid" && (order.money?.pending ?? 0) > 0
 
   async function save() {
     if (await actions?.send("payments", { amount: Number(amount), method, note })) {
@@ -208,7 +209,7 @@ export function DeliveryCard({ order }: { order: OrderDetailView }) {
         </dl>
       ) : <p className="empty">No delivery arranged yet.</p>}
       {delivery?.proofPhoto ? <img className="photo-proof" src={delivery.proofPhoto} alt="Proof of delivery" /> : null}
-      {open && can(user, "delivery.manage") ? <Link className="btn" to="/production/deliveries">Manage delivery</Link> : null}
+      {open && canOpen(user, "/production/deliveries") ? <Link className="btn" to="/production/deliveries">Manage delivery</Link> : null}
     </article>
   )
 }

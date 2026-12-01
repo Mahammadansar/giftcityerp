@@ -70,6 +70,15 @@ export async function activityFor(data: TenantData, entityId: string, includeMon
 }
 
 const amount = (value: number) => value / 100
+
+/** Stock with its supplier's name. Only the home page reads it until the stock module is built. */
+export async function loadStock(data: TenantData) {
+  const suppliers = new Map((await data.find("suppliers")).map((row) => [row.id, row.name as string]))
+  return (await data.find("stock_items", {}, ["name"])).map((row) => ({
+    id: row.id as string, sku: row.sku as string, name: row.name as string, unit: row.unit as string, onHand: row.on_hand as number, reserved: row.reserved as number,
+    reorderLevel: row.reorder_level as number, supplier: suppliers.get(row.supplier_id) ?? "", purchasePrice: row.purchase_price_fils / 100,
+  }))
+}
 const text = (value: string | null) => value ?? ""
 
 function grouped<T>(list: Row[], key: string, map: (row: Row) => T) {

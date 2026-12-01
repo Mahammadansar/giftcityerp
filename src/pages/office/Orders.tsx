@@ -210,6 +210,8 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
 
   return (
     <Drawer title="New order" onClose={onClose}>
+      {!options ? <p className={loadError ? "form-error" : "empty"} role={loadError ? "alert" : "status"}>{loadError || "Loading customers and products…"}</p> : null}
+      {options && !customers.length ? <p className="empty">There is no customer to open an order for yet.</p> : null}
       <div className="fields">
         <Field label="Customer">
           <select value={customerId} onChange={(event) => setCustomerId(event.target.value)}>

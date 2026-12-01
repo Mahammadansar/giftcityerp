@@ -29,7 +29,7 @@ function manage<T>(res: Response, work: (data: TenantData, actor: User, log: (ch
     const changes: Change[] = []
     const result = await work(data, actor, (change) => changes.push(change))
     const users = await loadUsers(data)
-    for (const [key, what] of [["users.manage", "users"], ["roles.manage", "roles"]] as const) {
+    for (const [key, what] of MANAGING) {
       if (!users.some((user) => user.active && can(user, key))) {
         throw new Problem(409, `At least one active person must be able to manage ${what}.`)
       }
@@ -40,11 +40,16 @@ function manage<T>(res: Response, work: (data: TenantData, actor: User, log: (ch
 }
 
 /** Without the power to change roles, a person cannot hand out, or take over, more access than their own. */
-function within(actor: User, role: RoleRecord) {
-  if (can(actor, "roles.manage") || role.kind === "customer") return
-  const beyond = (Object.entries(role.grants) as [PermissionKey, Scope][]).some(([key, scope]) => !actor.grants[key] || (scope === "all" && actor.grants[key] === "own"))
-  if (beyond) throw new Problem(403, "You can only manage people whose access is within your own.")
+function reaches(actor: User, role: RoleRecord) {
+  if (can(actor, "roles.manage") || role.kind === "customer") return true
+  return (Object.entries(role.grants) as [PermissionKey, Scope][]).every(([key, scope]) => actor.grants[key] && !(scope === "all" && actor.grants[key] === "own"))
 }
+
+function within(actor: User, role: RoleRecord) {
+  if (!reaches(actor, role)) throw new Problem(403, "You can only manage people whose access is within your own.")
+}
+
+const MANAGING = [["users.manage", "users"], ["roles.manage", "roles"]] as const
 
 async function findRole(data: TenantData, id: string) {
   const role = (await loadRoles(data)).find((entry) => entry.id === id)
@@ -59,12 +64,19 @@ async function findUser(data: TenantData, id: string) {
   return user
 }
 
-const managed = ({ grants: _grants, kind: _kind, ...user }: User): ManagedUser => user
-
-async function usersView(data: TenantData): Promise<AccessUsers> {
+async function usersView(data: TenantData, actor: User): Promise<AccessUsers> {
+  const users = await loadUsers(data)
+  const roles = await loadRoles(data)
+  const reachable = new Set(roles.filter((role) => reaches(actor, role)).map((role) => role.id))
+  /** Disabling this person would leave nobody to manage users or roles. */
+  const last = (user: User) => MANAGING.some(([key]) => can(user, key) && !users.some((other) => other.id !== user.id && other.active && can(other, key)))
   return {
-    users: (await loadUsers(data)).map(managed),
-    roles: (await loadRoles(data)).map(({ id, name, kind }) => ({ id, name, kind })),
+    users: users.map((user): ManagedUser => {
+      const { grants: _grants, kind: _kind, ...shown } = user
+      const manageable = reachable.has(user.role)
+      return { ...shown, manageable, canDisable: manageable && user.active && !last(user) }
+    }),
+    roles: roles.map(({ id, name, kind }) => ({ id, name, kind, assignable: reachable.has(id) })),
     customers: (await data.find("customers", {}, ["company"])).map((row) => ({ id: row.id, company: row.company })),
   }
 }
@@ -87,7 +99,7 @@ accessRoutes.use(express.json({ limit: "100kb" }))
 // ---- users ----
 
 accessRoutes.get("/users", managesUsers, async (_req, res) => {
-  res.json(await usersView(currentData(res)))
+  res.json(await usersView(currentData(res), currentUser(res)))
 })
 
 accessRoutes.post("/users", managesUsers, async (req, res) => {
@@ -109,7 +121,7 @@ accessRoutes.post("/users", managesUsers, async (req, res) => {
     if (await emailInUse(address)) throw new Problem(409, "That email already has an account.")
     await data.insert("users", { id: `u-${randomUUID()}`, name, email: address, password_hash: hash, role: role.id, title: title || role.name, customer_id: customerId || null, active: 1 })
     log({ action: "Added user", target: `${name} (${address})`, new: role.name })
-    return usersView(data)
+    return usersView(data, actor)
   })
   res.status(201).json(view)
 })
@@ -147,7 +159,7 @@ accessRoutes.patch("/users/:id", managesUsers, async (req, res) => {
       if (!active) await endUserSessions(data, user.id)
       log({ action: active ? "Enabled user" : "Disabled user", target, old: STATUS(user.active), new: STATUS(active) })
     }
-    return usersView(data)
+    return usersView(data, actor)
   })
   res.json(view)
 })

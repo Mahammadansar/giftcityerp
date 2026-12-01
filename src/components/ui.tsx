@@ -22,6 +22,16 @@ export function Mark() {
   )
 }
 
+/** A whole section that is still loading, or could not load. */
+export function PagePending({ error, retry }: { error: string; retry: () => Promise<void> }) {
+  return (
+    <div className="card state" role={error ? "alert" : "status"}>
+      <strong>{error || "Loading…"}</strong>
+      {error ? <button type="button" className="btn primary" onClick={() => void retry()}>Try again</button> : null}
+    </div>
+  )
+}
+
 export function Pill({ tone, children }: { tone: string; children: ReactNode }) {
   return <span className={`pill ${tone}`}>{children}</span>
 }

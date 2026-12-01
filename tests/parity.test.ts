@@ -5,7 +5,8 @@ import path from "node:path"
 import { beforeAll, describe, expect, it } from "vitest"
 import { loadUsers } from "../server/data/roles.ts"
 import { tenantData } from "../server/data/tenant.ts"
-import { PERMISSION_KEYS, scopeOrders, scopePayments, homeFor, type PermissionKey } from "../src/shared/permissions.ts"
+import { canOpen } from "../src/shared/navigation.ts"
+import { PERMISSION_KEYS, scopeOrders, scopePayments, type PermissionKey } from "../src/shared/permissions.ts"
 import { DEMO_USERS } from "../src/data/demo.ts"
 import { seedDb } from "../src/data/seed.ts"
 import type { OrderStage, User } from "../src/types.ts"
@@ -95,12 +96,13 @@ describe("access in the sample company is unchanged", () => {
     expect(stored).toEqual(expected)
   })
 
-  it.each(DEMO_USERS)("$email sees the same orders and payments and lands on the same screen", ({ id }) => {
+  // People now land on their own home page. The screen they used to land on stays open to them.
+  it.each(DEMO_USERS)("$email sees the same orders and payments and can still open their earlier start screen", ({ id }) => {
     const user = users.find((entry) => entry.id === id)!
     const books = seedDb()
     expect(scopeOrders(books, user).map((order) => order.id)).toEqual(old.scopeOrders(books, user).map((order) => order.id))
     expect(scopePayments(books, user).map((payment) => payment.id)).toEqual(old.scopePayments(books, user).map((payment) => payment.id))
-    expect(homeFor(user)).toBe(old.homeFor(user))
+    expect(canOpen(user, old.homeFor(user))).toBe(true)
   })
 })
 
