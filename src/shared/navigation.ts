@@ -83,10 +83,17 @@ export function homeFor(user: Person) {
   return homeKind(user) ? "/home" : "/no-access"
 }
 
-export function canOpen(user: Person, path: string) {
+/** Short links that forward to one of these screens, and open when any of them does. */
+const FORWARDS: Record<string, string[]> = {
+  "/office": ["/office/orders"],
+  "/production": ["/production/orders", "/production/deliveries"],
+}
+
+export function canOpen(user: Person, path: string): boolean {
   const page = path.split(/[?#]/)[0]!.replace(/(?<=.)\/+$/, "")
   if (page === "/no-access") return true
   if (page === "/home") return homeKind(user) !== null
+  if (Object.hasOwn(FORWARDS, page)) return FORWARDS[page]!.some((target) => canOpen(user, target))
   const screen = SCREENS.find((entry) => entry.path === page)
   if (screen) return screen.allowed(user)
   return DETAILS.some(([pattern, allowed]) => pattern.test(page) && allowed(user))

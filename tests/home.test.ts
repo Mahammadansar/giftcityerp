@@ -87,6 +87,19 @@ describe("the eleven sample roles", () => {
     expect(orderListPath(user) === null).toBe(role === "delivery")
   })
 
+  it.each([
+    { role: "ceo", office: true, production: true },
+    { role: "designer", office: false, production: true },
+    { role: "delivery", office: false, production: true },
+    { role: "sales_executive", office: true, production: false },
+    { role: "customer", office: false, production: false },
+  ])("$role follows the short links /office ($office) and /production ($production)", async ({ role, office, production }) => {
+    const user = await me(await signIn(emails[role]!))
+    for (const [link, expected] of [["/office", office], ["/office/", office], ["/production", production], ["/production/", production]] as const) {
+      expect(canOpen(user, link), link).toBe(expected)
+    }
+  })
+
   it("treats a trailing slash or a filter as the same page, and an unknown page as closed", async () => {
     const designer = await me(await signIn(emails.designer!))
     expect(canOpen(designer, `${FLOOR}/`)).toBe(true)
