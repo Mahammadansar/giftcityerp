@@ -3,13 +3,15 @@ import { sql } from "./sqlite.ts"
 import { TENANT_TABLES } from "./tenant.ts"
 
 /** Prints row counts for each company and checks the sample order. Reads only. */
-export function printReport() {
+export function printReport(checkSample = true) {
   const companies = sql.prepare("SELECT id, name, status FROM tenants ORDER BY created_at, id").all() as { id: string; name: string; status: string }[]
   for (const company of companies) {
     console.log(`\n${company.name} (${company.status})`)
     const count = (table: string) => (sql.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE tenant_id = ?`).get(company.id) as { n: number }).n
     console.table(Object.fromEntries([...TENANT_TABLES].reverse().map((table) => [table, count(table)])))
   }
+
+  if (!checkSample) return
 
   const hero = sql.prepare(`
     SELECT o.id,

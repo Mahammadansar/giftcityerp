@@ -20,12 +20,13 @@ Open the address Vite prints, usually `http://localhost:5173`.
 
 `npm run dev` starts two processes: the API on port 3001 and Vite beside it, which forwards `/api` to the API. Set `PORT` to move the API and the forwarding together.
 
-> `npm run db:seed` **erases** the records of the sample companies and loads them again, including their users, roles, and permissions. Companies that are not samples are left alone.
+> `npm run db:seed` **erases** the records of the sample companies, Gift City included, and loads them again with their users, roles, and permissions. Companies that are not samples are left alone. To reload one company only, name it: `npm run db:seed -- pearl` or `npm run db:seed -- giftcity`.
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs the API and the screens together |
-| `npm run db:seed` | Reloads the two sample companies |
+| `npm run db:seed` | Reloads both sample companies, erasing what was added to them |
+| `npm run db:seed -- pearl` | Adds or reloads Pearl Prints and leaves Gift City alone |
 | `npm run db:check` | Prints row counts for each company and checks the sample order |
 | `npm run platform:admin -- <email> "<name>"` | Creates a platform administrator, or gives one a new password |
 | `npm test` | Runs the tests once, on temporary databases |
@@ -39,7 +40,7 @@ Just start the app. On first start the API:
 1. Saves a copy of the database to `data/backups/giftcity-before-companies-<time>.sqlite`.
 2. Moves every record into the Gift City company. If any record cannot be moved, nothing changes and the start fails.
 
-Everyone has to sign in again. Run `npm run db:seed` if you also want Pearl Prints.
+Everyone has to sign in again. To add Pearl Prints and keep your Gift City records, run `npm run db:seed -- pearl`. Do not run `npm run db:seed` on its own, which erases them.
 
 To go back, stop the app, check out the earlier version, delete `data/giftcity.sqlite` with its `-wal` and `-shm` files, and copy the backup to `data/giftcity.sqlite`. Records added after the upgrade are not in the backup.
 
