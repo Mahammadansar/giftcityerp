@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom"
-import { formatDate, STAGE_LABEL, stageTone } from "../../domain.ts"
-import { useUser } from "../../store.tsx"
+import { formatDate, stageTone } from "../../domain.ts"
+import { useCompany, useUser } from "../../store.tsx"
+import { can } from "../../shared/permissions.ts"
 import { useOrder } from "../../useResource.ts"
 import { DocumentSheet, MoneyCard, Pill } from "../../components/ui.tsx"
 import { DeliveryCard, ItemsCard, OrderPending, PaymentsCard, StageTimeline } from "../../components/order.tsx"
@@ -14,6 +15,7 @@ export function PortalOrder() {
 function CustomerOrder({ id }: { id: string }) {
   const { user } = useUser()
   const { order, loadError, reload, ...actions } = useOrder(id)
+  const { company } = useCompany()
 
   if (!order) return <OrderPending error={loadError} back="/portal" retry={reload} />
 
@@ -26,8 +28,8 @@ function CustomerOrder({ id }: { id: string }) {
           <p className="sub">Deliver by {formatDate(order.deliveryDate)}</p>
         </div>
         <div className="row-actions">
-          <Pill tone={stageTone(order.stage)}>{STAGE_LABEL[order.stage]}</Pill>
-          <button type="button" className="btn" onClick={() => window.print()}>Download invoice</button>
+          <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
+          {can(user, "prices.view") ? <button type="button" className="btn" onClick={() => window.print()}>Download invoice</button> : null}
         </div>
       </header>
       {loadError ? <p className="banner no-print" role="alert">{loadError} Showing the last saved view.</p> : null}
@@ -38,29 +40,29 @@ function CustomerOrder({ id }: { id: string }) {
 
       <section className="grid-2 columns no-print">
         <div className="stack">
-          <ItemsCard order={order} actions={actions} approve="Approve artwork" />
+          <ItemsCard order={order} actions={actions} approve={can(user, "artwork.approve") ? "Approve artwork" : undefined} />
           <DeliveryCard order={order} />
         </div>
         <div className="stack">
-          <article className="card"><MoneyCard order={order} /></article>
-          <PaymentsCard order={order} />
+          {order.money ? <article className="card"><MoneyCard order={order} /></article> : null}
+          {can(user, "prices.view") ? <PaymentsCard order={order} /> : null}
         </div>
       </section>
 
-      <div className="print-only">
+      {order.money ? <div className="print-only">
         <DocumentSheet
           kind="Invoice"
-          number={order.id.replace("GC", "INV")}
+          number={order.id.replace(/^[^-]+/, company.invoicePrefix)}
           date={order.createdAt}
           party={user.title}
           address={order.address}
           lines={order.items.map((item) => ({ ...item, unitPrice: item.unitPrice ?? 0 }))}
           discount={order.discount ?? 0}
           vatRate={order.vatRate ?? 0}
-          paid={order.money?.paid ?? 0}
+          paid={order.money.paid}
           notes={order.instructions}
         />
-      </div>
+      </div> : null}
     </div>
   )
 }

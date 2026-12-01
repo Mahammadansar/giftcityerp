@@ -1,15 +1,8 @@
-export type Role =
-  | "ceo"
-  | "admin"
-  | "sales_manager"
-  | "sales_executive"
-  | "accountant"
-  | "production_manager"
-  | "designer"
-  | "production_staff"
-  | "delivery"
-  | "store_manager"
-  | "customer"
+import type { Grants, RoleKind } from "./shared/permissions.ts"
+import type { CompanySettings } from "./shared/settings.ts"
+
+/** The id of one of a company's roles. */
+export type Role = string
 
 export type Portal = "office" | "production"
 
@@ -40,7 +33,8 @@ export type PayState = "unpaid" | "partial" | "paid"
 
 export type QuoteStatus = "draft" | "sent" | "approved" | "converted"
 
-export type PayMethod = "Bank transfer" | "Cash" | "Card" | "Cheque"
+/** One of the company's own payment methods. */
+export type PayMethod = string
 
 export type QcFlag = "design" | "quantity" | "logo" | "print" | "damage" | "packaging"
 
@@ -51,7 +45,15 @@ export interface User {
   role: Role
   title: string
   customerId?: string
+  /** From the person's role. A customer belongs to someone the company sells to. */
+  kind: RoleKind
+  roleName: string
+  grants: Grants
+  /** A disabled account cannot sign in. */
+  active: boolean
 }
+
+export type DemoUser = Pick<User, "id" | "name" | "email" | "role" | "title" | "customerId">
 
 export interface Customer {
   id: string
@@ -241,6 +243,10 @@ export interface Task {
 export interface Db {
   version: number
   revision: number
+  /** The company these books belong to. */
+  settings: CompanySettings
+  /** The highest number handed out so far, keyed by "PREFIX-year". */
+  numbers: Record<string, number>
   users: User[]
   customers: Customer[]
   orders: Order[]

@@ -1,10 +1,10 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { formatDate, isOverdue, payLabel, payTone, qar, STAGE_LABEL, STAGES, stageTone, todayISO, shiftDate } from "../../domain.ts"
+import { formatDate, isOverdue, payLabel, payTone, STAGES, stageTone, shiftDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
-import { useUser } from "../../store.tsx"
+import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
-import { canSeeMoney, canSell } from "../../shared/permissions.ts"
+import { can, isOwnOnly } from "../../shared/permissions.ts"
 import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
 import { Chip, Drawer, Field, Pill } from "../../components/ui.tsx"
 import type { LineDraft, PayState } from "../../types.ts"
@@ -19,8 +19,8 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
   const [params, setParams] = useSearchParams()
   const [open, setOpen] = useState(false)
   const { data, loadError, reload } = useResource<{ orders: OrderSummary[] }>("/orders")
-  const today = todayISO()
-  const showMoney = canSeeMoney(user.role)
+  const { company, cash, today } = useCompany()
+  const showMoney = can(user, "prices.view")
   const mine = base === "/portal"
   const orderPath = (id: string) => (mine ? `/portal/orders/${id}` : `${base}/orders/${id}`)
 
@@ -56,7 +56,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
           <h1>{mine ? "Your orders" : "Orders"}</h1>
           <p className="sub">{data ? `${visible.length} of ${orders.length} orders` : " "}</p>
         </div>
-        {canSell(user.role) ? <button type="button" className="btn primary" onClick={() => setOpen(true)}>New order</button> : null}
+        {can(user, "orders.create") ? <button type="button" className="btn primary" onClick={() => setOpen(true)}>New order</button> : null}
       </header>
 
       <div className="toolbar">
@@ -71,7 +71,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
         <div className="chips" role="group" aria-label="Stage">
           <Chip on={!stage} onClick={() => setFilter("stage", undefined)}>All stages</Chip>
           {STAGES.map((key) => (
-            <Chip key={key} on={stage === key} onClick={() => setFilter("stage", stage === key ? undefined : key)}>{STAGE_LABEL[key]}</Chip>
+            <Chip key={key} on={stage === key} onClick={() => setFilter("stage", stage === key ? undefined : key)}>{company.stages[key].label}</Chip>
           ))}
         </div>
         <div className="chips" role="group" aria-label="Payment and lateness">
@@ -116,10 +116,10 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
                     <td><Link to={orderPath(order.id)}><strong>{order.id}</strong></Link></td>
                     {mine ? null : <td>{order.customer?.company}</td>}
                     <td><DeliveryDate order={order} today={today} /></td>
-                    <td><Pill tone={stageTone(order.stage)}>{STAGE_LABEL[order.stage]}</Pill></td>
+                    <td><Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill></td>
                     {showMoney ? (
                       <>
-                        <td className="num">{order.money ? qar(order.money.total) : null}</td>
+                        <td className="num">{order.money ? cash(order.money.total) : null}</td>
                         <td>{order.payStatus ? <Pill tone={payTone(order.payStatus)}>{payLabel(order.payStatus)}</Pill> : null}</td>
                       </>
                     ) : null}
@@ -135,13 +135,13 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
                 <Link className="card" to={orderPath(order.id)}>
                   <div className="split">
                     <strong>{order.id}</strong>
-                    <Pill tone={stageTone(order.stage)}>{STAGE_LABEL[order.stage]}</Pill>
+                    <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
                   </div>
                   {mine ? null : <span>{order.customer?.company}</span>}
                   <span className="muted">Deliver <DeliveryDate order={order} today={today} /></span>
                   {order.money && order.payStatus ? (
                     <div className="split">
-                      <strong>{qar(order.money.total)}</strong>
+                      <strong>{cash(order.money.total)}</strong>
                       <Pill tone={payTone(order.payStatus)}>{payLabel(order.payStatus)}</Pill>
                     </div>
                   ) : null}
@@ -168,10 +168,11 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   const people = options?.salespeople ?? []
   const [pickedCustomer, setCustomerId] = useState("")
   const [pickedPerson, setSalespersonId] = useState("")
-  const [deliveryDate, setDeliveryDate] = useState(shiftDate(14))
+  const { company, cash, today } = useCompany()
+  const [deliveryDate, setDeliveryDate] = useState(shiftDate(14, today))
   const [discount, setDiscount] = useState(0)
   const [instructions, setInstructions] = useState("")
-  const [team, setTeam] = useState("Print Bay")
+  const [team, setTeam] = useState(company.teams[0] ?? "")
   const [lines, setLines] = useState<DraftLine[]>([])
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -192,7 +193,7 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
       await request("POST", "/orders", {
         customerId,
         // The server assigns a sales executive's own orders to them.
-        salespersonId: user.role === "sales_executive" ? undefined : salespersonId,
+        salespersonId: isOwnOnly(user, "orders.create") ? undefined : salespersonId,
         deliveryDate,
         discount,
         instructions,
@@ -209,13 +210,15 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
 
   return (
     <Drawer title="New order" onClose={onClose}>
+      {!options ? <p className={loadError ? "form-error" : "empty"} role={loadError ? "alert" : "status"}>{loadError || "Loading customers and products…"}</p> : null}
+      {options && !customers.length ? <p className="empty">There is no customer to open an order for yet.</p> : null}
       <div className="fields">
         <Field label="Customer">
           <select value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
             {customers.map((row) => <option key={row.id} value={row.id}>{row.company}</option>)}
           </select>
         </Field>
-        {user.role === "sales_executive" ? null : (
+        {isOwnOnly(user, "orders.create") ? null : (
           <Field label="Salesperson">
             <select value={salespersonId} onChange={(event) => setSalespersonId(event.target.value)}>
               {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
@@ -224,18 +227,18 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
         )}
         <div className="fields two">
           <Field label="Delivery date"><input type="date" value={deliveryDate} onChange={(event) => setDeliveryDate(event.target.value)} /></Field>
-          <Field label="Discount (QAR)"><input type="number" min={0} value={discount} onChange={(event) => setDiscount(Number(event.target.value))} /></Field>
+          <Field label={`Discount (${company.currency})`}><input type="number" min={0} value={discount} onChange={(event) => setDiscount(Number(event.target.value))} /></Field>
         </div>
         <Field label="Production team">
           <select value={team} onChange={(event) => setTeam(event.target.value)}>
-            {["Print Bay", "Atelier", "Soft Goods", "Awards Bench", "Unassigned"].map((name) => <option key={name}>{name}</option>)}
+            {company.teams.map((name) => <option key={name}>{name}</option>)}
           </select>
         </Field>
         <Field label="Special instructions"><textarea rows={3} value={instructions} onChange={(event) => setInstructions(event.target.value)} /></Field>
         <Field label="Add a product">
           <select defaultValue="" onChange={(event) => { if (event.target.value) addLine(Number(event.target.value)); event.target.value = "" }}>
             <option value="">Choose from the gift list</option>
-            {options?.catalog.map((item, index) => <option key={item.name} value={index}>{item.name} · {qar(item.unitPrice)}</option>)}
+            {options?.catalog.map((item, index) => <option key={item.name} value={index}>{item.name} · {cash(item.unitPrice)}</option>)}
           </select>
         </Field>
         <div className="line-editor">
@@ -248,7 +251,7 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
             </div>
           ))}
         </div>
-        <p>Order value before VAT: <strong>{qar(total)}</strong></p>
+        <p>Order value before VAT: <strong>{cash(total)}</strong></p>
         {error || loadError ? <p className="form-error" role="alert">{error || loadError}</p> : null}
         <button type="button" className="btn primary" disabled={busy || !options} onClick={() => void save()}>{busy ? "Saving…" : "Confirm order"}</button>
       </div>

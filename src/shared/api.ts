@@ -1,7 +1,6 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
-import type { Activity, Customer, Delivery, LineDraft, Order, OrderItem, Payment, PayMethod, PayState, User } from "../types.ts"
-
-export const PAY_METHODS: readonly PayMethod[] = ["Bank transfer", "Cash", "Card", "Cheque"]
+import type { Grants, PermissionKey, RoleKind, Scope } from "./permissions.ts"
+import type { Activity, Customer, Delivery, LineDraft, Order, OrderItem, Payment, PayState, QuoteStatus, StockItem, User } from "../types.ts"
 
 export interface OrderMoney {
   gross: number
@@ -67,6 +66,67 @@ export interface OrderDetailView extends OrderBase {
   /** Why the order cannot move to the next stage yet, or "". */
   blocker: string
 }
+
+/** A user as shown on the access screen, with what the person looking may do to them. */
+export interface ManagedUser extends Pick<User, "id" | "name" | "email" | "role" | "roleName" | "title" | "customerId" | "active"> {
+  /** Whether their access is within the viewer's reach, so they can be changed at all. */
+  manageable: boolean
+  /** False for the last active person who can manage users or roles, and for anyone already disabled. */
+  canDisable: boolean
+}
+
+/** GET /api/access/users */
+export interface AccessUsers {
+  users: ManagedUser[]
+  /** assignable is false for a role with more access than the viewer may hand out. */
+  roles: { id: string; name: string; kind: RoleKind; assignable: boolean }[]
+  customers: Pick<Customer, "id" | "company">[]
+}
+
+export interface PermissionRow {
+  key: PermissionKey
+  group: string
+  label: string
+  /** Can be limited to the person's own records. */
+  own: boolean
+  /** Set when a customer role may hold it. */
+  customer?: Scope
+  customerOnly: boolean
+}
+
+/** GET /api/access/roles */
+export interface AccessRoles {
+  roles: { id: string; name: string; kind: RoleKind; grants: Grants }[]
+  permissions: PermissionRow[]
+}
+
+/** A row of GET /api/access/activity. */
+export interface AuditEntry {
+  id: string
+  at: string
+  actor: string
+  action: string
+  target: string
+  oldValue: string
+  newValue: string
+}
+
+/**
+ * GET /api/home. A part is present only for someone allowed to see it, and money fields inside
+ * it follow the same rules as everywhere else.
+ */
+export interface HomeView {
+  today: string
+  /** The orders this person can see, earliest delivery date first. */
+  orders: OrderSummary[]
+  payments?: PaymentsView
+  collected?: { today: number; month: number }
+  customers?: Pick<Customer, "id" | "company" | "contact" | "phone" | "salespersonId">[]
+  quotes?: { id: string; company: string; salespersonId: string; validUntil: string; status: QuoteStatus; total?: number }[]
+  stock?: StockRow[]
+}
+
+export type StockRow = Pick<StockItem, "id" | "sku" | "name" | "unit" | "onHand" | "reserved" | "reorderLevel"> & { supplier: string; purchasePrice?: number }
 
 export interface OrderOptions {
   customers: Pick<Customer, "id" | "company" | "address">[]

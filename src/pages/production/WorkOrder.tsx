@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import {
   ARTWORK_LABEL,
@@ -7,11 +7,10 @@ import {
   ITEM_STAGES,
   QC_ITEMS,
   qcPassed,
-  STAGE_LABEL,
-  todayISO,
 } from "../../domain.ts"
-import { canOffice, canQc } from "../../shared/permissions.ts"
-import { useUser } from "../../store.tsx"
+import { can, covers } from "../../shared/permissions.ts"
+import { canOpen, homeFor } from "../../shared/navigation.ts"
+import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
 import { Field, ProductTrack } from "../../components/ui.tsx"
 import { NextStep, OrderPending, StageTimeline } from "../../components/order.tsx"
@@ -26,23 +25,32 @@ export function WorkOrder() {
 function Job({ id }: { id: string }) {
   const { user } = useUser()
   const { order, loadError, reload, error, failed, busy, send } = useOrder(id)
-  const [note, setNote] = useState("")
-  useEffect(() => {
-    setNote(order?.artworkNote ?? "")
-  }, [order?.id, order?.artworkNote])
-  if (!order) return <OrderPending error={loadError} back="/production/orders" retry={reload} />
+  // What has been typed and not yet saved. Otherwise the saved note shows.
+  const [draft, setDraft] = useState<string | null>(null)
+  const { company, today } = useCompany()
+  if (!order) return <OrderPending error={loadError} back={canOpen(user, "/production/orders") ? "/production/orders" : homeFor(user)} retry={reload} />
+
+  const designs = can(user, "items.stage.design")
+  const produces = can(user, "items.stage.production")
+  /** The stages this person may set, beside the one the line is at. */
+  const choices = (current: ItemStage) => ITEM_STAGES.filter((stage) => stage === current || (stage === "pending" || stage === "design" ? designs : produces))
+  const locks = can(user, "artwork.lock")
+  // Locked artwork can only be touched by someone who may lock it.
+  const editsArtwork = covers(user, "artwork.edit", order.salesperson?.id ?? "") && (order.artworkStatus !== "locked" || locks)
+  const note = draft ?? order.artworkNote
+  const saveArtwork = (change: { artworkStatus?: ArtworkStatus; artworkNote: string }) => void send("", change).then((saved) => saved && setDraft(null))
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">{STAGE_LABEL[order.stage]}</p>
+          <p className="eyebrow">{company.stages[order.stage].label}</p>
           <h1>{order.id}</h1>
           <p className="sub">{order.customer?.company} · deliver {formatDate(order.deliveryDate)} · {order.productionTeam}</p>
         </div>
-        {canOffice(user.role) ? <Link className="btn" to={`/office/orders/${order.id}`}>Open in the office</Link> : null}
+        {canOpen(user, `/office/orders/${order.id}`) ? <Link className="btn" to={`/office/orders/${order.id}`}>Open in the office</Link> : null}
       </header>
-      {order.deliveryDate < todayISO() && order.stage !== "delivered" ? <p className="banner">This job is past its delivery date.</p> : null}
+      {order.deliveryDate < today && order.stage !== "delivered" ? <p className="banner">This job is past its delivery date.</p> : null}
       <article className="card stack">
         <StageTimeline stage={order.stage} />
         <NextStep order={order} actions={{ error, failed, busy, send }} onFloor />
@@ -51,40 +59,53 @@ function Job({ id }: { id: string }) {
         <article className="card stack">
           <h2>Product lines</h2>
           <ProductTrack items={order.items} />
-          {order.items.map((item) => (
+          {!order.items.length ? <p className="empty">This order has no product lines.</p> : null}
+          {designs || produces ? order.items.map((item) => (
             <Field key={item.id} label={`${item.name} stage`}>
               <select
                 value={item.stage}
                 disabled={busy}
                 onChange={(event) => void send("", { items: [{ id: item.id, stage: event.target.value as ItemStage }] })}
               >
-                {ITEM_STAGES.map((stage) => <option key={stage} value={stage}>{ITEM_LABEL[stage]}</option>)}
+                {choices(item.stage).map((stage) => <option key={stage} value={stage}>{ITEM_LABEL[stage]}</option>)}
               </select>
             </Field>
-          ))}
+          )) : null}
         </article>
         <article className="card stack">
           <h2>Studio and quality</h2>
           <p>{order.instructions || "No special instructions."}</p>
-          <Field label={`Artwork · ${ARTWORK_LABEL[order.artworkStatus]}`}>
-            <select value={order.artworkStatus} disabled={busy} onChange={(event) => void send("", { artworkStatus: event.target.value as ArtworkStatus, artworkNote: note })}>
-              {Object.entries(ARTWORK_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </Field>
-          <Field label="Artwork note">
-            <textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
-          </Field>
-          <button type="button" className="btn small" disabled={busy} onClick={() => void send("", { artworkNote: note })}>Save note</button>
+          {editsArtwork ? (
+            <>
+              <Field label={`Artwork · ${ARTWORK_LABEL[order.artworkStatus]}`}>
+                <select value={order.artworkStatus} disabled={busy} onChange={(event) => saveArtwork({ artworkStatus: event.target.value as ArtworkStatus, artworkNote: note })}>
+                  {(Object.keys(ARTWORK_LABEL) as ArtworkStatus[]).filter((key) => key !== "locked" || locks).map((key) => <option key={key} value={key}>{ARTWORK_LABEL[key]}</option>)}
+                </select>
+              </Field>
+              <Field label="Artwork note">
+                <textarea rows={3} value={note} onChange={(event) => setDraft(event.target.value)} />
+              </Field>
+              <button type="button" className="btn small" disabled={busy} onClick={() => saveArtwork({ artworkNote: note })}>Save note</button>
+            </>
+          ) : (
+            <p>Artwork: <strong>{ARTWORK_LABEL[order.artworkStatus]}</strong>{order.artworkNote ? <><br /><span className="muted">{order.artworkNote}</span></> : null}</p>
+          )}
           <h2>Quality check</h2>
           {qcPassed(order.qc) ? <p>Signed by {order.qc.approvedBy} on {formatDate(order.qc.approvedAt)}.</p> : <p className="muted">The supervisor signs this before packing.</p>}
-          <div className="checks">
-            {QC_ITEMS.map((item) => (
-              <label key={item.key}>
-                <input type="checkbox" checked={order.qc[item.key]} disabled={!canQc(user.role) || busy} onChange={() => void send("", { qc: { [item.key]: !order.qc[item.key] } })} />
-                {item.label}
-              </label>
-            ))}
-          </div>
+          {can(user, "qc.sign") ? (
+            <div className="checks">
+              {QC_ITEMS.map((item) => (
+                <label key={item.key}>
+                  <input type="checkbox" checked={order.qc[item.key]} disabled={busy} onChange={() => void send("", { qc: { [item.key]: !order.qc[item.key] } })} />
+                  {item.label}
+                </label>
+              ))}
+            </div>
+          ) : (
+            <ul className="tick-list">
+              {QC_ITEMS.map((item) => <li key={item.key}><span aria-hidden="true">{order.qc[item.key] ? "✓" : "○"}</span> {item.label}<span className="sr-only">{order.qc[item.key] ? ", done" : ", not done"}</span></li>)}
+            </ul>
+          )}
           {/* The next-step button shows its own errors above. */}
           {(failed !== "advance" && error) || loadError ? <p className="form-error" role="alert">{(failed !== "advance" && error) || loadError}</p> : null}
         </article>

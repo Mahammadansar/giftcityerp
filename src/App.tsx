@@ -1,7 +1,11 @@
 import { Navigate, Route, Routes } from "react-router-dom"
+import { useBranding } from "./branding.ts"
 import { Shell } from "./components/Shell.tsx"
-import { homeFor } from "./domain.ts"
+import { canOpen, homeFor } from "./shared/navigation.ts"
+import { Home, Overview } from "./pages/Home.tsx"
 import { Login } from "./pages/Login.tsx"
+import { NoAccess } from "./pages/NoAccess.tsx"
+import { Access } from "./pages/office/Access.tsx"
 import { OrderDetail } from "./pages/office/OrderDetail.tsx"
 import { Orders } from "./pages/office/Orders.tsx"
 import { Payments } from "./pages/office/Payments.tsx"
@@ -11,11 +15,12 @@ import { WorkOrder } from "./pages/production/WorkOrder.tsx"
 import { useDesk } from "./store.tsx"
 
 export default function App() {
-  const { ready, user } = useDesk()
+  const { ready, user, company } = useDesk()
+  useBranding(company)
   if (!ready) {
     return (
       <div className="load-screen">
-        <strong>Gift City</strong>
+        <strong>Order Desk</strong>
         <p>Opening the books…</p>
       </div>
     )
@@ -23,28 +28,29 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to={homeFor(user)} replace /> : <Login />} />
-      <Route path="/office" element={user ? <Shell portal="office" /> : <Navigate to="/login" replace />}>
-        <Route index element={<Navigate to="orders" replace />} />
-        <Route path="orders" element={<Orders base="/office" />} />
-        <Route path="orders/:id" element={<OrderDetail />} />
-        <Route path="payments" element={<Payments />} />
-      </Route>
-      <Route path="/production" element={user ? <Shell portal="production" /> : <Navigate to="/login" replace />}>
-        <Route index element={<ProductionHome />} />
-        <Route path="orders" element={<Orders base="/production" />} />
-        <Route path="orders/:id" element={<WorkOrder />} />
-        <Route path="deliveries" element={<Deliveries />} />
-      </Route>
-      <Route path="/portal" element={user ? <Shell portal="customer" /> : <Navigate to="/login" replace />}>
-        <Route index element={<Orders base="/portal" />} />
-        <Route path="orders/:id" element={<PortalOrder />} />
+      {/* The shell checks the permission for every page inside it. */}
+      <Route element={user ? <Shell /> : <Navigate to="/login" replace />}>
+        <Route path="/home" element={<Home />} />
+        <Route path="/overview" element={<Overview />} />
+        <Route path="/office" element={<Navigate to="/office/orders" replace />} />
+        <Route path="/office/orders" element={<Orders base="/office" />} />
+        <Route path="/office/orders/:id" element={<OrderDetail />} />
+        <Route path="/office/payments" element={<Payments />} />
+        <Route path="/office/access" element={<Access />} />
+        <Route path="/production" element={<ProductionIndex />} />
+        <Route path="/production/orders" element={<Orders base="/production" />} />
+        <Route path="/production/orders/:id" element={<WorkOrder />} />
+        <Route path="/production/deliveries" element={<Deliveries />} />
+        <Route path="/portal" element={<Orders base="/portal" />} />
+        <Route path="/portal/orders/:id" element={<PortalOrder />} />
+        <Route path="/no-access" element={<NoAccess />} />
       </Route>
       <Route path="*" element={<Navigate to={user ? homeFor(user) : "/login"} replace />} />
     </Routes>
   )
 }
 
-function ProductionHome() {
+function ProductionIndex() {
   const { user } = useDesk()
-  return <Navigate to={user?.role === "delivery" ? "/production/deliveries" : "/production/orders"} replace />
+  return <Navigate to={user && canOpen(user, "/production/orders") ? "/production/orders" : "/production/deliveries"} replace />
 }

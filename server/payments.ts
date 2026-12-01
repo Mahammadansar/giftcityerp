@@ -2,15 +2,15 @@ import { Router } from "express"
 import { collected, customerName, orderMoney, pendingOf, todayISO, totalReceived } from "../src/domain.ts"
 import type { BalanceRow, PaymentRow, PaymentsView } from "../src/shared/api.ts"
 import { scopeOrders, scopePayments } from "../src/shared/permissions.ts"
-import { currentUser } from "./auth.ts"
-import { fils, loadBooks } from "./records.ts"
+import type { Db, User } from "../src/types.ts"
+import { currentData, currentUser } from "./auth.ts"
+import { fils, loadBooks } from "./data/books.ts"
 
 export const paymentRoutes = Router()
 
-paymentRoutes.get("/", (_req, res) => {
-  const user = currentUser(res)
-  const db = loadBooks()
-  const today = todayISO()
+/** The payments figures for what one person can see. */
+export function paymentsView(db: Db, user: User): PaymentsView {
+  const today = todayISO(new Date(), db.settings.timezone)
   const orders = new Map(scopeOrders(db, user).map((order) => [order.id, order]))
   const owing: BalanceRow[] = [...orders.values()]
     .map((order) => ({
@@ -29,7 +29,7 @@ paymentRoutes.get("/", (_req, res) => {
     const customerId = orders.get(payment.orderId)?.customerId ?? ""
     return { ...payment, customerId, company: customerName(db, customerId) }
   })
-  const view: PaymentsView = {
+  return {
     today,
     collectedToday: totalReceived(received.filter((payment) => payment.date === today)),
     collectedThisMonth: totalReceived(received.filter((payment) => payment.date.startsWith(today.slice(0, 7)))),
@@ -38,5 +38,8 @@ paymentRoutes.get("/", (_req, res) => {
     owing,
     payments,
   }
-  res.json(view)
+}
+
+paymentRoutes.get("/", async (_req, res) => {
+  res.json(paymentsView(await loadBooks(currentData(res)), currentUser(res)))
 })

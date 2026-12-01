@@ -1,7 +1,8 @@
 import { Link, useParams } from "react-router-dom"
-import { formatDate, isOverdue, STAGE_LABEL, stageTone } from "../../domain.ts"
-import { canProduction, canSeeMoney, canSell } from "../../shared/permissions.ts"
-import { useUser } from "../../store.tsx"
+import { formatDate, isOverdue, stageTone } from "../../domain.ts"
+import { can, covers } from "../../shared/permissions.ts"
+import { canOpen } from "../../shared/navigation.ts"
+import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
 import { DocumentSheet, MoneyCard, Pill } from "../../components/ui.tsx"
 import { ActivityCard, DeliveryCard, ItemsCard, NextStep, OrderPending, PaymentsCard, StageOverride, StageTimeline } from "../../components/order.tsx"
@@ -15,10 +16,11 @@ export function OrderDetail() {
 function OrderRecord({ id }: { id: string }) {
   const { user } = useUser()
   const { order, loadError, reload, ...actions } = useOrder(id)
+  const { company, today } = useCompany()
 
   if (!order) return <OrderPending error={loadError} back="/office/orders" retry={reload} />
-  const late = isOverdue(order)
-  const showMoney = canSeeMoney(user.role)
+  const late = isOverdue(order, today)
+  const showMoney = can(user, "prices.view")
 
   return (
     <div className="page">
@@ -30,9 +32,9 @@ function OrderRecord({ id }: { id: string }) {
         </div>
         <div className="row-actions">
           {late ? <Pill tone="bad">Late</Pill> : null}
-          <Pill tone={stageTone(order.stage)}>{STAGE_LABEL[order.stage]}</Pill>
+          <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
           {showMoney ? <button type="button" className="btn" onClick={() => window.print()}>Print invoice</button> : null}
-          {canProduction(user.role) ? <Link className="btn" to={`/production/orders/${order.id}`}>Open on the floor</Link> : null}
+          {canOpen(user, `/production/orders/${order.id}`) ? <Link className="btn" to={`/production/orders/${order.id}`}>Open on the floor</Link> : null}
         </div>
       </header>
       {loadError ? <p className="banner no-print" role="alert">{loadError} Showing the last saved view.</p> : null}
@@ -51,7 +53,7 @@ function OrderRecord({ id }: { id: string }) {
 
       <section className="grid-2 columns no-print">
         <div className="stack">
-          <ItemsCard order={order} actions={actions} approve={canSell(user.role) ? "Customer approved the artwork" : undefined} />
+          <ItemsCard order={order} actions={actions} approve={covers(user, "artwork.edit", order.salesperson?.id ?? "") ? "Customer approved the artwork" : undefined} />
           <DeliveryCard order={order} />
         </div>
         <div className="stack">
@@ -65,7 +67,7 @@ function OrderRecord({ id }: { id: string }) {
         <div className="print-only">
           <DocumentSheet
             kind="Invoice"
-            number={order.id.replace("GC", "INV")}
+            number={order.id.replace(/^[^-]+/, company.invoicePrefix)}
             date={order.createdAt}
             party={order.customer?.company ?? ""}
             address={order.address}

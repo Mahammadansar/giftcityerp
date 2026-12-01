@@ -40,7 +40,7 @@ export function date(value: unknown, label: string) {
   return value as string
 }
 
-/** QAR with at most two decimals, so it converts to whole fils. */
+/** An amount with at most two decimals, so it converts to whole hundredths. */
 export function money(value: unknown, label: string) {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1_000_000_000) fail(`${label} must be a number from 0 to 1,000,000,000.`)
   if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) fail(`${label} can have at most two decimal places.`)

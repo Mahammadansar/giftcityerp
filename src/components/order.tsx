@@ -1,13 +1,14 @@
 // The pieces of one order, shared by the office, the production floor, and the customer portal.
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { ARTWORK_LABEL, formatDate, formatWhen, nextActionLabel, qar, STAGE_LABEL, STAGES } from "../domain.ts"
-import { canAdvance, canDeliver, canManage, canProduction, canRecordPayment } from "../shared/permissions.ts"
-import { PAY_METHODS, type OrderDetailView } from "../shared/api.ts"
-import { useUser } from "../store.tsx"
+import { ARTWORK_LABEL, formatDate, formatWhen, STAGES } from "../domain.ts"
+import { can, canAdvance, covers, type PermissionKey } from "../shared/permissions.ts"
+import { canOpen } from "../shared/navigation.ts"
+import type { OrderDetailView } from "../shared/api.ts"
+import { useCompany, useUser } from "../store.tsx"
 import type { useOrder } from "../useResource.ts"
 import { Field, Pill, ProductTrack } from "./ui.tsx"
-import type { OrderStage, PayMethod, Role } from "../types.ts"
+import type { OrderStage, PayMethod, User } from "../types.ts"
 
 type Actions = Pick<ReturnType<typeof useOrder>, "busy" | "error" | "failed" | "send">
 
@@ -17,6 +18,7 @@ function ActionError({ actions, from }: { actions: Actions; from: Actions["faile
 }
 
 export function StageTimeline({ stage }: { stage: OrderStage }) {
+  const { company } = useCompany()
   const current = STAGES.indexOf(stage)
   return (
     <ol className="steps" aria-label="Order progress">
@@ -26,7 +28,7 @@ export function StageTimeline({ stage }: { stage: OrderStage }) {
         return (
           <li key={step} className={done ? "done" : index === current ? "on" : ""} aria-current={index === current ? "step" : undefined}>
             <i aria-hidden="true">{done ? "✓" : index + 1}</i>
-            <span>{STAGE_LABEL[step]}</span>
+            <span>{company.stages[step].label}</span>
           </li>
         )
       })}
@@ -34,30 +36,17 @@ export function StageTimeline({ stage }: { stage: OrderStage }) {
   )
 }
 
-const WAITING_ON: Record<OrderStage, string> = {
-  confirmed: "sales",
-  design: "the design studio",
-  artwork_approved: "the design studio",
-  materials: "the workshop floor",
-  production: "the workshop floor",
-  qc: "the production supervisor",
-  packing: "the workshop floor",
-  ready: "delivery",
-  out_for_delivery: "delivery",
-  delivered: "",
-}
-
 /** Where a blocker gets cleared, when this person can go there. */
-function fixLink(stage: OrderStage, role: Role, id: string, onFloor: boolean) {
-  if ((stage === "ready" || stage === "out_for_delivery") && canDeliver(role)) return { to: "/production/deliveries", label: "Open deliveries" }
+function fixLink(stage: OrderStage, user: User, id: string, onFloor: boolean) {
+  if ((stage === "ready" || stage === "out_for_delivery") && canOpen(user, "/production/deliveries")) return { to: "/production/deliveries", label: "Open deliveries" }
   const onWorkOrder = stage === "design" || stage === "artwork_approved" || stage === "qc" || stage === "packing"
-  if (onWorkOrder && !onFloor && canProduction(role)) return { to: `/production/orders/${id}`, label: "Open the work order" }
+  if (onWorkOrder && !onFloor && canOpen(user, `/production/orders/${id}`)) return { to: `/production/orders/${id}`, label: "Open the work order" }
   return null
 }
 
 /** One next action. A blocker takes the button's place. */
 export function NextStep({ order, actions, onFloor = false }: { order: OrderDetailView; actions: Actions; onFloor?: boolean }) {
-  const { user } = useUser()
+  const { user, company } = useUser()
   const { stage, blocker } = order
   if (stage === "delivered") {
     return (
@@ -66,19 +55,19 @@ export function NextStep({ order, actions, onFloor = false }: { order: OrderDeta
       </div>
     )
   }
-  const allowed = canAdvance(user.role, stage)
-  const link = blocker ? fixLink(stage, user.role, order.id, onFloor) : null
+  const allowed = canAdvance(user, stage) && covers(user, `orders.advance.${stage}` as PermissionKey, order.salesperson?.id ?? "")
+  const link = blocker ? fixLink(stage, user, order.id, onFloor) : null
   return (
     // On a phone the stylesheet lifts this above the tall timeline.
     <div className="next-step">
-      {!allowed ? <p className="muted">Waiting on {WAITING_ON[stage]}.</p> : null}
+      {!allowed ? <p className="muted">Waiting on {company.stages[stage].waitingOn}.</p> : null}
       {blocker ? (
         <div className="blocker" role="status">
           <span>{blocker}</span>
           {link ? <Link className="btn small" to={link.to}>{link.label}</Link> : null}
         </div>
       ) : allowed ? (
-        <button type="button" className="btn primary large" disabled={actions.busy} onClick={() => void actions.send("advance", { from: stage })}>{nextActionLabel(stage)}</button>
+        <button type="button" className="btn primary large" disabled={actions.busy} onClick={() => void actions.send("advance", { from: stage })}>{company.stages[stage].action}</button>
       ) : null}
       <ActionError actions={actions} from="advance" />
     </div>
@@ -86,15 +75,15 @@ export function NextStep({ order, actions, onFloor = false }: { order: OrderDeta
 }
 
 export function StageOverride({ order, actions }: { order: OrderDetailView; actions: Actions }) {
-  const { user } = useUser()
+  const { user, company } = useUser()
   const [picked, setPicked] = useState<OrderStage | "">("")
-  if (!canManage(user.role)) return null
+  if (!can(user, "orders.override")) return null
   const stage = picked || order.stage
   return (
     <div className="override">
       <Field label="Owner override">
         <select value={stage} onChange={(event) => setPicked(event.target.value as OrderStage)}>
-          {STAGES.map((key) => <option key={key} value={key}>{STAGE_LABEL[key]}</option>)}
+          {STAGES.map((key) => <option key={key} value={key}>{company.stages[key].label}</option>)}
         </select>
       </Field>
       <button
@@ -135,9 +124,10 @@ export function ItemsCard({ order, actions, approve }: { order: OrderDetailView;
 export function PaymentsCard({ order, actions }: { order: OrderDetailView; actions?: Actions }) {
   const { user } = useUser()
   const [amount, setAmount] = useState("")
-  const [method, setMethod] = useState<PayMethod>("Bank transfer")
+  const { company, cash } = useCompany()
+  const [method, setMethod] = useState<PayMethod>(company.paymentMethods[0] ?? "")
   const [note, setNote] = useState("")
-  const canPay = actions && canRecordPayment(user.role) && order.payStatus !== "paid" && (order.money?.pending ?? 0) > 0
+  const canPay = actions && covers(user, "payments.record", order.salesperson?.id ?? "") && order.payStatus !== "paid" && (order.money?.pending ?? 0) > 0
 
   async function save() {
     if (await actions?.send("payments", { amount: Number(amount), method, note })) {
@@ -152,7 +142,7 @@ export function PaymentsCard({ order, actions }: { order: OrderDetailView; actio
       <ul className="timeline">
         {order.payments.map((payment) => (
           <li key={payment.id} className={payment.voidedAt ? "voided" : ""}>
-            <div className="split"><strong className="amount">{qar(payment.amount)}</strong><span className="muted">{formatDate(payment.date)}</span></div>
+            <div className="split"><strong className="amount">{cash(payment.amount)}</strong><span className="muted">{formatDate(payment.date)}</span></div>
             <div className="muted">{[payment.method, payment.note || "Receipt", payment.recordedBy].filter(Boolean).join(" · ")}</div>
             {/* Customers get no reason or staff name, so only the badge shows for them. */}
             {payment.voidedAt ? (
@@ -174,10 +164,10 @@ export function PaymentsCard({ order, actions }: { order: OrderDetailView; actio
           }}
         >
           <div className="fields two">
-            <Field label="Amount (QAR)"><input type="number" min={0} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
+            <Field label={`Amount (${company.currency})`}><input type="number" min={0} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
             <Field label="Method">
               <select value={method} onChange={(event) => setMethod(event.target.value as PayMethod)}>
-                {PAY_METHODS.map((item) => <option key={item}>{item}</option>)}
+                {company.paymentMethods.map((item) => <option key={item}>{item}</option>)}
               </select>
             </Field>
           </div>
@@ -219,7 +209,7 @@ export function DeliveryCard({ order }: { order: OrderDetailView }) {
         </dl>
       ) : <p className="empty">No delivery arranged yet.</p>}
       {delivery?.proofPhoto ? <img className="photo-proof" src={delivery.proofPhoto} alt="Proof of delivery" /> : null}
-      {open && canDeliver(user.role) ? <Link className="btn" to="/production/deliveries">Manage delivery</Link> : null}
+      {open && canOpen(user, "/production/deliveries") ? <Link className="btn" to="/production/deliveries">Manage delivery</Link> : null}
     </article>
   )
 }

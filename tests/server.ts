@@ -2,18 +2,18 @@
 import path from "node:path"
 import request from "supertest"
 import { app } from "../server/app.ts"
-import { DATA_DIR, sql } from "../server/db.ts"
-import { seedAll } from "../server/seed.ts"
+import { restoreSample } from "../server/data/samples.ts"
+import { DATA_DIR, sql } from "../server/data/sqlite.ts"
 import { DEMO_PASSWORD, DEMO_USERS } from "../src/data/demo.ts"
 import type { Role } from "../src/types.ts"
 
 export { app, sql }
 
-/** Loads the sample company into this test file's throwaway database. */
-export function seed() {
+/** Loads Gift City, and only Gift City, into this test file's throwaway database. */
+export function seed(): Promise<unknown> {
   // Seeding erases records, so refuse to run against the real data folder.
   if (DATA_DIR === path.resolve(import.meta.dirname, "..", "data")) throw new Error("Tests must not use data/.")
-  seedAll()
+  return restoreSample("giftcity")
 }
 
 const year = new Date().getFullYear()

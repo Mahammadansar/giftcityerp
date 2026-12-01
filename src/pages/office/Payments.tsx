@@ -1,10 +1,10 @@
 import { useState } from "react"
-import { Link, Navigate, useSearchParams } from "react-router-dom"
-import { formatDate, qar } from "../../domain.ts"
+import { Link, useSearchParams } from "react-router-dom"
+import { formatDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
-import { canOpenPayments, canRecordPayment, canVoidPayment } from "../../shared/permissions.ts"
-import { PAY_METHODS, type PaymentRow, type PaymentsView } from "../../shared/api.ts"
-import { useUser } from "../../store.tsx"
+import { can } from "../../shared/permissions.ts"
+import type { PaymentRow, PaymentsView } from "../../shared/api.ts"
+import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
 import { Chip, Drawer, Field, Pill } from "../../components/ui.tsx"
 import type { PayMethod } from "../../types.ts"
@@ -13,15 +13,10 @@ type FilterKey = "q" | "from" | "to" | "method" | "customer"
 
 export function Payments() {
   const { user } = useUser()
-  if (!canOpenPayments(user.role)) return <Navigate to="/office/orders" replace />
-  return <PaymentsDesk />
-}
-
-function PaymentsDesk() {
-  const { user } = useUser()
   const { data, loadError, reload } = useResource<PaymentsView>("/payments")
   const [recording, setRecording] = useState(false)
   const [voiding, setVoiding] = useState("")
+  const { cash } = useCompany()
 
   return (
     <div className="page">
@@ -30,7 +25,7 @@ function PaymentsDesk() {
           <h1>Payments</h1>
           <p className="sub">Money received, and who still owes it.</p>
         </div>
-        {data && canRecordPayment(user.role) ? <button type="button" className="btn primary" onClick={() => setRecording(true)}>Record payment</button> : null}
+        {data && can(user, "payments.record") ? <button type="button" className="btn primary" onClick={() => setRecording(true)}>Record payment</button> : null}
       </header>
 
       {data && loadError ? <p className="banner" role="alert">{loadError} Showing the last saved figures.</p> : null}
@@ -43,12 +38,12 @@ function PaymentsDesk() {
       ) : (
         <>
           <section className="answers" aria-label="Payment totals">
-            <Total label="Collected today" value={qar(data.collectedToday)} note={formatDate(data.today)} />
-            <Total label="Collected this month" value={qar(data.collectedThisMonth)} note="Payments dated this month" />
-            <Total label="Total owed" value={qar(data.outstanding)} note="Across all orders" />
+            <Total label="Collected today" value={cash(data.collectedToday)} note={formatDate(data.today)} />
+            <Total label="Collected this month" value={cash(data.collectedThisMonth)} note="Payments dated this month" />
+            <Total label="Total owed" value={cash(data.outstanding)} note="Across all orders" />
             <Total label="Orders with a balance" value={String(data.ordersWithBalance)} note="Still to be paid" />
           </section>
-          <PaymentList data={data} onVoid={canVoidPayment(user.role) ? setVoiding : undefined} />
+          <PaymentList data={data} onVoid={can(user, "payments.void") ? setVoiding : undefined} />
           <Owing rows={data.owing} />
           {recording ? <RecordDrawer data={data} onClose={() => setRecording(false)} onSaved={reload} /> : null}
           {voiding ? <VoidDrawer payment={data.payments.find((row) => row.id === voiding)} onClose={() => setVoiding("")} onSaved={reload} /> : null}
@@ -68,7 +63,10 @@ function PaymentList({ data, onVoid }: { data: PaymentsView; onVoid?: (id: strin
   const q = params.get("q") ?? ""
   const from = params.get("from") ?? ""
   const to = params.get("to") ?? ""
-  const method = PAY_METHODS.find((name) => name === params.get("method"))
+  const { company, cash } = useCompany()
+  // Earlier payments may use a method the company has since removed.
+  const methods = [...new Set([...company.paymentMethods, ...data.payments.map((payment) => payment.method)])]
+  const method = methods.find((name) => name === params.get("method"))
   const customer = params.get("customer") ?? ""
   const filtered = Boolean(q || from || to || method || customer)
   const clear = () => setParams({}, { replace: true })
@@ -107,7 +105,7 @@ function PaymentList({ data, onVoid }: { data: PaymentsView; onVoid?: (id: strin
         </div>
         <div className="chips" role="group" aria-label="Method">
           <Chip on={!method} onClick={() => setFilter("method", undefined)}>All methods</Chip>
-          {PAY_METHODS.map((name) => <Chip key={name} on={method === name} onClick={() => setFilter("method", method === name ? undefined : name)}>{name}</Chip>)}
+          {methods.map((name) => <Chip key={name} on={method === name} onClick={() => setFilter("method", method === name ? undefined : name)}>{name}</Chip>)}
           {filtered ? <button type="button" className="link" onClick={clear}>Clear filters</button> : null}
         </div>
         <p className="muted">{visible.length} of {data.payments.length} payments</p>
@@ -140,7 +138,7 @@ function PaymentList({ data, onVoid }: { data: PaymentsView; onVoid?: (id: strin
                     <td><Link to={`/office/orders/${payment.orderId}`}><strong>{payment.orderId}</strong></Link></td>
                     <td>{payment.company}</td>
                     <td>{payment.method}</td>
-                    <td className="num"><span className="amount">{qar(payment.amount)}</span></td>
+                    <td className="num"><span className="amount">{cash(payment.amount)}</span></td>
                     <td>
                       {payment.recordedBy}
                       {payment.voidedAt ? <VoidNote payment={payment} /> : null}
@@ -156,7 +154,7 @@ function PaymentList({ data, onVoid }: { data: PaymentsView; onVoid?: (id: strin
             {visible.map((payment) => (
               <li key={payment.id}>
                 <div className={payment.voidedAt ? "card voided" : "card"}>
-                  <div className="split"><strong className="amount">{qar(payment.amount)}</strong><span className="muted">{formatDate(payment.date)}</span></div>
+                  <div className="split"><strong className="amount">{cash(payment.amount)}</strong><span className="muted">{formatDate(payment.date)}</span></div>
                   <span><Link to={`/office/orders/${payment.orderId}`}>{payment.orderId}</Link> · {payment.company}</span>
                   <span className="muted">{payment.method} · {payment.recordedBy}</span>
                   {payment.voidedAt ? <VoidNote payment={payment} /> : null}
@@ -181,14 +179,16 @@ function VoidNote({ payment }: { payment: PaymentRow }) {
 }
 
 function VoidButton({ payment, onVoid }: { payment: PaymentRow; onVoid: (id: string) => void }) {
+  const { cash } = useCompany()
   return (
-    <button type="button" className="btn small danger" aria-label={`Void ${qar(payment.amount)} on ${payment.orderId}`} onClick={() => onVoid(payment.id)}>
+    <button type="button" className="btn small danger" aria-label={`Void ${cash(payment.amount)} on ${payment.orderId}`} onClick={() => onVoid(payment.id)}>
       Void
     </button>
   )
 }
 
 function Owing({ rows }: { rows: PaymentsView["owing"] }) {
+  const { cash } = useCompany()
   return (
     <section className="stack">
       <h2>Who owes us</h2>
@@ -207,9 +207,9 @@ function Owing({ rows }: { rows: PaymentsView["owing"] }) {
                     <td>{formatDate(row.createdAt)}</td>
                     <td><Link to={`/office/orders/${row.id}`}><strong>{row.id}</strong></Link></td>
                     <td>{row.company}</td>
-                    <td className="num">{qar(row.total)}</td>
-                    <td className="num">{qar(row.paid)}</td>
-                    <td className="num"><strong>{qar(row.pending)}</strong></td>
+                    <td className="num">{cash(row.total)}</td>
+                    <td className="num">{cash(row.paid)}</td>
+                    <td className="num"><strong>{cash(row.pending)}</strong></td>
                   </tr>
                 ))}
               </tbody>
@@ -222,8 +222,8 @@ function Owing({ rows }: { rows: PaymentsView["owing"] }) {
                 <Link className="card" to={`/office/orders/${row.id}`}>
                   <div className="split"><strong>{row.id}</strong><span className="muted">{formatDate(row.createdAt)}</span></div>
                   <span>{row.company}</span>
-                  <span className="muted">Paid {qar(row.paid)} of {qar(row.total)}</span>
-                  <strong>{qar(row.pending)} pending</strong>
+                  <span className="muted">Paid {cash(row.paid)} of {cash(row.total)}</span>
+                  <strong>{cash(row.pending)} pending</strong>
                 </Link>
               </li>
             ))}
@@ -239,7 +239,8 @@ function RecordDrawer({ data, onClose, onSaved }: { data: PaymentsView; onClose:
   const { request } = useUser()
   const [orderId, setOrderId] = useState("")
   const [amount, setAmount] = useState("")
-  const [method, setMethod] = useState<PayMethod>("Bank transfer")
+  const { company, cash } = useCompany()
+  const [method, setMethod] = useState<PayMethod>(company.paymentMethods[0] ?? "")
   const [date, setDate] = useState(data.today)
   const [note, setNote] = useState("")
   const [checking, setChecking] = useState(false)
@@ -254,7 +255,7 @@ function RecordDrawer({ data, onClose, onSaved }: { data: PaymentsView; onClose:
     if (!order) return "This order no longer has a balance."
     if (!(value > 0)) return "Enter a payment amount."
     if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return "Amount can have at most two decimal places."
-    if (value > order.pending) return `The pending balance is ${qar(order.pending)}.`
+    if (value > order.pending) return `The pending balance is ${cash(order.pending)}.`
     if (!date) return "Choose a payment date."
     if (date > data.today) return "The payment date cannot be in the future."
     return ""
@@ -306,18 +307,18 @@ function RecordDrawer({ data, onClose, onSaved }: { data: PaymentsView; onClose:
         ) : null}
         {order ? (
           <dl className="facts">
-            <div><dt>Total</dt><dd>{qar(order.total)}</dd></div>
-            <div><dt>Paid</dt><dd>{qar(order.paid)}</dd></div>
-            <div><dt>Pending</dt><dd><strong>{qar(order.pending)}</strong></dd></div>
+            <div><dt>Total</dt><dd>{cash(order.total)}</dd></div>
+            <div><dt>Paid</dt><dd>{cash(order.paid)}</dd></div>
+            <div><dt>Pending</dt><dd><strong>{cash(order.pending)}</strong></dd></div>
           </dl>
         ) : null}
         {!checking ? (
           <>
             <div className="fields two">
-              <Field label="Amount (QAR)"><input type="number" min={0} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
+              <Field label={`Amount (${company.currency})`}><input type="number" min={0} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
               <Field label="Method">
                 <select value={method} onChange={(event) => setMethod(event.target.value as PayMethod)}>
-                  {PAY_METHODS.map((name) => <option key={name}>{name}</option>)}
+                  {company.paymentMethods.map((name) => <option key={name}>{name}</option>)}
                 </select>
               </Field>
             </div>
@@ -326,8 +327,8 @@ function RecordDrawer({ data, onClose, onSaved }: { data: PaymentsView; onClose:
           </>
         ) : !stale ? (
           <p className="check" role="status">
-            Record <strong>{qar(value)}</strong> by {method}, dated {formatDate(date)}, on {orderId} ({order?.company}).{" "}
-            {left > 0 ? `${qar(left)} will still be pending.` : "This pays the order in full."}
+            Record <strong>{cash(value)}</strong> by {method}, dated {formatDate(date)}, on {orderId} ({order?.company}).{" "}
+            {left > 0 ? `${cash(left)} will still be pending.` : "This pays the order in full."}
           </p>
         ) : null}
         {stale || error ? <p className="form-error" role="alert">{stale || error}</p> : null}
@@ -347,6 +348,7 @@ function RecordDrawer({ data, onClose, onSaved }: { data: PaymentsView; onClose:
 
 function VoidDrawer({ payment, onClose, onSaved }: { payment: PaymentRow | undefined; onClose: () => void; onSaved: () => Promise<void> }) {
   const { request } = useUser()
+  const { cash } = useCompany()
   const [reason, setReason] = useState("")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -377,7 +379,7 @@ function VoidDrawer({ payment, onClose, onSaved }: { payment: PaymentRow | undef
             if (reason.trim() && !busy) void save()
           }}
         >
-          <p><strong>{qar(payment.amount)}</strong> by {payment.method}, dated {formatDate(payment.date)}, on {payment.orderId} ({payment.company}). Recorded by {payment.recordedBy}.</p>
+          <p><strong>{cash(payment.amount)}</strong> by {payment.method}, dated {formatDate(payment.date)}, on {payment.orderId} ({payment.company}). Recorded by {payment.recordedBy}.</p>
           <p className="check">The amount will count as unpaid again. The payment stays on record, and voiding cannot be undone.</p>
           <Field label="Reason"><textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></Field>
           {error ? <p className="form-error" role="alert">{error}</p> : null}

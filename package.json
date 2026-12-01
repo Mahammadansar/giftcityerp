@@ -10,6 +10,7 @@
     "start:api": "node server/index.ts",
     "db:seed": "node server/seed-cli.ts",
     "db:check": "node server/check.ts",
+    "platform:admin": "node server/platform-cli.ts",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "concurrently -k -n api,web \"npm:start:api\" \"vite preview\"",

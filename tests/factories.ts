@@ -1,5 +1,6 @@
 // Hand-built records for rule tests. The seed's dates move with today, so these do not depend on it.
 import { emptyQc } from "../src/domain.ts"
+import { GIFT_CITY_SETTINGS } from "../src/data/giftcity.ts"
 import type { Db, Delivery, Order, OrderItem, Payment } from "../src/types.ts"
 
 export function item(over: Partial<OrderItem> = {}): OrderItem {
@@ -23,5 +24,5 @@ export function payment(amount: number, over: Partial<Payment> = {}): Payment {
 }
 
 export function books(over: Partial<Db> = {}): Db {
-  return { version: 2, revision: 0, users: [], customers: [], orders: [], quotations: [], payments: [], deliveries: [], activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [], ...over }
+  return { version: 2, revision: 0, settings: GIFT_CITY_SETTINGS, numbers: {}, users: [], customers: [], orders: [], quotations: [], payments: [], deliveries: [], activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [], ...over }
 }

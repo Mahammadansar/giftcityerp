@@ -7,6 +7,8 @@ import {
   todayISO,
 } from "../domain.ts"
 import { DEMO_USERS } from "./demo.ts"
+import { GIFT_CITY_SETTINGS } from "./giftcity.ts"
+import { templateUser } from "../shared/permissions.ts"
 import type { Activity, Customer, Db, Delivery, Expense, Order, OrderItem, Payment, Purchase, Quotation, StockItem, StockMove, Supplier, Task } from "../types.ts"
 
 const year = new Date().getFullYear()
@@ -44,7 +46,7 @@ export function seedDb(): Db {
     { id: "c-asp", company: "Aspire Zone Foundation", contact: "Noura Saleh", phone: "+974 4413 8888", email: "noura@aspire.qa", address: "Aspire Zone, Baaya, Doha", sector: "Sports", salespersonId: "u-exec" },
   ]
 
-  const checked = (on: string) => doneQc(on)
+  const checked = (on: string) => doneQc(on, "Khalid Al-Mannai")
   const orders: Order[] = [
     {
       id: gc(101), customerId: "c-qa", salespersonId: "u-sales", createdAt: shiftDate(-150), deliveryDate: shiftDate(-140), deliveredOn: shiftDate(-140),
@@ -286,7 +288,9 @@ export function seedDb(): Db {
   return {
     version: DB_VERSION,
     revision: 0,
-    users: DEMO_USERS.map((user) => ({ ...user })),
+    settings: structuredClone(GIFT_CITY_SETTINGS),
+    numbers: {},
+    users: DEMO_USERS.map(templateUser),
     customers,
     orders,
     quotations,
