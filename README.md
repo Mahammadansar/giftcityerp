@@ -6,6 +6,70 @@ An order desk that many companies can use. Each company sees only its own data, 
 
 The app is being rebuilt module by module. **Home pages**, **Orders**, **Payments**, and **Access** have screens so far.
 
+## Users and Access module
+
+Many companies share one app, each with its own data, users, roles, and permissions.
+
+### Run it
+
+```bash
+npm install
+npm run db:seed   # erases and reloads both sample companies
+npm run dev       # then open http://localhost:5173
+```
+
+To add Pearl Prints beside records you want to keep, use `npm run db:seed -- pearl` instead.
+
+### Demo logins and home pages
+
+Every sample account uses the password `giftcity`. In development the sign-in page also has a one-click card for each person. A production build shows no sample accounts.
+
+**Gift City**
+
+| Role | Name | Email | Home page |
+|---|---|---|---|
+| CEO / Owner | Layla Al-Thani | `layla@giftcity.qa` | **Business overview:** cash collected, orders by stage, late orders, amount owed, profit |
+| Admin | Yousef Al-Emadi | `yousef@giftcity.qa` | **Business overview**, as the CEO |
+| Sales Manager | Nora Al-Kuwari | `nora@giftcity.qa` | **Team pipeline:** quotations, orders, and dues across the team |
+| Sales Executive | Hamad Al-Sulaiti | `hamad@giftcity.qa` | **My work:** their customers, quotations, and orders |
+| Accountant | Mariam Hassan | `mariam@giftcity.qa` | **Payments and dues:** collected today, who owes us, recent payments |
+| Production Manager | Khalid Al-Mannai | `khalid@giftcity.qa` | **Production board:** orders by stage, quality checks waiting, late jobs |
+| Designer | Aisha Khan | `aisha@giftcity.qa` | **Artwork queue:** orders waiting on artwork |
+| Production Staff | Ravi Menon | `ravi@giftcity.qa` | **My work items:** product lines waiting on their step |
+| Delivery Staff | Saoud Al-Kaabi | `saoud@giftcity.qa` | **Today's deliveries:** due, coming up, delivered today |
+| Store Manager | Noor Al-Sayed | `noor@giftcity.qa` | **Stock and shortages** |
+| Customer (ABC Trading Company) | Faisal Rahman | `faisal@abctrading.qa` | **My orders:** status, artwork approval, invoices |
+| Customer (Katara Hospitality) | Sara Al-Thani | `sara@katara.net` | **My orders** |
+
+**Pearl Prints**
+
+| Role | Name | Email | Home page |
+|---|---|---|---|
+| CEO / Owner | Dana Rahimi | `dana@pearlprints.example` | **Business overview** |
+| Sales Executive | Omar Haddad | `omar@pearlprints.example` | **My work** |
+| Accountant | Lina Aziz | `lina@pearlprints.example` | **Payments and dues** |
+| Customer (Harbor Foods) | Nadia Karim | `nadia@harborfoods.example` | **My orders** |
+
+These accounts are sample data for local use. Gift City's sample order `GC-<year>-00125` for ABC Trading Company is QAR 15,000, with QAR 10,000 collected and QAR 5,000 pending, across three product lines. `<year>` is the year the data was seeded.
+
+A home page follows permissions, not the role's name. See [Home pages and menus](#home-pages-and-menus).
+
+### The Access screen
+
+The CEO and admin open **Access** from the menu. **Roles** renames roles, creates them, and ticks permissions. **Users** adds, edits, disables, and enables people, and resets passwords. **Activity** shows who changed what, with the old value, new value, and time. One active person must always be able to manage users, and one to manage roles. See [Access](#access).
+
+### How companies are kept apart
+
+Each record carries its company's id, and the database refuses links across companies. The company comes from the signed-in session, never from the request. Pages and the API reach records only through a handle bound to that company, so another company's record answers "not found". See [Companies](#companies).
+
+### Tests
+
+```bash
+npm test          # all tests, on temporary databases
+npm run lint
+npm run build     # type-checks, then builds
+```
+
 ## Run it
 
 You need Node 22.18 or later.
@@ -43,33 +107,6 @@ Just start the app. On first start the API:
 Everyone has to sign in again. To add Pearl Prints and keep your Gift City records, run `npm run db:seed -- pearl`. Do not run `npm run db:seed` on its own, which erases them.
 
 To go back, stop the app, check out the earlier version, delete `data/giftcity.sqlite` with its `-wal` and `-shm` files, and copy the backup to `data/giftcity.sqlite`. Records added after the upgrade are not in the backup.
-
-## Demo logins
-
-Every sample account uses the password `giftcity`. In development the sign-in page also has a one-click card for each person. A production build shows no sample accounts.
-
-| Name | Email | Role | Home page |
-|---|---|---|---|
-| Layla Al-Thani | `layla@giftcity.qa` | CEO / Owner | Business overview |
-| Yousef Al-Emadi | `yousef@giftcity.qa` | Admin | Business overview |
-| Nora Al-Kuwari | `nora@giftcity.qa` | Sales Manager | Team pipeline |
-| Hamad Al-Sulaiti | `hamad@giftcity.qa` | Sales Executive | My work |
-| Mariam Hassan | `mariam@giftcity.qa` | Accountant | Payments and dues |
-| Noor Al-Sayed | `noor@giftcity.qa` | Store Manager | Stock and shortages |
-| Khalid Al-Mannai | `khalid@giftcity.qa` | Production Manager | Production board |
-| Aisha Khan | `aisha@giftcity.qa` | Designer | Artwork queue |
-| Ravi Menon | `ravi@giftcity.qa` | Production Staff | My work items |
-| Saoud Al-Kaabi | `saoud@giftcity.qa` | Delivery Staff | Today’s deliveries |
-| Faisal Rahman | `faisal@abctrading.qa` | Customer (ABC Trading Company) | My orders |
-| Sara Al-Thani | `sara@katara.net` | Customer (Katara Hospitality) | My orders |
-| Dana Rahimi | `dana@pearlprints.example` | Pearl Prints, CEO / Owner | Business overview |
-| Omar Haddad | `omar@pearlprints.example` | Pearl Prints, Sales Executive | My work |
-| Lina Aziz | `lina@pearlprints.example` | Pearl Prints, Accountant | Payments and dues |
-| Nadia Karim | `nadia@harborfoods.example` | Pearl Prints, Customer (Harbor Foods) | My orders |
-
-These accounts are sample data for local use.
-
-Gift City's sample order `GC-<year>-00125` for ABC Trading Company is QAR 15,000, with QAR 10,000 collected and QAR 5,000 pending, across three product lines. `<year>` is the year the data was seeded.
 
 ## Companies
 
