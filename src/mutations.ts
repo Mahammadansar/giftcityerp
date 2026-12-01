@@ -11,6 +11,7 @@ import {
   emptyQc,
   machineStage,
   nextNumberedId,
+  newReservations,
   nextStage,
   orderMoney,
   payState,
@@ -35,6 +36,8 @@ import type {
   QcFlag,
   ExpenseCategory,
   QuoteStatus,
+  Reservation,
+  StockMove,
   Task,
   User,
 } from "./types.ts"
@@ -110,6 +113,76 @@ const stageName = (db: Db, stage: OrderStage) => db.settings.stages[stage].label
 
 function replaceOrder(db: Db, order: Order) {
   return { ...db, orders: db.orders.map((row) => (row.id === order.id ? order : row)) }
+}
+
+// ---- materials follow orders ----
+
+/** Quantities added up by material. */
+function byMaterial(rows: Pick<Reservation, "stockId" | "qty">[]) {
+  const totals = new Map<string, number>()
+  for (const row of rows) totals.set(row.stockId, (totals.get(row.stockId) ?? 0) + row.qty)
+  return totals
+}
+
+/** As in "500 pcs Ceramic mug blank and 200 pcs Gift box board". */
+function materialList(db: Db, rows: Pick<Reservation, "stockId" | "qty">[]) {
+  const parts = [...byMaterial(rows)].map(([id, qty]) => {
+    const stock = db.stocks.find((item) => item.id === id)
+    return `${qty} ${stock?.unit ?? ""} ${stock?.name ?? "material"}`
+  })
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "")
+}
+
+/** Holds what the bills of materials call for, on those lines of these orders that hold nothing yet. */
+function holdMaterials(db: Db, user: User, orders: Order[], productId?: string): Db {
+  const rows = newReservations(db, orders, productId)
+  let next: Db = { ...db, reservations: [...db.reservations, ...rows] }
+  for (const order of orders) {
+    const held = rows.filter((row) => row.orderId === order.id)
+    if (held.length) next = act(next, user, order.id, `Reserved ${materialList(next, held)} for ${order.id}.`)
+  }
+  return next
+}
+
+/** Takes an order's reservations from one state to another, moving stock on or off the shelf to match. */
+function moveMaterials(db: Db, user: User, order: Order, from: Reservation["status"], to: Reservation["status"]): Db {
+  const rows = db.reservations.filter((row) => row.orderId === order.id && row.status === from)
+  if (!rows.length) return db
+  const reservations = db.reservations.map((row) => (rows.includes(row) ? { ...row, status: to } : row))
+  const kind = to === "used" ? "used" : from === "used" ? "returned" : null
+  const amounts = byMaterial(rows)
+  const change = kind === "used" ? -1 : kind === "returned" ? 1 : 0
+  const stocks = db.stocks.map((item) => (change && amounts.has(item.id) ? { ...item, onHand: item.onHand + change * amounts.get(item.id)! } : item))
+  const moves: StockMove[] = kind
+    ? [...amounts].map(([stockId, qty]) => ({
+        id: uid("mov"), stockId, date: today(db), kind, qty, actor: user.name, orderId: order.id, purchaseId: "",
+        note: kind === "used" ? `Used on ${order.id}` : `Returned from ${order.id}`,
+      }))
+    : []
+  const list = materialList(db, rows)
+  const message =
+    kind === "used" ? `Used ${list} on ${order.id}.`
+    : kind === "returned" ? `Returned ${list} from ${order.id} to stock.`
+    : `Released ${list} held for ${order.id}.`
+  return act({ ...db, reservations, stocks, moves: [...moves, ...db.moves] }, user, order.id, message)
+}
+
+/**
+ * Keeps materials in step with what happened to orders between two sets of books: a new order holds
+ * its materials, delivery uses them up, leaving Delivered puts them back, and cancelling releases
+ * them. Every rule that creates, delivers, or cancels an order ends here.
+ */
+function settleStock(before: Db, after: Db, user: User): Db {
+  let db = after
+  for (const order of after.orders) {
+    const was = before.orders.find((row) => row.id === order.id)
+    if (was === order) continue
+    if (!was) db = holdMaterials(db, user, [order])
+    else if (was.stage !== "delivered" && order.stage === "delivered") db = moveMaterials(db, user, order, "held", "used")
+    else if (was.stage === "delivered" && order.stage !== "delivered") db = moveMaterials(db, user, order, "used", "held")
+    else if (!was.cancelledAt && order.cancelledAt) db = moveMaterials(db, user, order, "held", "released")
+  }
+  return db
 }
 
 function ownCustomer(db: Db, user: User, customerId: string, permission: "orders.create" | "quotations.manage" | "quotations.convert"): Customer | string {
@@ -222,7 +295,7 @@ export function convertQuotation(db: Db, user: User, quoteId: string): Mutation 
   }
   const quotations = db.quotations.map((row) => (row.id === quote.id ? { ...row, status: "converted" as const, orderId } : row))
   const next = { ...db, orders: [order, ...db.orders], quotations }
-  return { db: act(next, user, order.id, `Converted ${quote.id} into order ${order.id}.`) }
+  return { db: act(settleStock(db, next, user), user, order.id, `Converted ${quote.id} into order ${order.id}.`) }
 }
 
 export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
@@ -252,7 +325,7 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
     qc: emptyQc(),
     quotationId: "",
   }
-  return { db: act({ ...db, orders: [order, ...db.orders] }, user, order.id, `Opened order ${order.id} for ${owned.company}.`) }
+  return { db: act(settleStock(db, { ...db, orders: [order, ...db.orders] }, user), user, order.id, `Opened order ${order.id} for ${owned.company}.`) }
 }
 
 export type OrderDetails = Partial<Pick<Order, "deliveryDate" | "discount" | "vatRate" | "instructions" | "address" | "productionTeam">>
@@ -296,6 +369,7 @@ export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
   const order = db.orders.find((row) => row.id === input.orderId)
   if (!order) return { error: "Order not found." }
   if (!covers(user, "payments.record", order.salespersonId)) return { error: "This order is not on your book." }
+  if (order.cancelledAt) return { error: "This order is cancelled, so it cannot take a payment." }
   const amount = Number(input.amount)
   if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter a payment amount." }
   const due = pendingOf(db, order)
@@ -427,7 +501,7 @@ export function advanceOrder(db: Db, user: User, orderId: string): Mutation {
   }
   const from = stageName(db, order.stage)
   const to = stageName(db, upcoming)
-  return { db: act({ ...replaceOrder(db, updated), deliveries }, user, order.id, `${order.id} moved from ${from} to ${to}.`) }
+  return { db: act(settleStock(db, { ...replaceOrder(db, updated), deliveries }, user), user, order.id, `${order.id} moved from ${from} to ${to}.`) }
 }
 
 export function overrideStage(db: Db, user: User, orderId: string, stage: OrderStage): Mutation {
@@ -440,7 +514,21 @@ export function overrideStage(db: Db, user: User, orderId: string, stage: OrderS
     deliveredOn: stage === "delivered" ? order.deliveredOn || today(db) : "",
     qc: stage === "delivered" || stage === "ready" ? doneQc(today(db), user.name) : order.qc,
   }
-  return { db: act(replaceOrder(db, updated), user, order.id, `Stage on ${order.id} set to ${stageName(db, stage)}.`) }
+  return { db: act(settleStock(db, replaceOrder(db, updated), user), user, order.id, `Stage on ${order.id} set to ${stageName(db, stage)}.`) }
+}
+
+export function cancelOrder(db: Db, user: User, orderId: string, reason: string): Mutation {
+  if (!can(user, "orders.cancel")) return { error: "Your role cannot cancel orders." }
+  const order = db.orders.find((row) => row.id === orderId)
+  if (!order) return { error: "Order not found." }
+  if (order.cancelledAt) return { error: "This order is already cancelled." }
+  if (order.stage === "delivered") return { error: "A delivered order cannot be cancelled." }
+  const why = reason.trim()
+  if (!why) return { error: "Give a reason for cancelling this order." }
+  // Refunds are not recorded yet, so money received must stay with a live order.
+  if (db.payments.some((payment) => payment.orderId === order.id && !payment.voidedAt)) return { error: "This order has payments, so it cannot be cancelled." }
+  const updated: Order = { ...order, cancelledAt: new Date().toISOString(), cancelledBy: user.name, cancelReason: why }
+  return { db: act(settleStock(db, replaceOrder(db, updated), user), user, order.id, `Cancelled ${order.id}. Reason: ${why}`) }
 }
 
 export function saveDelivery(db: Db, user: User, input: DeliveryInput): Mutation {
@@ -473,6 +561,7 @@ export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutat
   if (!can(user, "delivery.manage")) return { error: "Your role cannot confirm delivery." }
   const order = db.orders.find((row) => row.id === input.orderId)
   if (!order) return { error: "Order not found." }
+  if (order.cancelledAt) return { error: "This order is cancelled and cannot be delivered." }
   if (order.stage !== "ready" && order.stage !== "out_for_delivery") {
     return { error: "The order has to be ready before it can be delivered." }
   }
@@ -496,7 +585,7 @@ export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutat
   }
   const deliveries = current ? db.deliveries.map((delivery) => (delivery.id === current.id ? record : delivery)) : [record, ...db.deliveries]
   const updated: Order = { ...order, stage: "delivered", deliveredOn: today(db), items: order.items.map((item) => ({ ...item, stage: "ready" })) }
-  return { db: act({ ...replaceOrder(db, updated), deliveries }, user, order.id, `${order.id} delivered by ${record.driver}.`) }
+  return { db: act(settleStock(db, { ...replaceOrder(db, updated), deliveries }, user), user, order.id, `${order.id} delivered by ${record.driver}.`) }
 }
 
 export function addExpense(db: Db, user: User, input: { category: ExpenseCategory; amount: number; date: string; note: string; orderId: string }): Mutation {

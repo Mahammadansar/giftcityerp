@@ -1,9 +1,9 @@
 import { Link, useParams } from "react-router-dom"
-import { formatDate, stageTone } from "../../domain.ts"
+import { formatDate } from "../../domain.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { can } from "../../shared/permissions.ts"
 import { useOrder } from "../../useResource.ts"
-import { DocumentSheet, MoneyCard, Pill } from "../../components/ui.tsx"
+import { DocumentSheet, MoneyCard, StagePill } from "../../components/ui.tsx"
 import { DeliveryCard, ItemsCard, OrderPending, PaymentsCard, StageTimeline } from "../../components/order.tsx"
 
 export function PortalOrder() {
@@ -28,8 +28,8 @@ function CustomerOrder({ id }: { id: string }) {
           <p className="sub">Deliver by {formatDate(order.deliveryDate)}</p>
         </div>
         <div className="row-actions">
-          <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
-          {can(user, "prices.view") ? <button type="button" className="btn" onClick={() => window.print()}>Download invoice</button> : null}
+          <StagePill order={order} />
+          {can(user, "prices.view") && !order.cancelledAt ? <button type="button" className="btn" onClick={() => window.print()}>Download invoice</button> : null}
         </div>
       </header>
       {loadError ? <p className="banner no-print" role="alert">{loadError} Showing the last saved view.</p> : null}
@@ -49,7 +49,7 @@ function CustomerOrder({ id }: { id: string }) {
         </div>
       </section>
 
-      {order.money ? <div className="print-only">
+      {order.money && !order.cancelledAt ? <div className="print-only">
         <DocumentSheet
           kind="Invoice"
           number={order.id.replace(/^[^-]+/, company.invoicePrefix)}

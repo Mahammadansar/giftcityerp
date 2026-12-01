@@ -1,12 +1,12 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { formatDate, isOverdue, payLabel, payTone, STAGES, stageTone, shiftDate } from "../../domain.ts"
+import { formatDate, isOverdue, payLabel, payTone, STAGES, shiftDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
 import { can, isOwnOnly } from "../../shared/permissions.ts"
 import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
-import { Chip, Drawer, Field, Pill } from "../../components/ui.tsx"
+import { Chip, Drawer, Field, Pill, StagePill } from "../../components/ui.tsx"
 import type { LineDraft, PayState } from "../../types.ts"
 
 /** picked is the catalog product the line started from. */
@@ -40,9 +40,10 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
   const stage = STAGES.find((key) => key === params.get("stage"))
   const pay = showMoney ? PAY_FILTERS.find((key) => key === params.get("pay")) : undefined
   const late = params.get("late") === "1"
-  const filtered = Boolean(q || stage || pay || late)
+  const cancelled = params.get("cancelled") === "1"
+  const filtered = Boolean(q || stage || pay || late || cancelled)
 
-  function setFilter(key: "q" | "stage" | "pay" | "late", value: string | undefined) {
+  function setFilter(key: "q" | "stage" | "pay" | "late" | "cancelled", value: string | undefined) {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
     else next.delete(key)
@@ -54,9 +55,10 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
   const visible = orders.filter(
     (order) =>
       (!needle || `${order.id} ${order.customer?.company ?? ""}`.toLowerCase().includes(needle)) &&
-      (!stage || order.stage === stage) &&
+      (!stage || (order.stage === stage && !order.cancelledAt)) &&
       (!pay || order.payStatus === pay) &&
-      (!late || isOverdue(order, today)),
+      (!late || isOverdue(order, today)) &&
+      (!cancelled || Boolean(order.cancelledAt)),
   )
   const lateCount = orders.filter((order) => isOverdue(order, today)).length
 
@@ -92,6 +94,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
               ))
             : null}
           <Chip on={late} tone="bad" onClick={() => setFilter("late", late ? undefined : "1")}>Late{data ? ` (${lateCount})` : ""}</Chip>
+          {orders.some((order) => order.cancelledAt) ? <Chip on={cancelled} onClick={() => setFilter("cancelled", cancelled ? undefined : "1")}>Cancelled</Chip> : null}
           {filtered ? <button type="button" className="link" onClick={() => setParams({}, { replace: true })}>Clear filters</button> : null}
         </div>
       </div>
@@ -127,7 +130,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
                     <td><Link to={orderPath(order.id)}><strong>{order.id}</strong></Link></td>
                     {mine ? null : <td>{order.customer?.company}</td>}
                     <td><DeliveryDate order={order} today={today} /></td>
-                    <td><Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill></td>
+                    <td><StagePill order={order} /></td>
                     {showMoney ? (
                       <>
                         <td className="num">{order.money ? cash(order.money.total) : null}</td>
@@ -146,7 +149,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
                 <Link className="card" to={orderPath(order.id)}>
                   <div className="split">
                     <strong>{order.id}</strong>
-                    <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
+                    <StagePill order={order} />
                   </div>
                   {mine ? null : <span>{order.customer?.company}</span>}
                   <span className="muted">Deliver <DeliveryDate order={order} today={today} /></span>

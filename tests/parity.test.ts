@@ -32,6 +32,7 @@ const BEFORE: Record<PermissionKey, (role: Role) => boolean> = {
   "orders.create": old.canSell,
   "orders.edit": old.canSell,
   "orders.override": old.canManage,
+  "orders.cancel": is("ceo", "admin", "sales_manager"),
   "orders.salesperson": is("sales_manager", "sales_executive"),
   "customers.view": old.canSell,
   "customers.create": old.canSell,

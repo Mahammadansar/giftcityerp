@@ -19,6 +19,7 @@ import {
   addPayment,
   voidPayment,
   advanceOrder,
+  cancelOrder,
   confirmDelivery,
   convertQuotation,
   overrideStage,
@@ -61,6 +62,11 @@ function present(db: Db, user: User, order: Order) {
   const customer = db.customers.find((row) => row.id === order.customerId)
   const salesperson = db.users.find((row) => row.id === order.salespersonId)
   const { items, discount, vatRate, ...rest } = order
+  // Customers see that their order was cancelled, but not why or by whom.
+  if (user.kind === "customer") {
+    delete rest.cancelledBy
+    delete rest.cancelReason
+  }
   const money = {
     discount,
     vatRate,
@@ -74,7 +80,8 @@ function present(db: Db, user: User, order: Order) {
       pending: round(pendingOf(db, order)),
       ...(showCost ? { cost: round(sums.cost), profit: round(sums.profit) } : {}),
     },
-    payStatus: payState(db, order),
+    // A cancelled order is neither paid nor owing.
+    ...(order.cancelledAt ? {} : { payStatus: payState(db, order) }),
   }
   return {
     ...rest,
@@ -133,6 +140,8 @@ function change(res: Response, work: (db: Db) => { db: Db; orderId: string }) {
   return data.transaction(async () => {
     const before = await loadBooks(data)
     const { db, orderId } = work(before)
+    // Cancelling is final, whichever route asks for the next change.
+    if (before.orders.find((order) => order.id === orderId)?.cancelledAt) throw new Problem(409, "This order is cancelled and can no longer change.")
     await saveChanges(data, before, db, user.id)
     const saved = await loadBooks(data)
     return detail(data, saved, user, findOrder(saved, user, orderId))
@@ -326,8 +335,8 @@ orderRoutes.get("/", async (req, res) => {
       const haystack = `${order.id} ${customerName(db, order.customerId)} ${order.items.map((item) => item.name).join(" ")}`.toLowerCase()
       return (
         (!filters.search || haystack.includes(filters.search)) &&
-        (!filters.stage || order.stage === filters.stage) &&
-        (!filters.payment || payState(db, order) === filters.payment) &&
+        (!filters.stage || (order.stage === filters.stage && !order.cancelledAt)) &&
+        (!filters.payment || (payState(db, order) === filters.payment && !order.cancelledAt)) &&
         (!filters.from || order.createdAt >= filters.from) &&
         (!filters.to || order.createdAt <= filters.to)
       )
@@ -442,6 +451,20 @@ orderRoutes.post("/:id/payments/:paymentId/void", async (req, res) => {
     const input = object(req.body, "The void", ["reason"])
     if (!before.payments.some((payment) => payment.id === paymentId && payment.orderId === id)) throw new Problem(404, "Payment not found.")
     return { db: apply(voidPayment(before, user, id, paymentId, text(input.reason ?? "", "Reason", 500))), orderId: id }
+  })
+  res.json({ order: updated })
+})
+
+orderRoutes.post("/:id/cancel", async (req, res) => {
+  const user = currentUser(res)
+  const id = String(req.params.id)
+  const updated = await change(res, (before) => {
+    findOrder(before, user, id)
+    if (!can(user, "orders.cancel")) throw new Problem(403, "Your role cannot cancel orders.")
+    const input = object(req.body, "The cancellation", ["reason"])
+    // Cancelling twice is answered by the same guard as every other change to a cancelled order.
+    if (before.orders.find((order) => order.id === id)!.cancelledAt) return { db: before, orderId: id }
+    return { db: apply(cancelOrder(before, user, id, text(input.reason ?? "", "Reason", 500))), orderId: id }
   })
   res.json({ order: updated })
 })

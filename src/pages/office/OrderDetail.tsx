@@ -1,11 +1,11 @@
 import { Link, useParams } from "react-router-dom"
-import { formatDate, isOverdue, stageTone } from "../../domain.ts"
+import { formatDate, isOverdue } from "../../domain.ts"
 import { can, covers } from "../../shared/permissions.ts"
 import { canOpen } from "../../shared/navigation.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
-import { DocumentSheet, MoneyCard, Pill } from "../../components/ui.tsx"
-import { ActivityCard, DeliveryCard, ItemsCard, NextStep, OrderPending, PaymentsCard, StageOverride, StageTimeline } from "../../components/order.tsx"
+import { DocumentSheet, MoneyCard, Pill, StagePill } from "../../components/ui.tsx"
+import { ActivityCard, CancelOrder, DeliveryCard, ItemsCard, NextStep, OrderPending, PaymentsCard, StageOverride, StageTimeline } from "../../components/order.tsx"
 
 export function OrderDetail() {
   const { id = "" } = useParams()
@@ -32,8 +32,8 @@ function OrderRecord({ id }: { id: string }) {
         </div>
         <div className="row-actions">
           {late ? <Pill tone="bad">Late</Pill> : null}
-          <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
-          {showMoney ? <button type="button" className="btn" onClick={() => window.print()}>Print invoice</button> : null}
+          <StagePill order={order} />
+          {showMoney && !order.cancelledAt ? <button type="button" className="btn" onClick={() => window.print()}>Print invoice</button> : null}
           {canOpen(user, `/production/orders/${order.id}`) ? <Link className="btn" to={`/production/orders/${order.id}`}>Open on the floor</Link> : null}
         </div>
       </header>
@@ -49,6 +49,7 @@ function OrderRecord({ id }: { id: string }) {
         </dl>
         <NextStep order={order} actions={actions} />
         <StageOverride order={order} actions={actions} />
+        <CancelOrder order={order} actions={actions} />
       </article>
 
       <section className="grid-2 columns no-print">
@@ -63,7 +64,7 @@ function OrderRecord({ id }: { id: string }) {
         </div>
       </section>
 
-      {order.money ? (
+      {order.money && !order.cancelledAt ? (
         <div className="print-only">
           <DocumentSheet
             kind="Invoice"

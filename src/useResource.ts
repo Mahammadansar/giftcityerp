@@ -6,7 +6,7 @@ import { useDesk } from "./store.tsx"
 const REFRESH_MS = 3000
 
 /** "" is a PATCH. The others name a POST route under the order. */
-export type OrderAction = "" | "advance" | "override-stage" | "payments" | "deliver"
+export type OrderAction = "" | "advance" | "override-stage" | "payments" | "deliver" | "cancel"
 
 /** Loads a GET route and keeps it fresh, so one desk sees what another changes. */
 export function useResource<T>(path: string) {
