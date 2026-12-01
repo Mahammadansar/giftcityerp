@@ -2,12 +2,13 @@ import {
   DB_VERSION,
   doneQc,
   emptyQc,
+  newReservations,
   orderMoney,
   shiftDate,
   todayISO,
 } from "../domain.ts"
 import { DEMO_USERS } from "./demo.ts"
-import { GIFT_CITY_SETTINGS } from "./giftcity.ts"
+import { GIFT_CITY_PRODUCTS, GIFT_CITY_SETTINGS } from "./giftcity.ts"
 import { templateUser } from "../shared/permissions.ts"
 import type { Activity, Customer, Db, Delivery, Expense, Order, OrderItem, Payment, Purchase, Quotation, StockItem, StockMove, Supplier, Task } from "../types.ts"
 
@@ -24,10 +25,14 @@ function line(
   unitCost: number,
   stage: OrderItem["stage"],
   technique: string,
-  shortage = "",
 ): OrderItem {
   lineNo += 1
-  return { id: `li-${lineNo}`, name, category, qty, unitPrice, unitCost, stage, technique, shortage }
+  // Shortages are worked out from the stock, so none is written here.
+  return { id: `li-${lineNo}`, productId: productId(name), name, category, qty, unitPrice, unitCost, stage, technique, shortage: "" }
+}
+
+function productId(name: string) {
+  return GIFT_CITY_PRODUCTS.find((product) => product.name === name)?.id
 }
 
 export function seedDb(): Db {
@@ -105,7 +110,7 @@ export function seedDb(): Db {
       artworkNote: "Customer signed off the navy wordmark.",
       address: "Office 904, West Bay Tower, Doha", instructions: "One order, three products. Do not ship until every line is packed.", qc: emptyQc(),
       items: [
-        line("Ceramic mug", "Drinkware", 500, 18, 8, "printing", "Pad printing", "Only 350 plain mugs are in stock. 150 still have to be purchased."),
+        line("Ceramic mug", "Drinkware", 500, 18, 8, "printing", "Pad printing"),
         line("Metal pen", "Writing", 300, 10, 4, "manufacturing", "Engraving"),
         line("Gift box", "Packaging", 200, 15, 6, "packing", "Assembly"),
       ],
@@ -240,16 +245,16 @@ export function seedDb(): Db {
   ]
 
   const stocks: StockItem[] = [
-    { id: "stk-mug", sku: "BLK-MUG-11", name: "Ceramic mug blank", covers: "Ceramic mug", unit: "pcs", onHand: 350, reserved: 500, damaged: 12, reorderLevel: 400, purchasePrice: 8, supplierId: "s-print" },
-    { id: "stk-pen", sku: "BLK-PEN-MT", name: "Metal pen barrel", covers: "Metal pen", unit: "pcs", onHand: 900, reserved: 400, damaged: 0, reorderLevel: 200, purchasePrice: 4, supplierId: "s-print" },
-    { id: "stk-box", sku: "PKG-BOX-MD", name: "Gift box board", covers: "Gift box", unit: "pcs", onHand: 260, reserved: 200, damaged: 4, reorderLevel: 80, purchasePrice: 6, supplierId: "s-pack" },
-    { id: "stk-note", sku: "STN-NB-A5", name: "Notebook cover", covers: "Hardcover notebook", unit: "pcs", onHand: 40, reserved: 0, damaged: 0, reorderLevel: 80, purchasePrice: 9, supplierId: "s-pack" },
-    { id: "stk-polo", sku: "APP-POLO", name: "Polo shirt blank", covers: "Embroidered polo", unit: "pcs", onHand: 180, reserved: 120, damaged: 2, reorderLevel: 60, purchasePrice: 28, supplierId: "s-tex" },
+    { id: "stk-mug", sku: "BLK-MUG-11", name: "Ceramic mug blank", unit: "pcs", onHand: 800, damaged: 12, reorderLevel: 400, purchasePrice: 8, supplierId: "s-print" },
+    { id: "stk-pen", sku: "BLK-PEN-MT", name: "Metal pen barrel", unit: "pcs", onHand: 900, damaged: 0, reorderLevel: 200, purchasePrice: 4, supplierId: "s-print" },
+    { id: "stk-box", sku: "PKG-BOX-MD", name: "Gift box board", unit: "pcs", onHand: 360, damaged: 4, reorderLevel: 80, purchasePrice: 6, supplierId: "s-pack" },
+    { id: "stk-note", sku: "STN-NB-A5", name: "Notebook cover", unit: "pcs", onHand: 600, damaged: 0, reorderLevel: 80, purchasePrice: 9, supplierId: "s-pack" },
+    { id: "stk-polo", sku: "APP-POLO", name: "Polo shirt blank", unit: "pcs", onHand: 180, damaged: 2, reorderLevel: 60, purchasePrice: 28, supplierId: "s-tex" },
   ]
 
   const moves: StockMove[] = [
-    { id: "mov-1", stockId: "stk-mug", date: shiftDate(-6), kind: "in", qty: 350, note: "Opening count in Al Sadd store", actor: "Noor Al-Sayed" },
-    { id: "mov-2", stockId: "stk-pen", date: shiftDate(-20), kind: "in", qty: 500, note: "Received on the pen barrel purchase", actor: "Noor Al-Sayed" },
+    { id: "mov-1", stockId: "stk-mug", date: shiftDate(-6), kind: "count", qty: 800, note: "Opening count in Al Sadd store", actor: "Noor Al-Sayed", orderId: "", purchaseId: "" },
+    { id: "mov-2", stockId: "stk-pen", date: shiftDate(-20), kind: "in", qty: 500, note: "Received on the pen barrel purchase", actor: "Noor Al-Sayed", orderId: "", purchaseId: `PO-${year}-00012` },
   ]
 
   const purchases: Purchase[] = [
@@ -285,6 +290,10 @@ export function seedDb(): Db {
     { id: "act-6", at: new Date().toISOString(), actor: "Ravi Menon", message: `${gc(125)} is split across printing, engraving, and packing.`, entityId: gc(125) },
   ]
 
+  // Quotation lines are plain drafts, so they are linked to their products here.
+  for (const quote of quotations) quote.items = quote.items.map((item) => ({ ...item, productId: productId(item.name) }))
+  const products = structuredClone(GIFT_CITY_PRODUCTS)
+
   return {
     version: DB_VERSION,
     revision: 0,
@@ -297,8 +306,10 @@ export function seedDb(): Db {
     payments,
     deliveries,
     activities,
+    products,
     suppliers,
     stocks,
+    reservations: newReservations({ products, reservations: [] }, orders),
     moves,
     purchases,
     expenses,

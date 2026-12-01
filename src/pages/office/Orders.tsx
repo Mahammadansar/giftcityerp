@@ -9,7 +9,18 @@ import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
 import { Chip, Drawer, Field, Pill } from "../../components/ui.tsx"
 import type { LineDraft, PayState } from "../../types.ts"
 
-type DraftLine = LineDraft & { key: string }
+/** picked is the catalog product the line started from. */
+type DraftLine = LineDraft & { key: string; picked: OrderOptions["catalog"][number] }
+
+/** A line stays linked to its product until its name is typed over. */
+const linkedTo = (line: DraftLine) => (line.name === line.picked.name ? line.picked : null)
+
+/** What to say about a line that will hold no material, or "". */
+function noReservation(line: DraftLine) {
+  const product = linkedTo(line)
+  if (!product) return "Typed product: no materials will be reserved."
+  return product.reserves ? "" : "No bill of materials: nothing will be reserved."
+}
 
 const PAY_FILTERS: PayState[] = ["unpaid", "partial", "paid"]
 
@@ -184,7 +195,7 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   function addLine(index: number) {
     const source = options?.catalog[index]
     if (!source) return
-    setLines((current) => [...current, { ...source, key: `${source.name}-${current.length}-${Date.now()}` }])
+    setLines((current) => [...current, { ...source, picked: source, key: `${source.name}-${current.length}-${Date.now()}` }])
   }
 
   async function save() {
@@ -198,7 +209,10 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
         discount,
         instructions,
         productionTeam: team,
-        items: lines.map(({ key: _key, ...line }) => line),
+        items: lines.map((line) => ({
+          productId: linkedTo(line)?.productId,
+          name: line.name, category: line.category, technique: line.technique, qty: line.qty, unitPrice: line.unitPrice, unitCost: line.unitCost,
+        })),
       })
       onSaved()
       onClose()
@@ -248,6 +262,7 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
               <Field label="Qty"><input type="number" min={1} value={line.qty} onChange={(event) => setLines((current) => current.map((row) => row.key === line.key ? { ...row, qty: Number(event.target.value) } : row))} /></Field>
               <Field label="Price"><input type="number" min={0} value={line.unitPrice} onChange={(event) => setLines((current) => current.map((row) => row.key === line.key ? { ...row, unitPrice: Number(event.target.value) } : row))} /></Field>
               <button type="button" className="btn small danger" onClick={() => setLines((current) => current.filter((row) => row.key !== line.key))}>Remove</button>
+              {noReservation(line) ? <p className="muted line-note">{noReservation(line)}</p> : null}
             </div>
           ))}
         </div>

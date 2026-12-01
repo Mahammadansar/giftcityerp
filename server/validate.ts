@@ -52,6 +52,12 @@ export function wholeNumber(value: unknown, label: string, max = 1_000_000) {
   return value
 }
 
+/** A stock quantity that may be nothing. */
+export function count(value: unknown, label: string, max = 100_000_000) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) fail(`${label} must be a whole number from 0 to ${max.toLocaleString("en-US")}.`)
+  return value
+}
+
 export function percent(value: unknown, label: string) {
   const result = money(value, label)
   if (result > 100) fail(`${label} cannot be more than 100.`)

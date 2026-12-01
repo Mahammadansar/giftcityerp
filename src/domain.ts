@@ -10,6 +10,7 @@ import type {
   QcCheck,
   QcFlag,
   Quotation,
+  Reservation,
 } from "./types.ts"
 
 import { can } from "./shared/permissions.ts"
@@ -208,6 +209,8 @@ export function collected(db: Db, orderId: string) {
 }
 
 export function pendingOf(db: Db, order: Order) {
+  // Nothing is owed on a cancelled order.
+  if (order.cancelledAt) return 0
   return Math.max(0, inFils(orderMoney(order).total) - inFils(collected(db, order.id))) / 100
 }
 
@@ -225,8 +228,13 @@ export function payLabel(state: PayState) {
   return "Unpaid"
 }
 
-export function isOverdue(order: Pick<Order, "stage" | "deliveryDate">, today = todayISO()) {
-  return order.stage !== "delivered" && order.deliveryDate < today
+/** Still to be delivered: neither delivered nor cancelled. */
+export function isOpen(order: Pick<Order, "stage" | "cancelledAt">) {
+  return !order.cancelledAt && order.stage !== "delivered"
+}
+
+export function isOverdue(order: Pick<Order, "stage" | "deliveryDate" | "cancelledAt">, today = todayISO()) {
+  return isOpen(order) && order.deliveryDate < today
 }
 
 export function customerOf(db: Db, id: string) {
@@ -264,6 +272,7 @@ export function salesPeople(db: Db) {
 }
 
 export function advanceBlocker(order: Order, db: Db) {
+  if (order.cancelledAt) return "This order is cancelled."
   if (order.stage === "delivered") return "This order is already delivered."
   if (order.stage === "design" && order.artworkStatus !== "approved" && order.artworkStatus !== "locked") {
     return "Record the customer's artwork approval before this order can move on."
@@ -339,8 +348,62 @@ export function sumMoney(orders: Order[]) {
   return orders.reduce((sum, order) => sum + orderMoney(order).total, 0)
 }
 
-export function availableStock(item: { onHand: number; reserved: number }) {
-  return item.onHand - item.reserved
+/** How much of each material open orders are holding. */
+export function reservedByStock(db: Pick<Db, "reservations">) {
+  const totals = new Map<string, number>()
+  for (const row of db.reservations) {
+    if (row.status === "held") totals.set(row.stockId, (totals.get(row.stockId) ?? 0) + row.qty)
+  }
+  return totals
+}
+
+/** What is on the shelf once open orders have taken their share. Below zero means more must be bought. */
+export function availableStock(item: { id: string; onHand: number }, reserved: Map<string, number>) {
+  return item.onHand - (reserved.get(item.id) ?? 0)
+}
+
+/** The reservations the bill of materials calls for, for those lines of these orders that have none yet. */
+export function newReservations(db: Pick<Db, "products" | "reservations">, orders: Order[], productId?: string): Reservation[] {
+  const done = new Set(db.reservations.map((row) => row.itemId))
+  const products = new Map(db.products.map((product) => [product.id, product]))
+  return orders.filter(isOpen).flatMap((order) =>
+    order.items
+      .filter((item) => item.productId && !done.has(item.id) && (!productId || item.productId === productId))
+      .flatMap((item) =>
+        (products.get(item.productId!)?.materials ?? []).map((material) => ({ orderId: order.id, itemId: item.id, stockId: material.stockId, qty: item.qty * material.qty, status: "held" as const })),
+      ),
+  )
+}
+
+/** Orders whose goods are already made keep their material. */
+const MADE: OrderStage[] = ["qc", "packing", "ready", "out_for_delivery"]
+
+/**
+ * What each order line is short of. Stock goes first to goods already made, then to the order due
+ * soonest. Lines that are covered are not listed.
+ */
+export function shortagesByLine(db: Pick<Db, "orders" | "stocks" | "reservations">) {
+  const orders = new Map(db.orders.map((order) => [order.id, order]))
+  const stocks = new Map(db.stocks.map((stock) => [stock.id, stock]))
+  const position = new Map(db.orders.flatMap((order) => order.items.map((item, index) => [item.id, index] as const)))
+  const turn = (row: Reservation) => {
+    const order = orders.get(row.orderId)!
+    return `${MADE.includes(order.stage) ? 0 : 1} ${order.deliveryDate} ${order.id} ${String(position.get(row.itemId)).padStart(4, "0")}`
+  }
+  const held = db.reservations
+    .filter((row) => row.status === "held" && orders.has(row.orderId) && stocks.has(row.stockId))
+    .sort((a, b) => turn(a).localeCompare(turn(b)))
+  const left = new Map(db.stocks.map((stock) => [stock.id, Math.max(0, stock.onHand)]))
+  const short = new Map<string, string>()
+  for (const row of held) {
+    const stock = stocks.get(row.stockId)!
+    const taken = Math.min(left.get(row.stockId)!, row.qty)
+    left.set(row.stockId, left.get(row.stockId)! - taken)
+    if (taken === row.qty) continue
+    const note = `Short ${row.qty - taken} ${stock.unit} of ${stock.name}.`
+    short.set(row.itemId, short.has(row.itemId) ? `${short.get(row.itemId)} ${note}` : note)
+  }
+  return short
 }
 
 export function supplierName(db: Db, id: string) {
@@ -385,7 +448,7 @@ export function notices(db: Db, today = todayISO()): Notice[] {
         detail: `${customerName(db, order.customerId)} · ${db.settings.stages[order.stage].label}`,
         href: `/office/orders/${order.id}`,
       })
-    } else if ((order.artworkStatus === "awaiting" || order.artworkStatus === "in_review") && order.stage !== "delivered") {
+    } else if ((order.artworkStatus === "awaiting" || order.artworkStatus === "in_review") && isOpen(order)) {
       rows.push({
         id: `art-${order.id}`,
         tone: "info",
@@ -394,7 +457,7 @@ export function notices(db: Db, today = todayISO()): Notice[] {
         href: `/office/orders/${order.id}`,
       })
     }
-    if (order.items.some((item) => item.shortage) && order.stage !== "delivered") {
+    if (order.items.some((item) => item.shortage) && isOpen(order)) {
       rows.push({
         id: `short-${order.id}`,
         tone: "warn",
@@ -404,14 +467,15 @@ export function notices(db: Db, today = todayISO()): Notice[] {
       })
     }
   }
+  const reserved = reservedByStock(db)
   for (const stock of db.stocks ?? []) {
-    const free = availableStock(stock)
+    const free = availableStock(stock, reserved)
     if (free < 0 || stock.onHand <= stock.reorderLevel) {
       rows.push({
         id: `stk-${stock.id}`,
         tone: free < 0 ? "bad" : "warn",
         title: `${stock.name} needs a purchase`,
-        detail: `${stock.onHand} ${stock.unit} on hand · ${stock.reserved} reserved · reorder at ${stock.reorderLevel}`,
+        detail: `${stock.onHand} ${stock.unit} on hand · ${reserved.get(stock.id) ?? 0} reserved · reorder at ${stock.reorderLevel}`,
         href: "/office/purchases",
       })
     }
@@ -440,7 +504,8 @@ export function businessBrief(db: Db, today = todayISO()) {
   const from = `${month}-01`
   const spent = operatingExpenses(db, from, today)
   const owed = db.orders.reduce((sum, order) => sum + pendingOf(db, order), 0)
-  const short = (db.stocks ?? []).filter((stock) => availableStock(stock) < 0)
+  const reserved = reservedByStock(db)
+  const short = (db.stocks ?? []).filter((stock) => availableStock(stock, reserved) < 0)
   const lines = [
     `${db.settings.name} opened ${opened.length} order${opened.length === 1 ? "" : "s"} today and collected ${formatMoney(collectedToday, db.settings.currency)}. ${done.length} order${done.length === 1 ? "" : "s"} ${done.length === 1 ? "was" : "were"} delivered.`,
     late.length

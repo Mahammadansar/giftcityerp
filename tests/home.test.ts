@@ -156,7 +156,7 @@ describe("what a home page is sent", () => {
   it("gives the store its stock, and each company only its own", async () => {
     const view = await home(await signIn(emails.store_manager!))
     expect(view.stock!.length).toBe(5)
-    expect(view.stock!.find((item) => item.sku === "BLK-MUG-11")).toMatchObject({ onHand: 350, reserved: 500, supplier: "Doha Print Supplies", purchasePrice: 8 })
+    expect(view.stock!.find((item) => item.sku === "BLK-MUG-11")).toMatchObject({ onHand: 800, reserved: 950, supplier: "Doha Print Supplies", purchasePrice: 8 })
 
     const response = await (await signIn("dana@pearlprints.example")).get("/api/home").expect(200)
     const pearl = response.body as HomeView

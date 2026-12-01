@@ -5,9 +5,10 @@ import { customerName, quoteMoney, todayISO, totalReceived } from "../src/domain
 import { can, covers, scopeCustomers, scopeOrders, scopePayments } from "../src/shared/permissions.ts"
 import type { HomeView } from "../src/shared/api.ts"
 import { currentData, currentUser } from "./auth.ts"
-import { loadBooks, loadStock } from "./data/books.ts"
+import { loadBooks } from "./data/books.ts"
 import { summary } from "./orders.ts"
 import { paymentsView } from "./payments.ts"
+import { stockRows } from "./stock-view.ts"
 
 export const homeRoutes = Router()
 
@@ -47,8 +48,6 @@ homeRoutes.get("/", async (_req, res) => {
         ...(can(user, "prices.view") ? { total: quoteMoney(quote).total } : {}),
       }))
   }
-  if (can(user, "stock.view")) {
-    view.stock = (await loadStock(data)).map(({ purchasePrice, ...item }) => ({ ...item, ...(can(user, "cost.view") ? { purchasePrice } : {}) }))
-  }
+  if (can(user, "stock.view")) view.stock = stockRows(db, user)
   res.json(view)
 })

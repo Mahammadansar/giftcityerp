@@ -67,6 +67,8 @@ export interface Customer {
 }
 
 export interface LineDraft {
+  /** The company's product this line was picked from. A typed product has none and reserves no materials. */
+  productId?: string
   name: string
   category: string
   qty: number
@@ -110,6 +112,10 @@ export interface Order {
   productionTeam: string
   qc: QcCheck
   quotationId: string
+  /** Set once the order is cancelled. It stays on record and can no longer change. */
+  cancelledAt?: string
+  cancelledBy?: string
+  cancelReason?: string
 }
 
 export interface Payment {
@@ -172,14 +178,33 @@ export interface Supplier {
   category: string
 }
 
+/** One material in a product's bill of materials: how much one unit of the product takes. */
+export interface Material {
+  stockId: string
+  qty: number
+}
+
+/** Something the company sells. qty is the quantity a new order line starts with. */
+export interface Product extends Omit<LineDraft, "productId"> {
+  id: string
+  materials: Material[]
+}
+
+/** Material held for an order line: held while the order is open, used on delivery, released on cancel. */
+export interface Reservation {
+  orderId: string
+  itemId: string
+  stockId: string
+  qty: number
+  status: "held" | "used" | "released"
+}
+
 export interface StockItem {
   id: string
   sku: string
   name: string
-  covers: string
   unit: string
   onHand: number
-  reserved: number
   damaged: number
   reorderLevel: number
   purchasePrice: number
@@ -190,10 +215,13 @@ export interface StockMove {
   id: string
   stockId: string
   date: string
-  kind: "in" | "damage"
+  /** "count" holds the difference a stock count found, so its quantity can be negative. */
+  kind: "in" | "damage" | "used" | "returned" | "count"
   qty: number
   note: string
   actor: string
+  orderId: string
+  purchaseId: string
 }
 
 export interface PurchaseLine {
@@ -204,7 +232,7 @@ export interface PurchaseLine {
   received: number
 }
 
-export type PurchaseStatus = "sent" | "received" | "cancelled"
+export type PurchaseStatus = "sent" | "partly_received" | "received" | "cancelled"
 
 export interface Purchase {
   id: string
@@ -255,7 +283,9 @@ export interface Db {
   deliveries: Delivery[]
   activities: Activity[]
   suppliers: Supplier[]
+  products: Product[]
   stocks: StockItem[]
+  reservations: Reservation[]
   moves: StockMove[]
   purchases: Purchase[]
   expenses: Expense[]

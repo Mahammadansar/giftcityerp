@@ -112,8 +112,11 @@ CREATE TABLE IF NOT EXISTS quotation_items (
   unit_price_fils BIGINT NOT NULL CHECK (unit_price_fils >= 0),
   unit_cost_fils BIGINT NOT NULL CHECK (unit_cost_fils >= 0),
   technique TEXT NOT NULL,
+  -- NULL for a typed product, which reserves no materials.
+  product_id TEXT,
   PRIMARY KEY (tenant_id, quotation_id, position),
-  FOREIGN KEY (tenant_id, quotation_id) REFERENCES quotations(tenant_id, id) ON DELETE CASCADE
+  FOREIGN KEY (tenant_id, quotation_id) REFERENCES quotations(tenant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, product_id) REFERENCES products(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE TABLE IF NOT EXISTS orders (
@@ -141,6 +144,10 @@ CREATE TABLE IF NOT EXISTS orders (
   qc_approved_by TEXT NOT NULL,
   qc_approved_at TEXT,
   quotation_id TEXT,
+  -- Empty until the order is cancelled.
+  cancelled_at TEXT NOT NULL DEFAULT '',
+  cancelled_by TEXT NOT NULL DEFAULT '',
+  cancel_reason TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
   FOREIGN KEY (tenant_id, salesperson_id) REFERENCES users(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
@@ -159,10 +166,12 @@ CREATE TABLE IF NOT EXISTS order_items (
   unit_cost_fils BIGINT NOT NULL CHECK (unit_cost_fils >= 0),
   technique TEXT NOT NULL,
   stage TEXT NOT NULL CHECK (stage IN ('pending','design','printing','manufacturing','qc','packing','ready')),
-  shortage TEXT NOT NULL,
+  -- NULL for a typed product, which reserves no materials.
+  product_id TEXT,
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, order_id, position),
-  FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) ON DELETE CASCADE
+  FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, product_id) REFERENCES products(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
 -- method has no list here: each tenant keeps its own payment methods in its settings.
@@ -212,12 +221,13 @@ CREATE TABLE IF NOT EXISTS expenses (
   amount_fils BIGINT NOT NULL CHECK (amount_fils > 0),
   note TEXT NOT NULL,
   order_id TEXT,
-  -- Not linked until the purchasing module is built.
   supplier_id TEXT,
   purchase_id TEXT,
   recorded_by TEXT NOT NULL,
   PRIMARY KEY (tenant_id, id),
-  FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
+  FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, purchase_id) REFERENCES purchases(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
 -- Append-only history. actor_id is NULL for sample entries. entity_id is usually an order id.
@@ -249,7 +259,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   FOREIGN KEY (tenant_id, assignee_id) REFERENCES users(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
--- Stock and purchasing have no routes yet. The tables fix the tenant rules before the module is built.
+-- Stock and purchasing. Quantities are whole numbers of the material's own unit.
 CREATE TABLE IF NOT EXISTS suppliers (
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   id TEXT NOT NULL,
@@ -261,35 +271,61 @@ CREATE TABLE IF NOT EXISTS suppliers (
   PRIMARY KEY (tenant_id, id)
 );
 
+-- What is reserved is not stored here. It is the sum of the held reservations.
 CREATE TABLE IF NOT EXISTS stock_items (
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   id TEXT NOT NULL,
   sku TEXT NOT NULL,
   name TEXT NOT NULL,
-  covers TEXT NOT NULL,
   unit TEXT NOT NULL,
+  -- Below zero when more was used than had been recorded, which a stock count puts right.
   on_hand INTEGER NOT NULL,
-  reserved INTEGER NOT NULL,
-  damaged INTEGER NOT NULL,
-  reorder_level INTEGER NOT NULL,
+  damaged INTEGER NOT NULL CHECK (damaged >= 0),
+  reorder_level INTEGER NOT NULL CHECK (reorder_level >= 0),
   purchase_price_fils BIGINT NOT NULL CHECK (purchase_price_fils >= 0),
   supplier_id TEXT,
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, sku),
-  FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers(tenant_id, id)
+  FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE IF NOT EXISTS stock_moves (
-  tenant_id TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS products (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
   id TEXT NOT NULL,
-  stock_id TEXT NOT NULL,
-  date TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('in','damage')),
-  qty INTEGER NOT NULL CHECK (qty > 0),
-  note TEXT NOT NULL,
-  actor TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  technique TEXT NOT NULL,
+  -- The quantity a new order line starts with.
+  default_qty INTEGER NOT NULL CHECK (default_qty > 0),
+  unit_price_fils BIGINT NOT NULL CHECK (unit_price_fils >= 0),
+  unit_cost_fils BIGINT NOT NULL CHECK (unit_cost_fils >= 0),
   PRIMARY KEY (tenant_id, id),
-  FOREIGN KEY (tenant_id, stock_id) REFERENCES stock_items(tenant_id, id) ON DELETE CASCADE
+  UNIQUE (tenant_id, name)
+);
+
+-- The bill of materials: what one unit of a product takes.
+CREATE TABLE IF NOT EXISTS product_materials (
+  tenant_id TEXT NOT NULL,
+  product_id TEXT NOT NULL,
+  stock_id TEXT NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  PRIMARY KEY (tenant_id, product_id, stock_id),
+  FOREIGN KEY (tenant_id, product_id) REFERENCES products(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, stock_id) REFERENCES stock_items(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE IF NOT EXISTS stock_reservations (
+  tenant_id TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  order_item_id TEXT NOT NULL,
+  stock_id TEXT NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  status TEXT NOT NULL CHECK (status IN ('held','used','released')),
+  PRIMARY KEY (tenant_id, order_item_id, stock_id),
+  FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, order_item_id) REFERENCES order_items(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, stock_id) REFERENCES stock_items(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE TABLE IF NOT EXISTS purchases (
@@ -298,23 +334,43 @@ CREATE TABLE IF NOT EXISTS purchases (
   supplier_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
   expected_on TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('sent','received','cancelled')),
+  status TEXT NOT NULL CHECK (status IN ('sent','partly_received','received','cancelled')),
   note TEXT NOT NULL,
   PRIMARY KEY (tenant_id, id),
-  FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers(tenant_id, id)
+  FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE TABLE IF NOT EXISTS purchase_lines (
   tenant_id TEXT NOT NULL,
   id TEXT NOT NULL,
   purchase_id TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
   stock_id TEXT NOT NULL,
   qty INTEGER NOT NULL CHECK (qty > 0),
   unit_cost_fils BIGINT NOT NULL CHECK (unit_cost_fils >= 0),
-  received INTEGER NOT NULL CHECK (received >= 0),
+  -- Never more than was ordered, so goods cannot be taken in twice.
+  received INTEGER NOT NULL CHECK (received >= 0 AND received <= qty),
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, purchase_id) REFERENCES purchases(tenant_id, id) ON DELETE CASCADE,
-  FOREIGN KEY (tenant_id, stock_id) REFERENCES stock_items(tenant_id, id)
+  FOREIGN KEY (tenant_id, stock_id) REFERENCES stock_items(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE IF NOT EXISTS stock_moves (
+  tenant_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  stock_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('in','damage','used','returned','count')),
+  qty INTEGER NOT NULL CHECK (qty <> 0),
+  note TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  order_id TEXT,
+  purchase_id TEXT,
+  seq BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, stock_id) REFERENCES stock_items(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, purchase_id) REFERENCES purchases(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
 -- The last number handed out, per tenant, kind of record, and year.
@@ -368,3 +424,5 @@ CREATE INDEX IF NOT EXISTS ix_activities_entity ON activities (tenant_id, entity
 CREATE INDEX IF NOT EXISTS ix_tasks_assignee ON tasks (tenant_id, assignee_id);
 CREATE INDEX IF NOT EXISTS ix_audit_seq ON audit_log (tenant_id, seq);
 CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions (tenant_id, user_id);
+CREATE INDEX IF NOT EXISTS ix_reservations_order ON stock_reservations (tenant_id, order_id);
+CREATE INDEX IF NOT EXISTS ix_moves_seq ON stock_moves (tenant_id, seq);

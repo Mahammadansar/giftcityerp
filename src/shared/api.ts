@@ -126,10 +126,11 @@ export interface HomeView {
   stock?: StockRow[]
 }
 
-export type StockRow = Pick<StockItem, "id" | "sku" | "name" | "unit" | "onHand" | "reserved" | "reorderLevel"> & { supplier: string; purchasePrice?: number }
+export type StockRow = Pick<StockItem, "id" | "sku" | "name" | "unit" | "onHand" | "reorderLevel"> & { reserved: number; supplier: string; purchasePrice?: number }
 
 export interface OrderOptions {
   customers: Pick<Customer, "id" | "company" | "address">[]
   salespeople: Pick<User, "id" | "name">[]
-  catalog: LineDraft[]
+  /** The company's products, ready to add to an order. reserves is false for one with no bill of materials. */
+  catalog: (LineDraft & { reserves: boolean })[]
 }

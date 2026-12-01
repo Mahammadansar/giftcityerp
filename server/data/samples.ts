@@ -4,7 +4,7 @@ import { DEMO_PASSWORD } from "../../src/data/demo.ts"
 import { pearlDb } from "../../src/data/pearl.ts"
 import { seedDb } from "../../src/data/seed.ts"
 import type { Db } from "../../src/types.ts"
-import { fils, orNull, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./books.ts"
+import { orNull, saveActivity, saveDelivery, saveExpense, saveMove, saveOrder, savePayment, saveProduct, savePurchase, saveQuotation, saveReservation, saveStockItem, saveSupplier } from "./books.ts"
 import { FIRST_TENANT } from "./migrate.ts"
 import { saveSettings } from "./settings.ts"
 import { writeTemplateRoles } from "./roles.ts"
@@ -37,22 +37,21 @@ async function writeBooks(data: TenantData, db: Db, hashes: Map<string, string>)
   for (const u of db.users) {
     await data.insert("users", { id: u.id, name: u.name, email: u.email.toLowerCase(), password_hash: hashes.get(u.id)!, role: u.role, title: u.title, customer_id: orNull(u.customerId), active: 1 })
   }
+  for (const supplier of db.suppliers) await saveSupplier(data, supplier)
+  for (const item of db.stocks) await saveStockItem(data, item)
+  for (const [position, product] of db.products.entries()) await saveProduct(data, product, position)
   for (const quote of db.quotations) await saveQuotation(data, quote)
   for (const order of db.orders) await saveOrder(data, order)
   // Oldest first, so the newest ends up first when listed.
   for (const payment of db.payments.toReversed()) await savePayment(data, payment)
   for (const delivery of db.deliveries) await saveDelivery(data, delivery)
-  for (const e of db.expenses) {
-    await data.insert("expenses", { id: e.id, date: e.date, category: e.category, amount_fils: fils(e.amount), note: e.note, order_id: orNull(e.orderId), supplier_id: orNull(e.supplierId), purchase_id: orNull(e.purchaseId), recorded_by: e.recordedBy })
-  }
+  for (const row of db.reservations) await saveReservation(data, row)
+  for (const purchase of db.purchases) await savePurchase(data, purchase)
+  // Oldest first, so the newest ends up first when listed.
+  for (const move of db.moves.toReversed()) await saveMove(data, move)
+  for (const expense of db.expenses) await saveExpense(data, expense)
   for (const t of db.tasks) {
     await data.insert("tasks", { id: t.id, order_id: orNull(t.orderId), title: t.title, assignee_id: t.assigneeId, due: t.due, status: t.status, created_at: t.createdAt })
-  }
-  for (const s of db.suppliers) {
-    await data.insert("suppliers", { id: s.id, name: s.name, contact: s.contact, phone: s.phone, email: s.email, category: s.category })
-  }
-  for (const s of db.stocks) {
-    await data.insert("stock_items", { id: s.id, sku: s.sku, name: s.name, covers: s.covers, unit: s.unit, on_hand: s.onHand, reserved: s.reserved, damaged: s.damaged, reorder_level: s.reorderLevel, purchase_price_fils: fils(s.purchasePrice), supplier_id: orNull(s.supplierId) })
   }
   for (const entry of db.activities.toReversed()) await saveActivity(data, entry, null, db.settings.currency)
 }

@@ -14,13 +14,13 @@ export function saveSettings(data: TenantData, settings: CompanySettings) {
 
 /** What the screens receive. */
 export async function companyView(data: TenantData): Promise<CompanyView> {
-  const { catalog: _catalog, ...settings } = await loadSettings(data)
+  const settings = await loadSettings(data)
   return { ...settings, isSample: !!(await findTenant(data.tenantId))?.isSample }
 }
 
 /** Whether any money has been recorded, after which the currency can no longer change. */
 export async function hasMoneyRecords(data: TenantData) {
-  for (const table of ["orders", "quotations", "payments", "expenses"] as const) {
+  for (const table of ["orders", "quotations", "payments", "expenses", "purchases"] as const) {
     if (await data.one(table)) return true
   }
   return false

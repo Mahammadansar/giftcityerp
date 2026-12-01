@@ -231,6 +231,7 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
   if (typeof owned === "string") return { error: owned }
   const cleaned = cleanLines(input.items)
   if (typeof cleaned === "string") return { error: cleaned }
+  if (cleaned.some((item) => item.productId && !db.products.some((product) => product.id === item.productId))) return { error: "Choose a product from the catalog, or type the product's name." }
   if (!input.deliveryDate) return { error: "Choose a delivery date." }
   const order: Order = {
     id: nextNumberedId(db, db.orders.map((row) => row.id), db.settings.orderPrefix),
@@ -496,72 +497,6 @@ export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutat
   const deliveries = current ? db.deliveries.map((delivery) => (delivery.id === current.id ? record : delivery)) : [record, ...db.deliveries]
   const updated: Order = { ...order, stage: "delivered", deliveredOn: today(db), items: order.items.map((item) => ({ ...item, stage: "ready" })) }
   return { db: act({ ...replaceOrder(db, updated), deliveries }, user, order.id, `${order.id} delivered by ${record.driver}.`) }
-}
-
-export function recordDamage(db: Db, user: User, stockId: string, qty: number, note: string): Mutation {
-  if (!can(user, "stock.edit")) return { error: "Your role cannot adjust stock." }
-  const stock = db.stocks.find((item) => item.id === stockId)
-  if (!stock) return { error: "Material not found." }
-  const amount = Number(qty)
-  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter the damaged quantity." }
-  if (amount > stock.onHand) return { error: `Only ${stock.onHand} ${stock.unit} are on hand.` }
-  const stocks = db.stocks.map((item) => (item.id === stockId ? { ...item, onHand: item.onHand - amount, damaged: item.damaged + amount } : item))
-  const moves = [{ id: uid("mov"), stockId, date: today(db), kind: "damage" as const, qty: amount, note: note.trim() || "Damaged in the workshop", actor: user.name }, ...db.moves]
-  return { db: act({ ...db, stocks, moves }, user, stockId, `Recorded ${amount} damaged ${stock.name}.`) }
-}
-
-export function addPurchase(db: Db, user: User, input: { supplierId: string; stockId: string; qty: number; unitCost: number; expectedOn: string; note: string }): Mutation {
-  if (!can(user, "purchases.manage")) return { error: "Your role cannot raise a purchase." }
-  const supplier = db.suppliers.find((row) => row.id === input.supplierId)
-  const stock = db.stocks.find((row) => row.id === input.stockId)
-  if (!supplier || !stock) return { error: "Choose a supplier and a material." }
-  const qty = Number(input.qty)
-  const unitCost = Number(input.unitCost)
-  if (!Number.isFinite(qty) || qty <= 0) return { error: "Enter the quantity." }
-  if (!Number.isFinite(unitCost) || unitCost < 0) return { error: "Enter the purchase price." }
-  const purchase = {
-    id: nextNumberedId(db, db.purchases.map((row) => row.id), db.settings.purchasePrefix),
-    supplierId: supplier.id,
-    createdAt: today(db),
-    expectedOn: input.expectedOn || today(db),
-    status: "sent" as const,
-    note: input.note.trim(),
-    lines: [{ id: uid("pl"), stockId: stock.id, qty, unitCost, received: 0 }],
-  }
-  return { db: act({ ...db, purchases: [purchase, ...db.purchases] }, user, purchase.id, `Sent ${purchase.id} to ${supplier.name} for ${qty} ${stock.name}.`) }
-}
-
-export function receivePurchase(db: Db, user: User, purchaseId: string): Mutation {
-  if (!can(user, "purchases.manage")) return { error: "Your role cannot receive goods." }
-  const purchase = db.purchases.find((row) => row.id === purchaseId)
-  if (!purchase) return { error: "Purchase not found." }
-  if (purchase.status !== "sent") return { error: "This purchase is already closed." }
-  let stocks = db.stocks
-  let orders = db.orders
-  const moves = [...db.moves]
-  let receivedValue = 0
-  const lines = purchase.lines.map((line) => {
-    const pending = line.qty - line.received
-    const stock = stocks.find((item) => item.id === line.stockId)
-    if (!stock || pending <= 0) return line
-    const onHand = stock.onHand + pending
-    receivedValue += pending * line.unitCost
-    stocks = stocks.map((item) => (item.id === stock.id ? { ...item, onHand } : item))
-    moves.unshift({ id: uid("mov"), stockId: stock.id, date: today(db), kind: "in", qty: pending, note: `Received on ${purchase.id}`, actor: user.name })
-    if (stock.covers && onHand >= stock.reserved) {
-      orders = orders.map((order) => ({
-        ...order,
-        items: order.items.map((item) => (item.name === stock.covers ? { ...item, shortage: "" } : item)),
-      }))
-    }
-    return { ...line, received: line.qty }
-  })
-  const purchases = db.purchases.map((row) => (row.id === purchase.id ? { ...row, lines, status: "received" as const } : row))
-  const already = db.expenses.some((expense) => expense.purchaseId === purchase.id)
-  const expenses = already || receivedValue <= 0
-    ? db.expenses
-    : [{ id: uid("exp"), date: today(db), category: "supplier" as const, amount: receivedValue, note: `Supplier invoice for ${purchase.id}`, orderId: "", supplierId: purchase.supplierId, purchaseId: purchase.id, recordedBy: user.name }, ...db.expenses]
-  return { db: act({ ...db, stocks, orders, moves, purchases, expenses }, user, purchase.id, `Received ${purchase.id} into stock.`) }
 }
 
 export function addExpense(db: Db, user: User, input: { category: ExpenseCategory; amount: number; date: string; note: string; orderId: string }): Mutation {

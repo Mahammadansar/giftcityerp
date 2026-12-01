@@ -36,7 +36,7 @@ import type { OrderDetailView, OrderOptions, OrderSummary } from "../src/shared/
 import type { CompanySettings } from "../src/shared/settings.ts"
 import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
-import { activityFor, loadBooks, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./data/books.ts"
+import { activityFor, loadBooks, saveChanges } from "./data/books.ts"
 import type { TenantData } from "./data/tenant.ts"
 import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
 
@@ -123,12 +123,6 @@ function apply(mutation: Mutation) {
   return mutation.db
 }
 
-/** Rows the rules changed or added, compared with what was loaded. */
-function changed<T extends { id: string }>(before: T[], after: T[]) {
-  const old = new Map(before.map((row) => [row.id, JSON.stringify(row)]))
-  return after.filter((row) => old.get(row.id) !== JSON.stringify(row))
-}
-
 /**
  * Loads, changes, and saves in one transaction, so a failed step saves nothing
  * and two requests cannot take the same order number.
@@ -139,13 +133,7 @@ function change(res: Response, work: (db: Db) => { db: Db; orderId: string }) {
   return data.transaction(async () => {
     const before = await loadBooks(data)
     const { db, orderId } = work(before)
-    for (const quote of changed(before.quotations, db.quotations)) await saveQuotation(data, quote)
-    for (const order of changed(before.orders, db.orders)) await saveOrder(data, order)
-    for (const delivery of changed(before.deliveries, db.deliveries)) await saveDelivery(data, delivery)
-    // Payments are added or marked void, never deleted.
-    for (const payment of changed(before.payments, db.payments)) await savePayment(data, payment)
-    // Mutations put the newest entry first. Insert oldest first.
-    for (const entry of db.activities.toReversed()) await saveActivity(data, entry, user.id, db.settings.currency)
+    await saveChanges(data, before, db, user.id)
     const saved = await loadBooks(data)
     return detail(data, saved, user, findOrder(saved, user, orderId))
   })
@@ -168,8 +156,9 @@ function readNewOrder(body: unknown): Omit<OrderInput, "vatRate"> & { vatRate?: 
   const input = object(body, "The order", ["customerId", "salespersonId", "items", ...DETAIL_KEYS])
   const items = list(input.items, "items").map((value, index) => {
     const label = `Product ${index + 1}`
-    const item = object(value, label, ["name", "category", "qty", "unitPrice", "unitCost", "technique"])
+    const item = object(value, label, ["productId", "name", "category", "qty", "unitPrice", "unitCost", "technique"])
     return {
+      productId: text(item.productId ?? "", `${label}`, 100) || undefined,
       name: required(item.name, `${label} name`, 200),
       category: text(item.category ?? "", `${label} category`, 100),
       technique: text(item.technique ?? "", `${label} technique`, 100),
@@ -353,7 +342,8 @@ orderRoutes.get("/options", requirePermission("orders.create", "Your role cannot
   const options: OrderOptions = {
     customers: scopeCustomers(db, currentUser(res)).map(({ id, company, address }) => ({ id, company, address })),
     salespeople: salesPeople(db).map(({ id, name }) => ({ id, name })),
-    catalog: db.settings.catalog,
+    // reserves says whether picking the product holds any material.
+    catalog: db.products.map(({ id, materials, ...product }) => ({ ...product, productId: id, reserves: materials.length > 0 })),
   }
   res.json(options)
 })

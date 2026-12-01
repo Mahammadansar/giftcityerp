@@ -3,8 +3,13 @@
 import { emptyQc, shiftDate, todayISO } from "../domain.ts"
 import { templateUser } from "../shared/permissions.ts"
 import { defaultSettings, type CompanySettings } from "../shared/settings.ts"
-import type { Customer, Db, Order, Payment } from "../types.ts"
+import type { Customer, Db, Order, Payment, Product } from "../types.ts"
 import { PEARL_USERS } from "./demo.ts"
+
+export const PEARL_PRODUCTS: Product[] = [
+  { id: "prd-banner", category: "Signage", name: "Event banner", qty: 2, unitPrice: 90, unitCost: 35, technique: "Large format", materials: [] },
+  { id: "prd-apron", category: "Apparel", name: "Printed apron", qty: 25, unitPrice: 12, unitCost: 5, technique: "Screen printing", materials: [] },
+]
 
 function pearlSettings(): CompanySettings {
   const settings = defaultSettings("Pearl Prints", "USD")
@@ -18,10 +23,6 @@ function pearlSettings(): CompanySettings {
     registrationNo: "REG 5512",
     // The same prefix as the other sample company, so the two number ranges overlap on purpose.
     orderPrefix: "GC",
-    catalog: [
-      { category: "Signage", name: "Event banner", qty: 2, unitPrice: 90, unitCost: 35, technique: "Large format" },
-      { category: "Apparel", name: "Printed apron", qty: 25, unitPrice: 12, unitCost: 5, technique: "Screen printing" },
-    ],
     areas: ["Harbor", "Old Town"],
     teams: ["Press Room", "Unassigned"],
     quoteTeam: "Press Room",
@@ -44,7 +45,7 @@ export function pearlDb(): Db {
     artworkNote: "", productionTeam: "Unassigned", qc: emptyQc(), quotationId: "", ...over,
   })
   const line = (id: string, name: string, qty: number, unitPrice: number, unitCost: number) => ({
-    id, name, category: "Print", qty, unitPrice, unitCost, technique: "Screen printing", stage: "pending" as const, shortage: "",
+    id, productId: PEARL_PRODUCTS.find((product) => product.name === name)?.id, name, category: "Print", qty, unitPrice, unitCost, technique: "Screen printing", stage: "pending" as const, shortage: "",
   })
 
   const orders: Order[] = [
@@ -60,6 +61,6 @@ export function pearlDb(): Db {
 
   return {
     version: 2, revision: 0, settings: pearlSettings(), numbers: {}, users: PEARL_USERS.map(templateUser), customers, orders, payments,
-    quotations: [], deliveries: [], activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [],
+    quotations: [], deliveries: [], activities: [], products: structuredClone(PEARL_PRODUCTS), suppliers: [], stocks: [], reservations: [], moves: [], purchases: [], expenses: [], tasks: [],
   }
 }
