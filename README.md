@@ -4,7 +4,7 @@ An order desk that many companies can use. Each company sees only its own data, 
 
 **Gift City**, a corporate gifts company in Qatar, is the first company. **Pearl Prints** is a small made-up second company for trying out the separation.
 
-The app is being rebuilt module by module. **Home pages**, **Orders**, **Payments**, and **Access** have screens so far.
+The app is being rebuilt module by module. **Home pages**, **Orders**, **Payments**, **Stock and Purchases**, and **Access** have screens so far.
 
 ## Users and Access module
 
@@ -97,6 +97,17 @@ Open the address Vite prints, usually `http://localhost:5173`.
 | `npm run lint` | Checks the code with oxlint |
 | `npm run build` | Type-checks the app, server, and tests, then builds the screens |
 
+## Upgrading to the stock module
+
+Just start the app. On first start the API:
+
+1. Saves a copy of the database to `data/backups/giftcity-before-stock-<time>.sqlite`.
+2. Rebuilds the order line, quotation line, stock, purchase, and expense tables. If any record cannot be moved, nothing changes and the start fails.
+3. Turns each company's catalog into products, and links order and quotation lines to them where the name matches exactly. This is the only time names are matched.
+4. Turns the old material-to-product names into bills of materials, and reserves stock for open orders.
+
+The start log lists any material that matched no product, and any expense link cleared because its supplier or purchase was never recorded. Typed stock figures (reserved, and shortage notes) are replaced by calculated ones. A database with no stock records has nothing reserved until materials and bills of materials are entered.
+
 ## Upgrading from the single-company version
 
 Just start the app. On first start the API:
@@ -121,7 +132,7 @@ To go back, stop the app, check out the earlier version, delete `data/giftcity.s
 
 ### Settings
 
-Each company has its own name, legal name, tagline, address, phone, email, registration number, currency, VAT rate, time zone, number prefixes, invoice note, product catalog, delivery areas, payment methods, production teams, manufacturing techniques, stage wording, and branding.
+Each company has its own name, legal name, tagline, address, phone, email, registration number, currency, VAT rate, time zone, number prefixes, invoice note, delivery areas, payment methods, production teams, manufacturing techniques, stage wording, and branding.
 
 There is no settings screen yet. People with `settings.manage` use `GET` and `PATCH /api/settings`; send only what changes. For example:
 
@@ -129,7 +140,8 @@ There is no settings screen yet. People with `settings.manage` use `GET` and `PA
 { "vatRate": 5, "paymentMethods": ["Cash", "Card"], "branding": { "primary": "#1f2f5c" } }
 ```
 
-- Only currencies with two decimal places are accepted, and the currency cannot change once orders or payments exist.
+- Products are managed on the Stock page, not through the settings.
+- Only currencies with two decimal places are accepted, and the currency cannot change once orders, payments, or purchases exist.
 - The ten stages and the rules between them are fixed. Their names, button text, and "waiting on" text can change.
 - A logo is a PNG, JPEG, or WebP data URL of at most 200 KB. Colours must stay readable, so a pale main colour is refused.
 - The sign-in page shows the product name only, because the company is not known yet.
@@ -161,7 +173,7 @@ The production, artwork, work item, and delivery pages also need the production 
 - Anyone who can see reports also has **Business overview** in the menu, when it is not already their home.
 - A link to a page outside the person's permissions opens the no-access page.
 - A button someone cannot use is not shown.
-- Stock is loaded with the Gift City sample. A database upgraded from the single-company version has no stock records, and entering stock is not built yet.
+- Stock is loaded with the Gift City sample. A database with no stock records starts empty, and materials are added on the Stock page.
 
 ## Access
 
@@ -197,6 +209,9 @@ The production, artwork, work item, and delivery pages also need the production 
 | Sign the quality check | CEO, admin, production manager |
 | Arrange or confirm delivery | CEO, admin, production manager, delivery |
 | Set any stage directly | CEO, admin |
+| Cancel an order | CEO, admin, sales manager |
+| See stock | CEO, admin, accountant, store manager |
+| Change stock and bills of materials, manage purchases | CEO, admin, store manager |
 | Manage users, roles, and settings | CEO, admin |
 
 - Designers, production staff, and delivery staff start with no sight of prices, totals, discounts, or payments.
@@ -281,6 +296,44 @@ An order is **Unpaid**, **Partially paid**, or **Fully paid**, worked out from t
 
 A reason is required, and voiding cannot be undone. The record stays, marked **Void**, and stops counting in every total, so the balance is owed again. The action is written to the order's activity log. Customers see that the payment is void, without the reason or staff names.
 
+## The Stock and Purchases module
+
+`/office/stock` has four tabs.
+
+| Tab | What it shows | Who can change it |
+|---|---|---|
+| Materials | On hand, reserved, available, damaged, reorder level, and the latest movements | `stock.edit`: add and edit materials, count, record damage |
+| Bills of materials | What one unit of each product takes | `stock.edit` |
+| Bills of materials, Products section | The catalog offered on a new order | `settings.manage`: add and edit products. Read only to others |
+| Purchases | Each purchase and how much has arrived | `purchases.manage`: receive and cancel. Raising one also needs `cost.view` |
+| Suppliers | Contact details | `purchases.manage` |
+
+The tabs need `stock.view`. Someone with `settings.manage` alone sees the products only. Costs and buying prices are sent only to people with `cost.view`. At the start the CEO, admin, and store manager can change stock and purchases, and the accountant can look.
+
+### How orders use stock
+
+- Opening an order, or turning a quotation into one, **reserves** the materials its products take.
+- Delivering it, by any route, **uses** them: the reservation ends, on hand goes down, and a movement is recorded. Moving the order back out of Delivered puts them back.
+- Cancelling it **releases** them without touching the shelf.
+- An order is accepted even when stock is short. Short lines are marked on the order and on the home page. Goods already made (quality check onwards) keep their material first, then the order due soonest.
+- A product typed over on the order form, or one with no bill of materials, reserves nothing, and the form says so.
+- Changing a bill of materials applies to new orders, and to open orders holding nothing for that product. Orders already holding material keep it.
+- Quantities are whole numbers, so choose a unit to suit, such as millilitres rather than litres.
+- Material is counted as used at delivery, so made but undelivered goods still show as on hand. A count taken then will differ by that amount.
+- On hand below zero means more was used than had been recorded. Count the material to correct it.
+
+### Purchases
+
+A purchase can have several lines, and each can be received in parts. It is **Sent**, **Partly received**, **Received**, or **Cancelled**. Each receipt adds the goods to stock and records a supplier expense for that receipt's value only. A receipt sent twice is refused the second time. Cancelling keeps what already arrived, with its expense. A wrong receipt cannot be undone: correct the shelf with a count. The expense stays.
+
+### Cancelling an order
+
+People with `orders.cancel` (CEO, admin, and sales manager at the start) can cancel an order that is not delivered, giving a reason. An order with a payment that is not void cannot be cancelled, because refunds are not recorded. A cancelled order stays on record, can no longer change, and leaves dues, late lists, and delivery lists. The customer sees that it is cancelled, without the reason or staff name.
+
+### Sample data
+
+Gift City starts with one shortage: its mugs are 150 short on order `GC-<year>-00125`. Receiving the open purchase `PO-<year>-00014` clears it. Pearl Prints starts with no stock.
+
 ## API
 
 Sign in first. Passwords are stored as bcrypt hashes, and the session is an httpOnly cookie. Every route below works inside the signed-in person's company.
@@ -292,17 +345,28 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `GET /api/auth/me` | The signed-in user, their permissions, and their company's settings |
 | `GET /api/home` | The parts of the home page this person may see: orders, and where allowed payments, cash collected, customers, quotations, and stock |
 | `GET /api/orders` | Filters: `search`, `stage`, `payment` (`unpaid`, `partial`, `paid`), `from`, `to` (order date, `YYYY-MM-DD`) |
-| `GET /api/orders/options` | Customers, salespeople, and the product catalog for a new order |
+| `GET /api/orders/options` | Customers, salespeople, and the products for a new order |
 | `GET /api/orders/:id` | Items, money, payments, delivery, activity, and what blocks the next stage |
-| `POST /api/orders` | `customerId`, `deliveryDate`, `items[]` (`name`, `qty`, `unitPrice`, `unitCost`), optional `salespersonId`, `discount`, `vatRate`, `instructions`, `address`, `productionTeam`, and per item `category`, `technique` |
+| `POST /api/orders` | `customerId`, `deliveryDate`, `items[]` (`name`, `qty`, `unitPrice`, `unitCost`), optional `salespersonId`, `discount`, `vatRate`, `instructions`, `address`, `productionTeam`, and per item `productId`, `category`, `technique` |
 | `PATCH /api/orders/:id` | `deliveryDate`, `discount`, `vatRate`, `instructions`, `address`, `productionTeam`, `artworkStatus`, `artworkNote`, `items[]` (`id`, `stage`), `qc`, `delivery` |
 | `POST /api/orders/:id/payments` | `amount`, `method`, optional `date`, `note` |
 | `POST /api/orders/:id/advance` | Moves one stage. Optional `from`, the stage you expect the order to be at |
 | `POST /api/orders/:id/deliver` | Driver and proof, then closes the order |
 | `POST /api/orders/:id/override-stage` | `stage` |
 | `POST /api/orders/from-quotation/:quoteId` | The quotation must be approved |
+| `POST /api/orders/:id/cancel` | `reason` |
 | `GET /api/payments` | Totals, orders with a balance, and every payment |
 | `POST /api/orders/:id/payments/:paymentId/void` | `reason` |
+| `GET /api/stock` | Products, and for those who may see stock: materials, movements, purchases, and suppliers. Every change below answers with the same |
+| `POST /api/stock/materials`, `PATCH .../:id` | `sku`, `name`, `unit`, optional `reorderLevel`, `supplierId`, `purchasePrice`, and for a new one `openingCount` |
+| `POST /api/stock/materials/:id/count` | `counted`, `from` (the quantity on record when counting), optional `note` |
+| `POST /api/stock/materials/:id/damage` | `qty`, optional `note` |
+| `POST /api/stock/products`, `PATCH .../:id` | `name`, `qty`, optional `category`, `technique`, `unitPrice`, `unitCost` |
+| `PUT /api/stock/products/:id/materials` | `materials[]` (`stockId`, `qty`) |
+| `POST /api/stock/suppliers`, `PATCH .../:id` | `name`, optional `contact`, `phone`, `email`, `category` |
+| `POST /api/stock/purchases` | `supplierId`, `lines[]` (`stockId`, `qty`, `unitCost`), optional `expectedOn`, `note` |
+| `POST /api/stock/purchases/:id/receive` | `lines[]` (`lineId`, `qty`, `from`: how much had already arrived) |
+| `POST /api/stock/purchases/:id/cancel` | Stops waiting for the rest |
 | `GET`, `PATCH /api/settings` | The company's settings |
 | `GET`, `POST /api/access/users` | `name`, `email`, `role`, `password`, optional `title`, `customerId` |
 | `PATCH /api/access/users/:id` | `name`, `title`, `role`, `active` |
@@ -312,30 +376,32 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `GET /api/access/activity` | The latest 500 user, role, and permission changes |
 | `POST /api/db/reset` | Restores the signed-in person's company, if it is a sample company |
 
-Money is in the company's currency in requests and responses, and stored as whole hundredths. Errors are `{ "error": "..." }` with a message that can be shown as it is. Every order change is written to the `activities` table.
+Money is in the company's currency in requests and responses, and stored as whole hundredths. Errors are `{ "error": "..." }` with a message that can be shown as it is. Every change to orders, stock, products, suppliers, and purchases is written to the `activities` table.
 
 ## Layout
 
 | Folder | Contents |
 |---|---|
 | `server/` | Express API |
-| `server/data/` | The only code that touches the database: schema, repositories, migration, and sample loading |
+| `server/data/` | The only code that touches the database: schema, repositories, upgrades, and sample loading |
 | `src/pages/`, `src/components/` | Screens |
 | `src/domain.ts`, `src/mutations.ts` | Business rules, used by the server |
 | `src/shared/` | Permissions, settings, and API types, used by both sides |
-| `tests/` | Vitest and Supertest tests for separation between companies, access, migration, totals, payments, blockers, and sign-in |
+| `tests/` | Vitest and Supertest tests for separation between companies, access, upgrades, totals, payments, stock, blockers, and sign-in |
 
 ### Moving to Postgres later
 
-Routes call an asynchronous repository, and only `server/data/sqlite.ts` is specific to SQLite. A Postgres move needs a new adapter with the same `Driver` shape (rewriting `?` placeholders), a schema run, and a data copy. `migrate.ts`, `upgrade.ts`, and `report.ts` are SQLite tools and would not be carried over. Postgres row-level security can be added as a second guard.
+Routes call an asynchronous repository, and only `server/data/sqlite.ts` is specific to SQLite. A Postgres move needs a new adapter with the same `Driver` shape (rewriting `?` placeholders), a schema run, and a data copy. `migrate.ts`, `stock-upgrade.ts`, `upgrade.ts`, and `report.ts` are SQLite tools and would not be carried over. Postgres row-level security can be added as a second guard.
 
 ## Not built yet
 
 - Billing, public sign-up, and custom domains. Companies already have a plan, status, and short name, and creating a company is one function a sign-up page can call.
 - Screens for company settings and platform administration.
-- Quotations, customers, stock, purchases, expenses (including supplier bills), tasks, reports, and alerts have no screens. Some of their data is seeded. Stock and purchasing have tables and no routes. The earlier screens are in commit `ab1b32c`.
+- Quotations, customers, expenses, tasks, reports, and alerts have no screens. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier screens are in commit `ab1b32c`.
+- Undoing a receipt, deleting materials, products, or suppliers, and fractional quantities.
 - Order details such as discount and delivery date can be changed through the API but have no editing screen.
 - Deleting roles, users, or companies. Users are disabled and companies suspended instead.
 - Changing your own password without the permission to manage users.
 - There are no refunds, and a voided payment cannot be restored.
+- A cancelled order cannot be reopened.
 - This is not ready for production: sign-in has no rate limit, and the session cookie is marked `Secure` only when `NODE_ENV=production`.
