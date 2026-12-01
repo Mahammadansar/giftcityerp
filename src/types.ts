@@ -1,17 +1,8 @@
+import type { Grants, RoleKind } from "./shared/permissions.ts"
 import type { CompanySettings } from "./shared/settings.ts"
 
-export type Role =
-  | "ceo"
-  | "admin"
-  | "sales_manager"
-  | "sales_executive"
-  | "accountant"
-  | "production_manager"
-  | "designer"
-  | "production_staff"
-  | "delivery"
-  | "store_manager"
-  | "customer"
+/** The id of one of a company's roles. */
+export type Role = string
 
 export type Portal = "office" | "production"
 
@@ -54,7 +45,15 @@ export interface User {
   role: Role
   title: string
   customerId?: string
+  /** From the person's role. A customer belongs to someone the company sells to. */
+  kind: RoleKind
+  roleName: string
+  grants: Grants
+  /** A disabled account cannot sign in. */
+  active: boolean
 }
+
+export type DemoUser = Pick<User, "id" | "name" | "email" | "role" | "title" | "customerId">
 
 export interface Customer {
   id: string

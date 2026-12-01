@@ -7,7 +7,7 @@ import type { Db } from "../../src/types.ts"
 import { fils, orNull, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./books.ts"
 import { FIRST_TENANT } from "./migrate.ts"
 import { saveSettings } from "./settings.ts"
-import { ROLE_TEMPLATE } from "./templates.ts"
+import { writeTemplateRoles } from "./roles.ts"
 import { TENANT_TABLES, tenantData, type TenantData } from "./tenant.ts"
 import { findTenant, insertTenant, updateTenant } from "./tenants.ts"
 
@@ -30,7 +30,7 @@ const KEPT: string[] = ["sessions", "audit_log"]
 
 async function writeBooks(data: TenantData, db: Db, hashes: Map<string, string>) {
   await saveSettings(data, db.settings)
-  for (const role of ROLE_TEMPLATE) await data.insert("roles", { ...role })
+  await writeTemplateRoles(data)
   for (const c of db.customers) {
     await data.insert("customers", { id: c.id, company: c.company, contact: c.contact, phone: c.phone, email: c.email, address: c.address, sector: c.sector, salesperson_id: c.salespersonId })
   }

@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router-dom"
 import { formatDate, isOverdue, stageTone } from "../../domain.ts"
-import { canProduction, canSeeMoney, canSell } from "../../shared/permissions.ts"
+import { can } from "../../shared/permissions.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
 import { DocumentSheet, MoneyCard, Pill } from "../../components/ui.tsx"
@@ -19,7 +19,7 @@ function OrderRecord({ id }: { id: string }) {
 
   if (!order) return <OrderPending error={loadError} back="/office/orders" retry={reload} />
   const late = isOverdue(order, today)
-  const showMoney = canSeeMoney(user.role)
+  const showMoney = can(user, "prices.view")
 
   return (
     <div className="page">
@@ -33,7 +33,7 @@ function OrderRecord({ id }: { id: string }) {
           {late ? <Pill tone="bad">Late</Pill> : null}
           <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
           {showMoney ? <button type="button" className="btn" onClick={() => window.print()}>Print invoice</button> : null}
-          {canProduction(user.role) ? <Link className="btn" to={`/production/orders/${order.id}`}>Open on the floor</Link> : null}
+          {can(user, "production.access") ? <Link className="btn" to={`/production/orders/${order.id}`}>Open on the floor</Link> : null}
         </div>
       </header>
       {loadError ? <p className="banner no-print" role="alert">{loadError} Showing the last saved view.</p> : null}
@@ -52,7 +52,7 @@ function OrderRecord({ id }: { id: string }) {
 
       <section className="grid-2 columns no-print">
         <div className="stack">
-          <ItemsCard order={order} actions={actions} approve={canSell(user.role) ? "Customer approved the artwork" : undefined} />
+          <ItemsCard order={order} actions={actions} approve={can(user, "orders.edit") && can(user, "artwork.edit") ? "Customer approved the artwork" : undefined} />
           <DeliveryCard order={order} />
         </div>
         <div className="stack">

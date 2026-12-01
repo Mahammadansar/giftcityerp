@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 import { formatDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
-import { canOpenPayments, canRecordPayment, canVoidPayment } from "../../shared/permissions.ts"
+import { can } from "../../shared/permissions.ts"
 import type { PaymentRow, PaymentsView } from "../../shared/api.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
@@ -13,7 +13,7 @@ type FilterKey = "q" | "from" | "to" | "method" | "customer"
 
 export function Payments() {
   const { user } = useUser()
-  if (!canOpenPayments(user.role)) return <Navigate to="/office/orders" replace />
+  if (!can(user, "payments.view")) return <Navigate to="/office/orders" replace />
   return <PaymentsDesk />
 }
 
@@ -31,7 +31,7 @@ function PaymentsDesk() {
           <h1>Payments</h1>
           <p className="sub">Money received, and who still owes it.</p>
         </div>
-        {data && canRecordPayment(user.role) ? <button type="button" className="btn primary" onClick={() => setRecording(true)}>Record payment</button> : null}
+        {data && can(user, "payments.record") ? <button type="button" className="btn primary" onClick={() => setRecording(true)}>Record payment</button> : null}
       </header>
 
       {data && loadError ? <p className="banner" role="alert">{loadError} Showing the last saved figures.</p> : null}
@@ -49,7 +49,7 @@ function PaymentsDesk() {
             <Total label="Total owed" value={cash(data.outstanding)} note="Across all orders" />
             <Total label="Orders with a balance" value={String(data.ordersWithBalance)} note="Still to be paid" />
           </section>
-          <PaymentList data={data} onVoid={canVoidPayment(user.role) ? setVoiding : undefined} />
+          <PaymentList data={data} onVoid={can(user, "payments.void") ? setVoiding : undefined} />
           <Owing rows={data.owing} />
           {recording ? <RecordDrawer data={data} onClose={() => setRecording(false)} onSaved={reload} /> : null}
           {voiding ? <VoidDrawer payment={data.payments.find((row) => row.id === voiding)} onClose={() => setVoiding("")} onSaved={reload} /> : null}

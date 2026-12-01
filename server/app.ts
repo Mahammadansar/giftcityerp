@@ -1,9 +1,11 @@
 import express, { type ErrorRequestHandler } from "express"
-import { canManage, canOpenPayments } from "../src/shared/permissions.ts"
-import { authRoutes, currentData, requireAuth, requireRole } from "./auth.ts"
+import { accessRoutes } from "./access.ts"
+import { authRoutes, currentData, currentUser, requireAuth, requirePermission } from "./auth.ts"
+import { record } from "./data/audit.ts"
 import { restoreSample } from "./data/samples.ts"
 import { orderRoutes } from "./orders.ts"
 import { paymentRoutes } from "./payments.ts"
+import { platformRoutes } from "./platform.ts"
 import { settingsRoutes } from "./settings.ts"
 import { Problem } from "./validate.ts"
 
@@ -17,20 +19,29 @@ app.use("/api", (_req, res, next) => {
 // Login is the one open route. logout and me carry their own requireAuth.
 app.use("/api/auth", express.json({ limit: "10kb" }), authRoutes)
 
-// Everything below needs a session. New routes belong after this line, with a requireRole where roles differ.
+// Platform administrators have their own accounts and sessions.
+app.use("/api/platform", platformRoutes, (_req, res) => {
+  res.status(404).json({ error: "No such route." })
+})
+
+// Everything below needs a company session. New routes belong after this line, with a requirePermission where roles differ.
 app.use("/api", requireAuth)
 
 app.use("/api/orders", orderRoutes)
-app.use("/api/settings", requireRole(canManage, "Only the owner or admin can manage company settings."), settingsRoutes)
+app.use("/api/settings", requirePermission("settings.manage", "Only the owner or admin can manage company settings."), settingsRoutes)
+app.use("/api/access", accessRoutes)
 // A read-only overview. Payments are recorded and voided under their order.
-app.use("/api/payments", requireRole(canOpenPayments, "Your role cannot open the payments page."), paymentRoutes)
+app.use("/api/payments", requirePermission("payments.view", "Your role cannot open the payments page."), paymentRoutes)
 
 // Restores the signed-in user's company, and only if it is a sample company.
-app.post("/api/db/reset", requireRole(canManage, "Only the owner or admin can restore the sample data."), async (_req, res) => {
-  if (!(await restoreSample(currentData(res).tenantId))) {
+app.post("/api/db/reset", requirePermission("system.reset", "Only the owner or admin can restore the sample data."), async (_req, res) => {
+  const data = currentData(res)
+  if (!(await restoreSample(data.tenantId))) {
     res.status(403).json({ error: "Only a sample company can be restored." })
     return
   }
+  // The log outlives a restore, and says that roles and users went back to the start.
+  await record(data, currentUser(res), { action: "Restored sample data", target: "Users, roles, permissions, and records" })
   res.json({ ok: true })
 })
 

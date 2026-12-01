@@ -4,7 +4,7 @@ import { formatDate, isOverdue, payLabel, payTone, STAGES, stageTone, shiftDate 
 import { explain } from "../../api.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
-import { canSeeMoney, canSell } from "../../shared/permissions.ts"
+import { can, isOwnOnly } from "../../shared/permissions.ts"
 import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
 import { Chip, Drawer, Field, Pill } from "../../components/ui.tsx"
 import type { LineDraft, PayState } from "../../types.ts"
@@ -20,7 +20,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
   const [open, setOpen] = useState(false)
   const { data, loadError, reload } = useResource<{ orders: OrderSummary[] }>("/orders")
   const { company, cash, today } = useCompany()
-  const showMoney = canSeeMoney(user.role)
+  const showMoney = can(user, "prices.view")
   const mine = base === "/portal"
   const orderPath = (id: string) => (mine ? `/portal/orders/${id}` : `${base}/orders/${id}`)
 
@@ -56,7 +56,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
           <h1>{mine ? "Your orders" : "Orders"}</h1>
           <p className="sub">{data ? `${visible.length} of ${orders.length} orders` : " "}</p>
         </div>
-        {canSell(user.role) ? <button type="button" className="btn primary" onClick={() => setOpen(true)}>New order</button> : null}
+        {can(user, "orders.create") ? <button type="button" className="btn primary" onClick={() => setOpen(true)}>New order</button> : null}
       </header>
 
       <div className="toolbar">
@@ -193,7 +193,7 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
       await request("POST", "/orders", {
         customerId,
         // The server assigns a sales executive's own orders to them.
-        salespersonId: user.role === "sales_executive" ? undefined : salespersonId,
+        salespersonId: isOwnOnly(user, "orders.create") ? undefined : salespersonId,
         deliveryDate,
         discount,
         instructions,
@@ -216,7 +216,7 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
             {customers.map((row) => <option key={row.id} value={row.id}>{row.company}</option>)}
           </select>
         </Field>
-        {user.role === "sales_executive" ? null : (
+        {isOwnOnly(user, "orders.create") ? null : (
           <Field label="Salesperson">
             <select value={salespersonId} onChange={(event) => setSalespersonId(event.target.value)}>
               {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}

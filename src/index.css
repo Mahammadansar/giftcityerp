@@ -346,3 +346,9 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* Access screen */
+.permissions { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 24px; }
+.permissions legend { font-weight: 600; padding: 0 0 6px; }
+.permission { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.permission select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: white; }

@@ -8,6 +8,7 @@ import {
 } from "../domain.ts"
 import { DEMO_USERS } from "./demo.ts"
 import { GIFT_CITY_SETTINGS } from "./giftcity.ts"
+import { templateUser } from "../shared/permissions.ts"
 import type { Activity, Customer, Db, Delivery, Expense, Order, OrderItem, Payment, Purchase, Quotation, StockItem, StockMove, Supplier, Task } from "../types.ts"
 
 const year = new Date().getFullYear()
@@ -289,7 +290,7 @@ export function seedDb(): Db {
     revision: 0,
     settings: structuredClone(GIFT_CITY_SETTINGS),
     numbers: {},
-    users: DEMO_USERS.map((user) => ({ ...user })),
+    users: DEMO_USERS.map(templateUser),
     customers,
     orders,
     quotations,

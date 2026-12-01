@@ -1,4 +1,5 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
+import type { Grants, PermissionKey, RoleKind, Scope } from "./permissions.ts"
 import type { Activity, Customer, Delivery, LineDraft, Order, OrderItem, Payment, PayState, User } from "../types.ts"
 
 export interface OrderMoney {
@@ -64,6 +65,44 @@ export interface OrderDetailView extends OrderBase {
   activity: Activity[]
   /** Why the order cannot move to the next stage yet, or "". */
   blocker: string
+}
+
+/** A user as shown on the access screen. */
+export type ManagedUser = Pick<User, "id" | "name" | "email" | "role" | "roleName" | "title" | "customerId" | "active">
+
+/** GET /api/access/users */
+export interface AccessUsers {
+  users: ManagedUser[]
+  roles: { id: string; name: string; kind: RoleKind }[]
+  customers: Pick<Customer, "id" | "company">[]
+}
+
+export interface PermissionRow {
+  key: PermissionKey
+  group: string
+  label: string
+  /** Can be limited to the person's own records. */
+  own: boolean
+  /** Set when a customer role may hold it. */
+  customer?: Scope
+  customerOnly: boolean
+}
+
+/** GET /api/access/roles */
+export interface AccessRoles {
+  roles: { id: string; name: string; kind: RoleKind; grants: Grants }[]
+  permissions: PermissionRow[]
+}
+
+/** A row of GET /api/access/activity. */
+export interface AuditEntry {
+  id: string
+  at: string
+  actor: string
+  action: string
+  target: string
+  oldValue: string
+  newValue: string
 }
 
 export interface OrderOptions {

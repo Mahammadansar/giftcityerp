@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { homeFor } from "../domain.ts"
-import { canDeliver, canOffice, canOpenPayments, canProduction } from "../shared/permissions.ts"
+import { can } from "../shared/permissions.ts"
 import { useDesk } from "../store.tsx"
 import { Mark } from "./ui.tsx"
 
@@ -19,19 +19,20 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
 
   if (!desk.user || !desk.company) return null
   const { user, company } = desk
-  if (portal === "office" && !canOffice(user.role)) return <Navigate to={homeFor(user)} replace />
-  if (portal === "production" && !canProduction(user.role)) return <Navigate to={homeFor(user)} replace />
-  if (portal === "customer" && user.role !== "customer") return <Navigate to={homeFor(user)} replace />
+  if (portal === "office" && !can(user, "office.access")) return <Navigate to={homeFor(user)} replace />
+  if (portal === "production" && !can(user, "production.access")) return <Navigate to={homeFor(user)} replace />
+  if (portal === "customer" && user.kind !== "customer") return <Navigate to={homeFor(user)} replace />
 
   const links = portal === "office"
     ? [
         { to: "/office/orders", label: "Orders", show: true },
-        { to: "/office/payments", label: "Payments", show: canOpenPayments(user.role) },
+        { to: "/office/payments", label: "Payments", show: can(user, "payments.view") },
+        { to: "/office/access", label: "Access", show: can(user, "users.manage") || can(user, "roles.manage") },
       ]
     : portal === "production"
       ? [
-          { to: "/production/orders", label: "Orders", show: user.role !== "delivery" },
-          { to: "/production/deliveries", label: "Deliveries", show: canDeliver(user.role) },
+          { to: "/production/orders", label: "Orders", show: can(user, "production.orders") },
+          { to: "/production/deliveries", label: "Deliveries", show: can(user, "delivery.manage") },
         ]
       : [{ to: "/portal", label: "Your orders", show: true }]
   const portalName = portal === "office" ? "Office" : portal === "production" ? "Production" : "Customer"
@@ -56,7 +57,7 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
         </nav>
         <div className="side-foot">
           <div>{company.address}</div>
-          {company.isSample && (user.role === "ceo" || user.role === "admin") && (
+          {company.isSample && can(user, "system.reset") && (
             <button
               type="button"
               className="btn ghost small"
@@ -75,7 +76,7 @@ export function Shell({ portal }: { portal: "office" | "production" | "customer"
       <div className="workspace">
         <header className="topbar">
           <button type="button" className="btn small menu-btn" onClick={() => setOpen((value) => !value)}>Menu</button>
-          {canOffice(user.role) && canProduction(user.role) ? (
+          {can(user, "office.access") && can(user, "production.access") ? (
             <div className="portal-switch">
               <NavLink to="/office" className={portal === "office" ? "on" : ""}>Office</NavLink>
               <NavLink to="/production" className={portal === "production" ? "on" : ""}>Production</NavLink>

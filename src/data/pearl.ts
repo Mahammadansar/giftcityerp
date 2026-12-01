@@ -1,6 +1,7 @@
 // A second, small sample company. It exists to show and test that companies cannot see each other.
 // Its order numbers start at 1, and it reuses the customer id "c-abc" on purpose.
 import { emptyQc, shiftDate, todayISO } from "../domain.ts"
+import { templateUser } from "../shared/permissions.ts"
 import { defaultSettings, type CompanySettings } from "../shared/settings.ts"
 import type { Customer, Db, Order, Payment } from "../types.ts"
 import { PEARL_USERS } from "./demo.ts"
@@ -58,7 +59,7 @@ export function pearlDb(): Db {
   ]
 
   return {
-    version: 2, revision: 0, settings: pearlSettings(), numbers: {}, users: PEARL_USERS.map((user) => ({ ...user })), customers, orders, payments,
+    version: 2, revision: 0, settings: pearlSettings(), numbers: {}, users: PEARL_USERS.map(templateUser), customers, orders, payments,
     quotations: [], deliveries: [], activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [],
   }
 }

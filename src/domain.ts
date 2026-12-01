@@ -10,8 +10,9 @@ import type {
   QcCheck,
   QcFlag,
   Quotation,
-  Role,
 } from "./types.ts"
+
+import { can } from "./shared/permissions.ts"
 
 export * from "./shared/permissions.ts"
 
@@ -55,20 +56,6 @@ export const ARTWORK_LABEL: Record<ArtworkStatus, string> = {
   in_review: "With the customer",
   approved: "Customer approved",
   locked: "Locked for production",
-}
-
-export const ROLE_LABEL: Record<Role, string> = {
-  ceo: "CEO / Owner",
-  admin: "Admin",
-  sales_manager: "Sales Manager",
-  sales_executive: "Sales Executive",
-  accountant: "Accountant",
-  production_manager: "Production Manager",
-  designer: "Designer",
-  production_staff: "Production Staff",
-  delivery: "Delivery Staff",
-  store_manager: "Store Manager",
-  customer: "Customer",
 }
 
 export const QC_ITEMS: { key: QcFlag; label: string }[] = [
@@ -273,7 +260,7 @@ export function machineStage(technique: string, manufacturing: string[]): ItemSt
 }
 
 export function salesPeople(db: Db) {
-  return db.users.filter((user) => user.role === "sales_manager" || user.role === "sales_executive")
+  return db.users.filter((user) => user.active && can(user, "orders.salesperson"))
 }
 
 export function advanceBlocker(order: Order, db: Db) {

@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto"
 import bcrypt from "bcrypt"
 import { Router, type CookieOptions, type Request, type RequestHandler, type Response } from "express"
-import type { Role, User } from "../src/types.ts"
+import { can, type PermissionKey } from "../src/shared/permissions.ts"
+import type { User } from "../src/types.ts"
 import { endSession as removeSession, findAccountByEmail, findSession, startSession, type Account } from "./data/accounts.ts"
 import { companyView } from "./data/settings.ts"
 import { tenantData, type TenantData } from "./data/tenant.ts"
@@ -29,7 +30,7 @@ async function endSession(req: Request) {
 
 /** Why this account may not use the app, or "". */
 function barred(account: Account) {
-  if (!account.active) return "This account is disabled. Ask your administrator."
+  if (!account.user.active) return "This account is disabled. Ask your administrator."
   if (account.tenant.status !== "active") return "This company's account is suspended."
   return ""
 }
@@ -58,6 +59,7 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
   }
   res.locals.user = account.user
   res.locals.data = tenantData(account.tenant.id)
+  res.locals.tokenHash = digest(token!)
   next()
 }
 
@@ -70,9 +72,15 @@ export function currentData(res: Response) {
   return res.locals.data as TenantData
 }
 
-export function requireRole(allowed: (role: Role) => boolean, message = "Your role cannot do that."): RequestHandler {
+export function currentTokenHash(res: Response) {
+  return res.locals.tokenHash as string
+}
+
+/** Refuses the request unless the person holds the permission, or one of them when several are given. */
+export function requirePermission(permission: PermissionKey | PermissionKey[], message = "Your role cannot do that."): RequestHandler {
+  const any = Array.isArray(permission) ? permission : [permission]
   return (_req, res, next) => {
-    if (!allowed(currentUser(res).role)) {
+    if (!any.some((key) => can(currentUser(res), key))) {
       res.status(403).json({ error: message })
       return
     }

@@ -141,6 +141,6 @@ export function useCompany() {
   return {
     company,
     cash: (value: number) => formatMoney(value, company.currency),
-    today: todayISO(new Date(), company.timezone),
+    today: todayISO(undefined, company.timezone),
   }
 }

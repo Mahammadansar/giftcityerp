@@ -4,9 +4,10 @@ import fs from "node:fs"
 import path from "node:path"
 import type Database from "better-sqlite3"
 import { GIFT_CITY_SETTINGS } from "../../src/data/giftcity.ts"
+import { PERMISSION_KEYS, ROLE_TEMPLATE, templateGrants } from "../../src/shared/permissions.ts"
 import { upgrade } from "../upgrade.ts"
 import { mentionsMoney } from "./money.ts"
-import { ROLE_TEMPLATE } from "./templates.ts"
+
 
 export const FIRST_TENANT = { id: "giftcity", name: "Gift City", slug: "gift-city", plan: "sample", status: "active", is_sample: 1 }
 
@@ -46,7 +47,13 @@ export function migrateToTenants(database: Database.Database, schema: string, ba
           .run({ ...FIRST_TENANT, created_at: new Date().toISOString() })
         database.prepare("INSERT INTO tenant_settings (tenant_id, data) VALUES (?, ?)").run(FIRST_TENANT.id, JSON.stringify(GIFT_CITY_SETTINGS))
         const addRole = database.prepare("INSERT INTO roles (tenant_id, id, name, kind) VALUES (?, ?, ?, ?)")
-        for (const role of ROLE_TEMPLATE) addRole.run(FIRST_TENANT.id, role.id, role.name, role.kind)
+        const addKey = database.prepare("INSERT INTO permissions (tenant_id, key) VALUES (?, ?)")
+        for (const key of PERMISSION_KEYS) addKey.run(FIRST_TENANT.id, key)
+        const grant = database.prepare("INSERT INTO role_permissions (tenant_id, role_id, permission, scope) VALUES (?, ?, ?, ?)")
+        for (const role of ROLE_TEMPLATE) {
+          addRole.run(FIRST_TENANT.id, role.id, role.name, role.kind)
+          for (const [permission, scope] of Object.entries(templateGrants(role.id))) grant.run(FIRST_TENANT.id, role.id, permission, scope)
+        }
 
         const count = (name: string) => (database.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get() as { n: number }).n
         for (const table of present) {

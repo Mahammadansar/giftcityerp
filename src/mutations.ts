@@ -1,16 +1,10 @@
 import {
   activeDelivery,
   advanceBlocker,
+  can,
   canAdvance,
-  canBuy,
-  canDeliver,
-  canExpense,
-  canQc,
-  canRecordPayment,
-  canVoidPayment,
-  canSell,
-  canSetArtwork,
-  canSetItemStage,
+  covers,
+  isOwnOnly,
   collected,
   formatDate,
   doneQc,
@@ -118,10 +112,10 @@ function replaceOrder(db: Db, order: Order) {
   return { ...db, orders: db.orders.map((row) => (row.id === order.id ? order : row)) }
 }
 
-function ownCustomer(db: Db, user: User, customerId: string): Customer | string {
+function ownCustomer(db: Db, user: User, customerId: string, permission: "orders.create" | "quotations.manage" | "quotations.convert"): Customer | string {
   const customer = db.customers.find((row) => row.id === customerId)
   if (!customer) return "Choose a customer."
-  if (user.role === "sales_executive" && customer.salespersonId !== user.id) {
+  if (!covers(user, permission, customer.salespersonId)) {
     return "That customer is on another salesperson's book."
   }
   return customer
@@ -146,12 +140,12 @@ function cleanLines(items: LineDraft[]): LineDraft[] | string {
 }
 
 export function addCustomer(db: Db, user: User, input: CustomerInput): Mutation {
-  if (!canSell(user.role)) return { error: "Your role cannot add customers." }
+  if (!can(user, "customers.create")) return { error: "Your role cannot add customers." }
   const company = input.company.trim()
   const contact = input.contact.trim()
   const phone = input.phone.trim()
   if (!company || !contact || !phone) return { error: "Company, contact, and phone are required." }
-  const salespersonId = user.role === "sales_executive" ? user.id : input.salespersonId || user.id
+  const salespersonId = isOwnOnly(user, "customers.create") ? user.id : input.salespersonId || user.id
   const customer = {
     id: uid("cus"),
     company,
@@ -166,15 +160,15 @@ export function addCustomer(db: Db, user: User, input: CustomerInput): Mutation 
 }
 
 export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
-  if (!canSell(user.role)) return { error: "Your role cannot write quotations." }
-  const owned = ownCustomer(db, user, input.customerId)
+  if (!can(user, "quotations.manage")) return { error: "Your role cannot write quotations." }
+  const owned = ownCustomer(db, user, input.customerId, "quotations.manage")
   if (typeof owned === "string") return { error: owned }
   const cleaned = cleanLines(input.items)
   if (typeof cleaned === "string") return { error: cleaned }
   const quote = {
     id: nextNumberedId(db, db.quotations.map((row) => row.id), db.settings.quotePrefix),
     customerId: owned.id,
-    salespersonId: user.role === "sales_executive" ? user.id : input.salespersonId || user.id,
+    salespersonId: isOwnOnly(user, "quotations.manage") ? user.id : input.salespersonId || user.id,
     createdAt: today(db),
     validUntil: input.validUntil || shiftDate(14, today(db)),
     status: "draft" as const,
@@ -187,24 +181,24 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
 }
 
 export function setQuoteStatus(db: Db, user: User, quoteId: string, status: QuoteStatus): Mutation {
-  if (!canSell(user.role)) return { error: "Your role cannot update quotations." }
+  if (!can(user, "quotations.manage")) return { error: "Your role cannot update quotations." }
   if (status === "converted") return { error: "Convert the quotation into an order instead." }
   const quote = db.quotations.find((row) => row.id === quoteId)
   if (!quote) return { error: "Quotation not found." }
   if (quote.status === "converted") return { error: "This quotation is already an order." }
-  const owned = ownCustomer(db, user, quote.customerId)
+  const owned = ownCustomer(db, user, quote.customerId, "quotations.manage")
   if (typeof owned === "string") return { error: owned }
   const next = { ...db, quotations: db.quotations.map((row) => (row.id === quoteId ? { ...row, status } : row)) }
   return { db: act(next, user, quoteId, `Quotation ${quoteId} marked ${status}.`) }
 }
 
 export function convertQuotation(db: Db, user: User, quoteId: string): Mutation {
-  if (!canSell(user.role)) return { error: "Your role cannot convert quotations." }
+  if (!can(user, "quotations.convert")) return { error: "Your role cannot convert quotations." }
   const quote = db.quotations.find((row) => row.id === quoteId)
   if (!quote) return { error: "Quotation not found." }
   if (quote.status === "converted") return { error: "This quotation is already an order." }
   if (quote.status !== "approved") return { error: "Approve the quotation before it becomes an order." }
-  const owned = ownCustomer(db, user, quote.customerId)
+  const owned = ownCustomer(db, user, quote.customerId, "quotations.convert")
   if (typeof owned === "string") return { error: owned }
   const orderId = nextNumberedId(db, db.orders.map((row) => row.id), db.settings.orderPrefix)
   const order: Order = {
@@ -232,8 +226,8 @@ export function convertQuotation(db: Db, user: User, quoteId: string): Mutation 
 }
 
 export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
-  if (!canSell(user.role)) return { error: "Your role cannot open orders." }
-  const owned = ownCustomer(db, user, input.customerId)
+  if (!can(user, "orders.create")) return { error: "Your role cannot open orders." }
+  const owned = ownCustomer(db, user, input.customerId, "orders.create")
   if (typeof owned === "string") return { error: owned }
   const cleaned = cleanLines(input.items)
   if (typeof cleaned === "string") return { error: cleaned }
@@ -241,7 +235,7 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
   const order: Order = {
     id: nextNumberedId(db, db.orders.map((row) => row.id), db.settings.orderPrefix),
     customerId: owned.id,
-    salespersonId: user.role === "sales_executive" ? user.id : input.salespersonId || user.id,
+    salespersonId: isOwnOnly(user, "orders.create") ? user.id : input.salespersonId || user.id,
     createdAt: today(db),
     deliveryDate: input.deliveryDate,
     deliveredOn: "",
@@ -272,10 +266,10 @@ const DETAIL_LABEL: Record<keyof OrderDetails, string> = {
 }
 
 export function updateOrderDetails(db: Db, user: User, orderId: string, input: OrderDetails): Mutation {
-  if (!canSell(user.role)) return { error: "Your role cannot edit order details." }
+  if (!can(user, "orders.edit")) return { error: "Your role cannot edit order details." }
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
-  if (user.role === "sales_executive" && order.salespersonId !== user.id) return { error: "This order is not on your book." }
+  if (!covers(user, "orders.edit", order.salespersonId)) return { error: "This order is not on your book." }
   if (order.stage === "delivered") return { error: "This order is delivered, so its details can no longer change." }
   const updated: Order = { ...order, ...input }
   updated.instructions = updated.instructions.trim()
@@ -297,10 +291,10 @@ export function updateOrderDetails(db: Db, user: User, orderId: string, input: O
 }
 
 export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
-  if (!canRecordPayment(user.role)) return { error: "Your role cannot record payments." }
+  if (!can(user, "payments.record")) return { error: "Your role cannot record payments." }
   const order = db.orders.find((row) => row.id === input.orderId)
   if (!order) return { error: "Order not found." }
-  if (user.role === "sales_executive" && order.salespersonId !== user.id) return { error: "This order is not on your book." }
+  if (!covers(user, "payments.record", order.salespersonId)) return { error: "This order is not on your book." }
   const amount = Number(input.amount)
   if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter a payment amount." }
   const due = pendingOf(db, order)
@@ -324,7 +318,7 @@ export function addPayment(db: Db, user: User, input: PaymentInput): Mutation {
 }
 
 export function voidPayment(db: Db, user: User, orderId: string, paymentId: string, reason: string): Mutation {
-  if (!canVoidPayment(user.role)) return { error: "Your role cannot void payments." }
+  if (!can(user, "payments.void")) return { error: "Your role cannot void payments." }
   const payment = db.payments.find((row) => row.id === paymentId && row.orderId === orderId)
   if (!payment) return { error: "Payment not found." }
   if (payment.voidedAt) return { error: "This payment is already void." }
@@ -336,19 +330,20 @@ export function voidPayment(db: Db, user: User, orderId: string, paymentId: stri
 }
 
 export function setArtwork(db: Db, user: User, orderId: string, status: ArtworkStatus, note?: string): Mutation {
-  if (!canSetArtwork(user.role)) return { error: "Your role cannot update artwork." }
-  if (user.role === "customer" && status !== "approved") return { error: "You can approve the artwork. The studio locks it after that." }
+  const customer = user.kind === "customer"
+  if (!can(user, customer ? "artwork.approve" : "artwork.edit")) return { error: "Your role cannot update artwork." }
+  if (customer && status !== "approved") return { error: "You can approve the artwork. The studio locks it after that." }
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
-  if (user.role === "sales_executive" && order.salespersonId !== user.id) return { error: "This order is not on your book." }
-  if (user.role === "customer" && order.customerId !== user.customerId) return { error: "This order belongs to another company." }
-  if (user.role === "customer" && (order.artworkStatus === "locked" || order.artworkStatus === "approved")) {
+  if (!customer && !covers(user, "artwork.edit", order.salespersonId)) return { error: "This order is not on your book." }
+  if (customer && order.customerId !== user.customerId) return { error: "This order belongs to another company." }
+  if (customer && (order.artworkStatus === "locked" || order.artworkStatus === "approved")) {
     return { error: "This artwork is already approved." }
   }
   if (status === "locked" && order.artworkStatus !== "approved" && order.artworkStatus !== "locked") {
     return { error: "The customer has to approve the artwork before it is locked." }
   }
-  if ((user.role === "sales_executive" || user.role === "sales_manager") && status === "locked") {
+  if (!customer && status === "locked" && !can(user, "artwork.lock")) {
     return { error: "The studio locks artwork after the customer approves it." }
   }
   const updated: Order = {
@@ -360,12 +355,14 @@ export function setArtwork(db: Db, user: User, orderId: string, status: ArtworkS
 }
 
 export function setItemStage(db: Db, user: User, orderId: string, itemId: string, stage: ItemStage): Mutation {
-  if (!canSetItemStage(user.role)) return { error: "Your role cannot update product progress." }
+  const designs = can(user, "items.stage.design")
+  const produces = can(user, "items.stage.production")
+  if (!designs && !produces) return { error: "Your role cannot update product progress." }
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
-  if (user.role === "designer" && stage !== "design" && stage !== "pending") {
-    return { error: "Designers hand the line back once it leaves the studio." }
-  }
+  const inDesign = stage === "design" || stage === "pending"
+  if (!inDesign && !produces) return { error: "Designers hand the line back once it leaves the studio." }
+  if (inDesign && !designs) return { error: "Your role cannot update product progress." }
   const item = order.items.find((row) => row.id === itemId)
   if (!item) return { error: "Product line not found." }
   const updated: Order = { ...order, items: order.items.map((row) => (row.id === itemId ? { ...row, stage } : row)) }
@@ -373,7 +370,7 @@ export function setItemStage(db: Db, user: User, orderId: string, itemId: string
 }
 
 export function toggleQc(db: Db, user: User, orderId: string, flag: QcFlag): Mutation {
-  if (!canQc(user.role)) return { error: "A production supervisor has to sign the quality check." }
+  if (!can(user, "qc.sign")) return { error: "A production supervisor has to sign the quality check." }
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
   const qc = { ...order.qc, [flag]: !order.qc[flag] }
@@ -390,7 +387,7 @@ export function toggleQc(db: Db, user: User, orderId: string, flag: QcFlag): Mut
 export function advanceOrder(db: Db, user: User, orderId: string): Mutation {
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
-  if (!canAdvance(user.role, order.stage)) return { error: "Your role cannot move this stage." }
+  if (!canAdvance(user, order.stage) && order.stage !== "delivered") return { error: "Your role cannot move this stage." }
   const blocker = advanceBlocker(order, db)
   if (blocker) return { error: blocker }
   const upcoming = nextStage(order.stage)
@@ -433,7 +430,7 @@ export function advanceOrder(db: Db, user: User, orderId: string): Mutation {
 }
 
 export function overrideStage(db: Db, user: User, orderId: string, stage: OrderStage): Mutation {
-  if (user.role !== "ceo" && user.role !== "admin") return { error: "Only the owner or admin can jump a stage." }
+  if (!can(user, "orders.override")) return { error: "Only the owner or admin can jump a stage." }
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
   const updated: Order = {
@@ -446,7 +443,7 @@ export function overrideStage(db: Db, user: User, orderId: string, stage: OrderS
 }
 
 export function saveDelivery(db: Db, user: User, input: DeliveryInput): Mutation {
-  if (!canDeliver(user.role)) return { error: "Your role cannot schedule deliveries." }
+  if (!can(user, "delivery.manage")) return { error: "Your role cannot schedule deliveries." }
   const order = db.orders.find((row) => row.id === input.orderId)
   if (!order) return { error: "Order not found." }
   if (!input.driver.trim()) return { error: "Enter the driver." }
@@ -472,7 +469,7 @@ export function saveDelivery(db: Db, user: User, input: DeliveryInput): Mutation
 }
 
 export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutation {
-  if (!canDeliver(user.role)) return { error: "Your role cannot confirm delivery." }
+  if (!can(user, "delivery.manage")) return { error: "Your role cannot confirm delivery." }
   const order = db.orders.find((row) => row.id === input.orderId)
   if (!order) return { error: "Order not found." }
   if (order.stage !== "ready" && order.stage !== "out_for_delivery") {
@@ -502,7 +499,7 @@ export function confirmDelivery(db: Db, user: User, input: DeliveryInput): Mutat
 }
 
 export function recordDamage(db: Db, user: User, stockId: string, qty: number, note: string): Mutation {
-  if (!canBuy(user.role)) return { error: "Your role cannot adjust stock." }
+  if (!can(user, "stock.edit")) return { error: "Your role cannot adjust stock." }
   const stock = db.stocks.find((item) => item.id === stockId)
   if (!stock) return { error: "Material not found." }
   const amount = Number(qty)
@@ -514,7 +511,7 @@ export function recordDamage(db: Db, user: User, stockId: string, qty: number, n
 }
 
 export function addPurchase(db: Db, user: User, input: { supplierId: string; stockId: string; qty: number; unitCost: number; expectedOn: string; note: string }): Mutation {
-  if (!canBuy(user.role)) return { error: "Your role cannot raise a purchase." }
+  if (!can(user, "purchases.manage")) return { error: "Your role cannot raise a purchase." }
   const supplier = db.suppliers.find((row) => row.id === input.supplierId)
   const stock = db.stocks.find((row) => row.id === input.stockId)
   if (!supplier || !stock) return { error: "Choose a supplier and a material." }
@@ -535,7 +532,7 @@ export function addPurchase(db: Db, user: User, input: { supplierId: string; sto
 }
 
 export function receivePurchase(db: Db, user: User, purchaseId: string): Mutation {
-  if (!canBuy(user.role)) return { error: "Your role cannot receive goods." }
+  if (!can(user, "purchases.manage")) return { error: "Your role cannot receive goods." }
   const purchase = db.purchases.find((row) => row.id === purchaseId)
   if (!purchase) return { error: "Purchase not found." }
   if (purchase.status !== "sent") return { error: "This purchase is already closed." }
@@ -568,7 +565,7 @@ export function receivePurchase(db: Db, user: User, purchaseId: string): Mutatio
 }
 
 export function addExpense(db: Db, user: User, input: { category: ExpenseCategory; amount: number; date: string; note: string; orderId: string }): Mutation {
-  if (!canExpense(user.role)) return { error: "Your role cannot record expenses." }
+  if (!can(user, "expenses.record")) return { error: "Your role cannot record expenses." }
   if (input.category === "supplier") return { error: "Supplier invoices are recorded when a purchase is received." }
   const amount = Number(input.amount)
   if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter the amount." }
@@ -588,7 +585,7 @@ export function addExpense(db: Db, user: User, input: { category: ExpenseCategor
 }
 
 export function addTask(db: Db, user: User, input: { title: string; assigneeId: string; orderId: string; due: string }): Mutation {
-  if (user.role === "customer") return { error: "Customers cannot assign workshop tasks." }
+  if (!can(user, "tasks.create")) return { error: "Your role cannot assign workshop tasks." }
   const title = input.title.trim()
   if (!title) return { error: "Describe the task." }
   if (!db.users.some((row) => row.id === input.assigneeId)) return { error: "Choose who will do it." }
@@ -607,9 +604,7 @@ export function addTask(db: Db, user: User, input: { title: string; assigneeId: 
 export function setTaskStatus(db: Db, user: User, taskId: string, status: Task["status"]): Mutation {
   const task = db.tasks.find((row) => row.id === taskId)
   if (!task) return { error: "Task not found." }
-  const mine = task.assigneeId === user.id
-  const desk = user.role === "ceo" || user.role === "admin" || user.role === "production_manager" || user.role === "store_manager"
-  if (!mine && !desk) return { error: "Only the assignee or a manager can update this task." }
+  if (!covers(user, "tasks.update", task.assigneeId)) return { error: "Only the assignee or a manager can update this task." }
   const tasks = db.tasks.map((row) => (row.id === taskId ? { ...row, status } : row))
   return { db: act({ ...db, tasks }, user, task.orderId || task.id, `${task.title} is ${status}.`) }
 }

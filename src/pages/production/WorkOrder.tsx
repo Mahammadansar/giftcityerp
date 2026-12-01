@@ -8,7 +8,7 @@ import {
   QC_ITEMS,
   qcPassed,
 } from "../../domain.ts"
-import { canOffice, canQc } from "../../shared/permissions.ts"
+import { can } from "../../shared/permissions.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
 import { Field, ProductTrack } from "../../components/ui.tsx"
@@ -39,7 +39,7 @@ function Job({ id }: { id: string }) {
           <h1>{order.id}</h1>
           <p className="sub">{order.customer?.company} · deliver {formatDate(order.deliveryDate)} · {order.productionTeam}</p>
         </div>
-        {canOffice(user.role) ? <Link className="btn" to={`/office/orders/${order.id}`}>Open in the office</Link> : null}
+        {can(user, "office.access") ? <Link className="btn" to={`/office/orders/${order.id}`}>Open in the office</Link> : null}
       </header>
       {order.deliveryDate < today && order.stage !== "delivered" ? <p className="banner">This job is past its delivery date.</p> : null}
       <article className="card stack">
@@ -79,7 +79,7 @@ function Job({ id }: { id: string }) {
           <div className="checks">
             {QC_ITEMS.map((item) => (
               <label key={item.key}>
-                <input type="checkbox" checked={order.qc[item.key]} disabled={!canQc(user.role) || busy} onChange={() => void send("", { qc: { [item.key]: !order.qc[item.key] } })} />
+                <input type="checkbox" checked={order.qc[item.key]} disabled={!can(user, "qc.sign") || busy} onChange={() => void send("", { qc: { [item.key]: !order.qc[item.key] } })} />
                 {item.label}
               </label>
             ))}

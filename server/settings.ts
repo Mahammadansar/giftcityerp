@@ -23,7 +23,7 @@ function names(value: unknown, label: string, min: number) {
 }
 
 /** Money is stored in hundredths, so only currencies with two decimal places fit. */
-function currencyCode(value: unknown) {
+export function currencyCode(value: unknown) {
   const code = required(value, "Currency", 3).toUpperCase()
   if (!Intl.supportedValuesOf("currency").includes(code)) fail("Use a three-letter currency code, such as QAR.")
   if (new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits !== 2) {

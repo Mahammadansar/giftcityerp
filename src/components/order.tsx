@@ -2,12 +2,12 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { ARTWORK_LABEL, formatDate, formatWhen, STAGES } from "../domain.ts"
-import { canAdvance, canDeliver, canManage, canProduction, canRecordPayment } from "../shared/permissions.ts"
+import { can, canAdvance } from "../shared/permissions.ts"
 import type { OrderDetailView } from "../shared/api.ts"
 import { useCompany, useUser } from "../store.tsx"
 import type { useOrder } from "../useResource.ts"
 import { Field, Pill, ProductTrack } from "./ui.tsx"
-import type { OrderStage, PayMethod, Role } from "../types.ts"
+import type { OrderStage, PayMethod, User } from "../types.ts"
 
 type Actions = Pick<ReturnType<typeof useOrder>, "busy" | "error" | "failed" | "send">
 
@@ -36,10 +36,10 @@ export function StageTimeline({ stage }: { stage: OrderStage }) {
 }
 
 /** Where a blocker gets cleared, when this person can go there. */
-function fixLink(stage: OrderStage, role: Role, id: string, onFloor: boolean) {
-  if ((stage === "ready" || stage === "out_for_delivery") && canDeliver(role)) return { to: "/production/deliveries", label: "Open deliveries" }
+function fixLink(stage: OrderStage, user: User, id: string, onFloor: boolean) {
+  if ((stage === "ready" || stage === "out_for_delivery") && can(user, "delivery.manage")) return { to: "/production/deliveries", label: "Open deliveries" }
   const onWorkOrder = stage === "design" || stage === "artwork_approved" || stage === "qc" || stage === "packing"
-  if (onWorkOrder && !onFloor && canProduction(role)) return { to: `/production/orders/${id}`, label: "Open the work order" }
+  if (onWorkOrder && !onFloor && can(user, "production.access")) return { to: `/production/orders/${id}`, label: "Open the work order" }
   return null
 }
 
@@ -54,8 +54,8 @@ export function NextStep({ order, actions, onFloor = false }: { order: OrderDeta
       </div>
     )
   }
-  const allowed = canAdvance(user.role, stage)
-  const link = blocker ? fixLink(stage, user.role, order.id, onFloor) : null
+  const allowed = canAdvance(user, stage)
+  const link = blocker ? fixLink(stage, user, order.id, onFloor) : null
   return (
     // On a phone the stylesheet lifts this above the tall timeline.
     <div className="next-step">
@@ -76,7 +76,7 @@ export function NextStep({ order, actions, onFloor = false }: { order: OrderDeta
 export function StageOverride({ order, actions }: { order: OrderDetailView; actions: Actions }) {
   const { user, company } = useUser()
   const [picked, setPicked] = useState<OrderStage | "">("")
-  if (!canManage(user.role)) return null
+  if (!can(user, "orders.override")) return null
   const stage = picked || order.stage
   return (
     <div className="override">
@@ -126,7 +126,7 @@ export function PaymentsCard({ order, actions }: { order: OrderDetailView; actio
   const { company, cash } = useCompany()
   const [method, setMethod] = useState<PayMethod>(company.paymentMethods[0] ?? "")
   const [note, setNote] = useState("")
-  const canPay = actions && canRecordPayment(user.role) && order.payStatus !== "paid" && (order.money?.pending ?? 0) > 0
+  const canPay = actions && can(user, "payments.record") && order.payStatus !== "paid" && (order.money?.pending ?? 0) > 0
 
   async function save() {
     if (await actions?.send("payments", { amount: Number(amount), method, note })) {
@@ -208,7 +208,7 @@ export function DeliveryCard({ order }: { order: OrderDetailView }) {
         </dl>
       ) : <p className="empty">No delivery arranged yet.</p>}
       {delivery?.proofPhoto ? <img className="photo-proof" src={delivery.proofPhoto} alt="Proof of delivery" /> : null}
-      {open && canDeliver(user.role) ? <Link className="btn" to="/production/deliveries">Manage delivery</Link> : null}
+      {open && can(user, "delivery.manage") ? <Link className="btn" to="/production/deliveries">Manage delivery</Link> : null}
     </article>
   )
 }

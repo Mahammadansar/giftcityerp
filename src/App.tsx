@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom"
 import { Shell } from "./components/Shell.tsx"
-import { homeFor } from "./domain.ts"
+import { can, homeFor } from "./shared/permissions.ts"
 import { Login } from "./pages/Login.tsx"
+import { NoAccess } from "./pages/NoAccess.tsx"
+import { Access } from "./pages/office/Access.tsx"
 import { OrderDetail } from "./pages/office/OrderDetail.tsx"
 import { Orders } from "./pages/office/Orders.tsx"
 import { Payments } from "./pages/office/Payments.tsx"
@@ -28,6 +30,7 @@ export default function App() {
         <Route path="orders" element={<Orders base="/office" />} />
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="payments" element={<Payments />} />
+        <Route path="access" element={<Access />} />
       </Route>
       <Route path="/production" element={user ? <Shell portal="production" /> : <Navigate to="/login" replace />}>
         <Route index element={<ProductionHome />} />
@@ -39,6 +42,7 @@ export default function App() {
         <Route index element={<Orders base="/portal" />} />
         <Route path="orders/:id" element={<PortalOrder />} />
       </Route>
+      <Route path="/no-access" element={user ? <NoAccess /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to={user ? homeFor(user) : "/login"} replace />} />
     </Routes>
   )
@@ -46,5 +50,5 @@ export default function App() {
 
 function ProductionHome() {
   const { user } = useDesk()
-  return <Navigate to={user?.role === "delivery" ? "/production/deliveries" : "/production/orders"} replace />
+  return <Navigate to={user && !can(user, "production.orders") ? "/production/deliveries" : "/production/orders"} replace />
 }

@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Link, Navigate } from "react-router-dom"
 import { formatDate, formatWhen } from "../../domain.ts"
-import { canDeliver } from "../../shared/permissions.ts"
+import { can } from "../../shared/permissions.ts"
 import type { OrderDetailView, OrderSummary } from "../../shared/api.ts"
 import { useUser } from "../../store.tsx"
 import { useOrder, useResource } from "../../useResource.ts"
@@ -9,7 +9,7 @@ import { Field } from "../../components/ui.tsx"
 
 export function Deliveries() {
   const { user } = useUser()
-  if (!canDeliver(user.role)) return <Navigate to="/production" replace />
+  if (!can(user, "delivery.manage")) return <Navigate to="/production" replace />
   return <DeliveryDesk />
 }
 
@@ -80,7 +80,7 @@ interface RunInput {
 function RunForm({ order, error, busy, save }: { order: OrderDetailView; error: string; busy: boolean; save: (closeJob: boolean, body: RunInput) => Promise<void> }) {
   const { user, company } = useUser()
   const { customer, delivery: current } = order
-  const [driver, setDriver] = useState(current?.driver || (user.role === "delivery" ? user.name : ""))
+  const [driver, setDriver] = useState(current?.driver || (can(user, "production.orders") ? "" : user.name))
   const [contact, setContact] = useState(current?.contact || customer?.contact || "")
   const [phone, setPhone] = useState(current?.phone || customer?.phone || "")
   const [packages, setPackages] = useState(current?.packages || 1)

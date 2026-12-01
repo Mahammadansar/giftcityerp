@@ -10,7 +10,6 @@ import {
   payState,
   pendingOf,
   QC_ITEMS,
-  ROLE_LABEL,
   salesPeople,
   STAGES,
   todayISO,
@@ -32,11 +31,11 @@ import {
   type Mutation,
   type OrderInput,
 } from "../src/mutations.ts"
-import { canAdvance, canDeliver, canManage, canQc, canRecordPayment, canSeeMoney, canSeePrices, canSell, canSetArtwork, canSetItemStage, canVoidPayment, scopeCustomers, scopeOrders, scopeQuotes } from "../src/shared/permissions.ts"
+import { can, canAdvance, covers, scopeCustomers, scopeOrders, scopeQuotes, type PermissionKey } from "../src/shared/permissions.ts"
 import type { OrderDetailView, OrderOptions, OrderSummary } from "../src/shared/api.ts"
 import type { CompanySettings } from "../src/shared/settings.ts"
 import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/types.ts"
-import { currentData, currentUser, requireRole } from "./auth.ts"
+import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { activityFor, loadBooks, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./data/books.ts"
 import type { TenantData } from "./data/tenant.ts"
 import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
@@ -56,8 +55,8 @@ function findOrder(db: Db, user: User, id: string) {
 
 /** What one order looks like to one user. Money is worked out here from the full books, then removed by role. */
 function present(db: Db, user: User, order: Order) {
-  const showMoney = canSeeMoney(user.role)
-  const showCost = canSeePrices(user.role)
+  const showMoney = can(user, "prices.view")
+  const showCost = can(user, "cost.view")
   const sums = orderMoney(order)
   const customer = db.customers.find((row) => row.id === order.customerId)
   const salesperson = db.users.find((row) => row.id === order.salespersonId)
@@ -82,7 +81,7 @@ function present(db: Db, user: User, order: Order) {
     items: items.map(({ unitCost, unitPrice, shortage, ...item }) => ({
       ...item,
       // Stock shortages are an internal note.
-      shortage: user.role === "customer" ? "" : shortage,
+      shortage: user.kind === "customer" ? "" : shortage,
       ...(showMoney ? { unitPrice } : {}),
       ...(showCost ? { unitCost } : {}),
     })),
@@ -102,19 +101,19 @@ function summary(db: Db, user: User, order: Order): OrderSummary {
 function paymentsFor(db: Db, user: User, orderId: string): Payment[] {
   return db.payments
     .filter((payment) => payment.orderId === orderId)
-    .map((payment) => (user.role === "customer" && payment.voidedAt ? { ...payment, recordedBy: "", voidedBy: undefined, voidReason: undefined } : payment))
+    .map((payment) => (user.kind === "customer" && payment.voidedAt ? { ...payment, recordedBy: "", voidedBy: undefined, voidReason: undefined } : payment))
 }
 
 async function detail(data: TenantData, db: Db, user: User, order: Order): Promise<OrderDetailView> {
-  const showMoney = canSeeMoney(user.role)
+  const showMoney = can(user, "prices.view")
   return {
     ...present(db, user, order),
     payments: showMoney ? paymentsFor(db, user, order.id) : [],
     delivery: deliveryOf(db, order.id) ?? null,
     // The activity log names staff and internal steps, so customers do not receive it.
-    activity: user.role === "customer" ? [] : await activityFor(data, order.id, showMoney),
+    activity: user.kind === "customer" ? [] : await activityFor(data, order.id, showMoney),
     // Blockers are internal instructions to staff.
-    blocker: order.stage === "delivered" || user.role === "customer" ? "" : advanceBlocker(order, db),
+    blocker: order.stage === "delivered" || user.kind === "customer" ? "" : advanceBlocker(order, db),
   }
 }
 
@@ -282,15 +281,15 @@ function checkPatchRoles(user: User, patch: ReturnType<typeof readPatch>) {
     throw new Problem(403, message)
   }
   const artwork = patch.artworkStatus !== undefined || patch.artworkNote !== undefined
-  if (user.role === "customer") {
+  if (user.kind === "customer") {
     const approvalOnly = patch.artworkStatus === "approved" && patch.artworkNote === undefined && !patch.delivery && !patch.items.length && !patch.qc.length && !Object.keys(patch.details).length
     if (!approvalOnly) deny("Your account can only approve artwork.")
   }
-  if (Object.keys(patch.details).length && !canSell(user.role)) deny("Your role cannot edit order details.")
-  if (artwork && !canSetArtwork(user.role)) deny("Your role cannot update artwork.")
-  if (patch.items.length && !canSetItemStage(user.role)) deny("Your role cannot update product progress.")
-  if (patch.qc.length && !canQc(user.role)) deny("A production supervisor has to sign the quality check.")
-  if (patch.delivery && !canDeliver(user.role)) deny("Your role cannot schedule deliveries.")
+  if (Object.keys(patch.details).length && !can(user, "orders.edit")) deny("Your role cannot edit order details.")
+  if (artwork && !can(user, user.kind === "customer" ? "artwork.approve" : "artwork.edit")) deny("Your role cannot update artwork.")
+  if (patch.items.length && !can(user, "items.stage.design") && !can(user, "items.stage.production")) deny("Your role cannot update product progress.")
+  if (patch.qc.length && !can(user, "qc.sign")) deny("A production supervisor has to sign the quality check.")
+  if (patch.delivery && !can(user, "delivery.manage")) deny("Your role cannot schedule deliveries.")
 }
 
 function applyPatch(start: Db, user: User, id: string, patch: ReturnType<typeof readPatch>) {
@@ -331,7 +330,7 @@ orderRoutes.use(express.json({ limit: "25mb" }))
 orderRoutes.get("/", async (req, res) => {
   const user = currentUser(res)
   const filters = readFilters(req.query)
-  if (filters.payment && !canSeeMoney(user.role)) throw new Problem(403, "Your role cannot filter by payment status.")
+  if (filters.payment && !can(user, "prices.view")) throw new Problem(403, "Your role cannot filter by payment status.")
   const db = await loadBooks(currentData(res))
   const orders = scopeOrders(db, user)
     .filter((order) => {
@@ -349,7 +348,7 @@ orderRoutes.get("/", async (req, res) => {
 })
 
 /** What the new-order form needs. Registered before /:id. */
-orderRoutes.get("/options", requireRole(canSell, "Your role cannot open orders."), async (_req, res) => {
+orderRoutes.get("/options", requirePermission("orders.create", "Your role cannot open orders."), async (_req, res) => {
   const db = await loadBooks(currentData(res))
   const options: OrderOptions = {
     customers: scopeCustomers(db, currentUser(res)).map(({ id, company, address }) => ({ id, company, address })),
@@ -359,19 +358,19 @@ orderRoutes.get("/options", requireRole(canSell, "Your role cannot open orders."
   res.json(options)
 })
 
-orderRoutes.post("/", requireRole(canSell, "Your role cannot open orders."), async (req, res) => {
+orderRoutes.post("/", requirePermission("orders.create", "Your role cannot open orders."), async (req, res) => {
   const user = currentUser(res)
   const input = readNewOrder(req.body)
   const created = await change(res, (before) => {
     const chosen = input.salespersonId
-    if (chosen && chosen !== user.id && !before.users.some((row) => row.id === chosen && canSell(row.role))) fail("Choose a salesperson from the sales team.")
+    if (chosen && chosen !== user.id && !before.users.some((row) => row.id === chosen && row.active && can(row, "orders.create"))) fail("Choose a salesperson from the sales team.")
     const db = apply(addOrder(before, user, { ...input, vatRate: input.vatRate ?? before.settings.vatRate }))
     return { db, orderId: db.orders[0]!.id }
   })
   res.status(201).json({ order: created })
 })
 
-orderRoutes.post("/from-quotation/:quoteId", requireRole(canSell, "Your role cannot convert quotations."), async (req, res) => {
+orderRoutes.post("/from-quotation/:quoteId", requirePermission("quotations.convert", "Your role cannot convert quotations."), async (req, res) => {
   const user = currentUser(res)
   const quoteId = String(req.params.quoteId)
   const created = await change(res, (before) => {
@@ -410,8 +409,8 @@ orderRoutes.post("/:id/advance", async (req, res) => {
     const { from } = object(req.body ?? {}, "The request", ["from"])
     if (from !== undefined && from !== order.stage) throw new Problem(409, `This order is now at "${before.settings.stages[order.stage].label}". Check it and try again.`)
     if (order.stage === "delivered") throw new Problem(409, "This order is already delivered.")
-    if (!canAdvance(user.role, order.stage)) {
-      throw new Problem(403, `Your role (${ROLE_LABEL[user.role]}) cannot move an order on from "${before.settings.stages[order.stage].label}".`)
+    if (!canAdvance(user, order.stage) || !covers(user, `orders.advance.${order.stage}` as PermissionKey, order.salespersonId)) {
+      throw new Problem(403, `Your role (${user.roleName}) cannot move an order on from "${before.settings.stages[order.stage].label}".`)
     }
     const blocker = advanceBlocker(order, before)
     if (blocker) throw new Problem(409, blocker)
@@ -420,7 +419,7 @@ orderRoutes.post("/:id/advance", async (req, res) => {
   res.json({ order: updated })
 })
 
-orderRoutes.post("/:id/override-stage", requireRole(canManage, "Only the owner or admin can jump a stage."), async (req, res) => {
+orderRoutes.post("/:id/override-stage", requirePermission("orders.override", "Only the owner or admin can jump a stage."), async (req, res) => {
   const user = currentUser(res)
   const id = String(req.params.id)
   const updated = await change(res, (before) => {
@@ -437,7 +436,7 @@ orderRoutes.post("/:id/payments", async (req, res) => {
   const id = String(req.params.id)
   const updated = await change(res, (before) => {
     findOrder(before, user, id)
-    if (!canRecordPayment(user.role)) throw new Problem(403, "Your role cannot record payments.")
+    if (!can(user, "payments.record")) throw new Problem(403, "Your role cannot record payments.")
     return { db: apply(addPayment(before, user, { orderId: id, ...readPayment(req.body, before.settings) })), orderId: id }
   })
   res.status(201).json({ order: updated })
@@ -449,7 +448,7 @@ orderRoutes.post("/:id/payments/:paymentId/void", async (req, res) => {
   const paymentId = String(req.params.paymentId)
   const updated = await change(res, (before) => {
     findOrder(before, user, id)
-    if (!canVoidPayment(user.role)) throw new Problem(403, "Your role cannot void payments.")
+    if (!can(user, "payments.void")) throw new Problem(403, "Your role cannot void payments.")
     const input = object(req.body, "The void", ["reason"])
     if (!before.payments.some((payment) => payment.id === paymentId && payment.orderId === id)) throw new Problem(404, "Payment not found.")
     return { db: apply(voidPayment(before, user, id, paymentId, text(input.reason ?? "", "Reason", 500))), orderId: id }
@@ -463,7 +462,7 @@ orderRoutes.post("/:id/deliver", async (req, res) => {
   const id = String(req.params.id)
   const updated = await change(res, (before) => {
     const order = findOrder(before, user, id)
-    if (!canDeliver(user.role)) throw new Problem(403, "Your role cannot confirm delivery.")
+    if (!can(user, "delivery.manage")) throw new Problem(403, "Your role cannot confirm delivery.")
     const sent = readDelivery(req.body, "The delivery")
     return { db: apply(confirmDelivery(before, user, deliveryInput(before, order, sent))), orderId: id }
   })

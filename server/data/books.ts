@@ -1,9 +1,10 @@
 // The one place that translates between rows (minor units, NULL, snake_case) and the app's types.
 // Every function takes a tenant handle, so nothing here can reach another company's rows.
-import type { Activity, Customer, Db, Delivery, LineDraft, Order, OrderItem, Payment, Quotation, User } from "../../src/types.ts"
+import type { Activity, Customer, Db, Delivery, LineDraft, Order, OrderItem, Payment, Quotation } from "../../src/types.ts"
 import { DB_VERSION } from "../../src/domain.ts"
 import type { Row } from "./driver.ts"
 import { mentionsMoney } from "./money.ts"
+import { loadUsers } from "./roles.ts"
 import { loadSettings } from "./settings.ts"
 import { nextSeq, type Fields, type TenantData } from "./tenant.ts"
 
@@ -71,11 +72,6 @@ export async function activityFor(data: TenantData, entityId: string, includeMon
 const amount = (value: number) => value / 100
 const text = (value: string | null) => value ?? ""
 
-/** Fields are named one by one so password_hash cannot leave with a user. */
-export function asUser(row: Row): User {
-  return { id: row.id, name: row.name, email: row.email, role: row.role, title: row.title, ...(row.customer_id ? { customerId: row.customer_id } : {}) }
-}
-
 function grouped<T>(list: Row[], key: string, map: (row: Row) => T) {
   const groups = new Map<string, T[]>()
   for (const row of list) {
@@ -94,7 +90,7 @@ const line = (row: Row): LineDraft => ({ name: row.name, category: row.category,
  * are empty, and activities start empty so that whatever a mutation adds is exactly what is new.
  */
 export async function loadBooks(data: TenantData): Promise<Db> {
-  const users = (await data.find("users")).map(asUser)
+  const users = await loadUsers(data)
   const customers: Customer[] = (await data.find("customers")).map((row) => ({ id: row.id, company: row.company, contact: row.contact, phone: row.phone, email: row.email, address: row.address, sector: row.sector, salespersonId: row.salesperson_id }))
 
   const orderItems = grouped(await data.find("order_items", {}, ["order_id", "position"]), "order_id", (row): OrderItem => ({ id: row.id, ...line(row), stage: row.stage, shortage: row.shortage }))
