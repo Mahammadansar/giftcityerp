@@ -44,7 +44,7 @@ function CustomerOrder({ id }: { id: string }) {
           <DeliveryCard order={order} />
         </div>
         <div className="stack">
-          {order.money ? <article className="card"><MoneyCard order={order} /></article> : null}
+          {order.money && order.payStatus ? <article className="card"><MoneyCard order={order} /></article> : null}
           {can(user, "prices.view") ? <PaymentsCard order={order} /> : null}
         </div>
       </section>

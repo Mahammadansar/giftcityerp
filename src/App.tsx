@@ -9,6 +9,7 @@ import { Access } from "./pages/office/Access.tsx"
 import { OrderDetail } from "./pages/office/OrderDetail.tsx"
 import { Orders } from "./pages/office/Orders.tsx"
 import { Payments } from "./pages/office/Payments.tsx"
+import { Stock } from "./pages/office/Stock.tsx"
 import { PortalOrder } from "./pages/portal/Order.tsx"
 import { Deliveries } from "./pages/production/Deliveries.tsx"
 import { WorkOrder } from "./pages/production/WorkOrder.tsx"
@@ -36,6 +37,7 @@ export default function App() {
         <Route path="/office/orders" element={<Orders base="/office" />} />
         <Route path="/office/orders/:id" element={<OrderDetail />} />
         <Route path="/office/payments" element={<Payments />} />
+        <Route path="/office/stock" element={<Stock />} />
         <Route path="/office/access" element={<Access />} />
         <Route path="/production" element={<ProductionIndex />} />
         <Route path="/production/orders" element={<Orders base="/production" />} />

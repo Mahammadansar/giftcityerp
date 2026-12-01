@@ -2,11 +2,10 @@
 import { useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { formatWhen } from "../../domain.ts"
-import { explain } from "../../api.ts"
 import { can, type PermissionKey, type Scope } from "../../shared/permissions.ts"
 import type { AccessRoles, AccessUsers, AuditEntry, ManagedUser, PermissionRow } from "../../shared/api.ts"
 import { useUser } from "../../store.tsx"
-import { useResource } from "../../useResource.ts"
+import { useResource, useSave } from "../../useResource.ts"
 import { Chip, Drawer, Field, PagePending, Pill } from "../../components/ui.tsx"
 
 const TABS = [
@@ -37,26 +36,6 @@ export function Access() {
       {current.id === "roles" ? <Roles /> : current.id === "users" ? <Users /> : <Activity />}
     </div>
   )
-}
-
-/** One request at a time, with its error kept for the form that sent it. */
-function useSave() {
-  const { request } = useUser()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  async function save<T>(method: string, path: string, body: unknown) {
-    setBusy(true)
-    setError("")
-    try {
-      return await request<T>(method, path, body)
-    } catch (failure) {
-      setError(explain(failure))
-      return null
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, error, save, clear: () => setError("") }
 }
 
 // ---- roles ----

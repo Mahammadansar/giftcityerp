@@ -251,6 +251,10 @@ img.mark { object-fit: contain; background: white; border-radius: 8px; }
 .fields { display: flex; flex-direction: column; gap: 10px; }
 .fields.three { display: grid; grid-template-columns: 1.4fr 0.6fr 0.7fr auto; gap: 8px; align-items: end; }
 .line-note { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+/* Lets the boxes in a line shrink, so a drawer never clips them. */
+.fields.three > * { min-width: 0; }
+.fields.three input, .fields.three select { width: 100%; }
+.row-actions.nowrap { flex-wrap: nowrap; }
 .form-error { color: var(--bad); margin: 0; }
 .banner { background: var(--warn-bg); border: 1px solid #ead7b4; padding: 10px 12px; border-radius: 12px; }
 .empty { color: var(--muted); margin: 8px 0; }

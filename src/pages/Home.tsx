@@ -453,6 +453,7 @@ function StockList({ view }: DeskProps) {
   return (
     <>
       <Tiles items={[["Order shortages", shortages.length, "Product lines short of material"], view.stock !== undefined && ["Running low", low.length, "At or below the reorder level"]]} />
+      {canOpen(user, "/office/stock") ? <div><Link className="btn primary" to="/office/stock">Open stock</Link></div> : null}
       <Panel
         title="Shortages on open orders"
         empty="No open order is short of material."
@@ -468,7 +469,7 @@ function StockList({ view }: DeskProps) {
       {view.stock ? (
         <Panel
           title="Stock"
-          empty="No stock has been recorded. Entering stock is not built yet."
+          empty="No materials have been recorded yet."
           items={stock}
           id={byId}
           columns={[

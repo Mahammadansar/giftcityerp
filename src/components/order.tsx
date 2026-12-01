@@ -144,7 +144,7 @@ export function ItemsCard({ order, actions, approve }: { order: OrderDetailView;
       {order.instructions ? <p className="note">{order.instructions}</p> : null}
       <div className="card-head">
         <h3>Artwork</h3>
-        <Pill tone={waiting ? "info" : "good"}>{ARTWORK_LABEL[order.artworkStatus]}</Pill>
+        <Pill tone={order.cancelledAt ? "neutral" : waiting ? "info" : "good"}>{ARTWORK_LABEL[order.artworkStatus]}</Pill>
       </div>
       {order.artworkNote ? <p className="muted">{order.artworkNote}</p> : null}
       {actions && approve && waiting ? (

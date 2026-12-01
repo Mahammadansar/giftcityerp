@@ -57,6 +57,7 @@ const SCREENS: Screen[] = [
   { path: "/overview", label: "Business overview", allowed: (user) => can(user, "reports.view") },
   { path: "/office/orders", label: "Orders", allowed: (user) => office(user) && can(user, "orders.view") },
   { path: "/office/payments", label: "Payments", allowed: (user) => office(user) && can(user, "payments.view") },
+  { path: "/office/stock", label: "Stock", allowed: (user) => office(user) && (can(user, "stock.view") || can(user, "settings.manage")) },
   { path: "/production/orders", label: "Production orders", allowed: (user) => production(user) && can(user, "production.orders") && can(user, "orders.view") },
   { path: "/production/deliveries", label: "Deliveries", allowed: (user) => production(user) && can(user, "delivery.manage") },
   { path: "/office/access", label: "Access", allowed: (user) => office(user) && (can(user, "users.manage") || can(user, "roles.manage")) },

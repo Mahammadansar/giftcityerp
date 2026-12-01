@@ -58,7 +58,7 @@ function OrderRecord({ id }: { id: string }) {
           <DeliveryCard order={order} />
         </div>
         <div className="stack">
-          {order.money ? <article className="card"><MoneyCard order={order} /></article> : null}
+          {order.money && order.payStatus ? <article className="card"><MoneyCard order={order} /></article> : null}
           {showMoney ? <PaymentsCard order={order} actions={actions} /> : null}
           <ActivityCard order={order} />
         </div>
