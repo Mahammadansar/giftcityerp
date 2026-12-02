@@ -10,7 +10,7 @@ import {
   qcPassed,
 } from "../../domain.ts"
 import { can, covers } from "../../shared/permissions.ts"
-import { canOpen, homeFor } from "../../shared/navigation.ts"
+import { canOpen, landingFor } from "../../shared/navigation.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
 import { Field, ProductTrack } from "../../components/ui.tsx"
@@ -29,7 +29,7 @@ function Job({ id }: { id: string }) {
   // What has been typed and not yet saved. Otherwise the saved note shows.
   const [draft, setDraft] = useState<string | null>(null)
   const { company, today } = useCompany()
-  if (!order) return <OrderPending error={loadError} back={canOpen(user, "/production/orders") ? "/production/orders" : homeFor(user)} retry={reload} />
+  if (!order) return <OrderPending error={loadError} back={canOpen(user, "/production/orders") ? "/production/orders" : landingFor(user)} retry={reload} />
 
   // Nothing on a cancelled job can be changed.
   const live = !order.cancelledAt

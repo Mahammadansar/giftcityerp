@@ -1,6 +1,6 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
 import type { Grants, PermissionKey, RoleKind, Scope } from "./permissions.ts"
-import type { Activity, Customer, Delivery, LineDraft, Material, Order, OrderItem, Payment, PayState, Product, Purchase, PurchaseLine, QuoteStatus, StockItem, StockMove, Supplier, User } from "../types.ts"
+import type { Activity, Customer, Delivery, LineDraft, Material, Order, OrderItem, Payment, PayState, Product, Purchase, PurchaseLine, StockItem, StockMove, Supplier, User } from "../types.ts"
 
 export interface OrderMoney {
   gross: number
@@ -109,21 +109,6 @@ export interface AuditEntry {
   target: string
   oldValue: string
   newValue: string
-}
-
-/**
- * GET /api/home. A part is present only for someone allowed to see it, and money fields inside
- * it follow the same rules as everywhere else.
- */
-export interface HomeView {
-  today: string
-  /** The orders this person can see, earliest delivery date first. */
-  orders: OrderSummary[]
-  payments?: PaymentsView
-  collected?: { today: number; month: number }
-  customers?: Pick<Customer, "id" | "company" | "contact" | "phone" | "salespersonId">[]
-  quotes?: { id: string; company: string; salespersonId: string; validUntil: string; status: QuoteStatus; total?: number }[]
-  stock?: StockRow[]
 }
 
 export type StockRow = Omit<StockItem, "purchasePrice"> & { reserved: number; supplier: string; purchasePrice?: number }

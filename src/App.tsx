@@ -1,8 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom"
 import { useBranding } from "./branding.ts"
 import { Shell } from "./components/Shell.tsx"
-import { canOpen, homeFor } from "./shared/navigation.ts"
-import { Home, Overview } from "./pages/Home.tsx"
+import { canOpen, landingFor } from "./shared/navigation.ts"
 import { Login } from "./pages/Login.tsx"
 import { NoAccess } from "./pages/NoAccess.tsx"
 import { Access } from "./pages/office/Access.tsx"
@@ -28,11 +27,9 @@ export default function App() {
   }
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to={homeFor(user)} replace /> : <Login />} />
+      <Route path="/login" element={user ? <Navigate to={landingFor(user)} replace /> : <Login />} />
       {/* The shell checks the permission for every page inside it. */}
       <Route element={user ? <Shell /> : <Navigate to="/login" replace />}>
-        <Route path="/home" element={<Home />} />
-        <Route path="/overview" element={<Overview />} />
         <Route path="/office" element={<Navigate to="/office/orders" replace />} />
         <Route path="/office/orders" element={<Orders base="/office" />} />
         <Route path="/office/orders/:id" element={<OrderDetail />} />
@@ -47,7 +44,7 @@ export default function App() {
         <Route path="/portal/orders/:id" element={<PortalOrder />} />
         <Route path="/no-access" element={<NoAccess />} />
       </Route>
-      <Route path="*" element={<Navigate to={user ? homeFor(user) : "/login"} replace />} />
+      <Route path="*" element={<Navigate to={user ? landingFor(user) : "/login"} replace />} />
     </Routes>
   )
 }

@@ -4,7 +4,7 @@ An order desk that many companies can use. Each company sees only its own data, 
 
 **Gift City**, a corporate gifts company in Qatar, is the first company. **Pearl Prints** is a small made-up second company for trying out the separation.
 
-The app is being rebuilt module by module. **Home pages**, **Orders**, **Payments**, **Stock and Purchases**, and **Access** have screens so far.
+The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, and **Access** have screens so far, plus sign-in.
 
 ## Users and Access module
 
@@ -20,39 +20,39 @@ npm run dev       # then open http://localhost:5173
 
 To add Pearl Prints beside records you want to keep, use `npm run db:seed -- pearl` instead.
 
-### Demo logins and home pages
+### Demo logins and where each person lands
 
 Every sample account uses the password `giftcity`. In development the sign-in page also has a one-click card for each person. A production build shows no sample accounts.
 
 **Gift City**
 
-| Role | Name | Email | Home page |
+| Role | Name | Email | Lands on |
 |---|---|---|---|
-| CEO / Owner | Layla Al-Thani | `layla@giftcity.qa` | **Business overview:** cash collected, orders by stage, late orders, amount owed, profit |
-| Admin | Yousef Al-Emadi | `yousef@giftcity.qa` | **Business overview**, as the CEO |
-| Sales Manager | Nora Al-Kuwari | `nora@giftcity.qa` | **Team pipeline:** quotations, orders, and dues across the team |
-| Sales Executive | Hamad Al-Sulaiti | `hamad@giftcity.qa` | **My work:** their customers, quotations, and orders |
-| Accountant | Mariam Hassan | `mariam@giftcity.qa` | **Payments and dues:** collected today, who owes us, recent payments |
-| Production Manager | Khalid Al-Mannai | `khalid@giftcity.qa` | **Production board:** orders by stage, quality checks waiting, late jobs |
-| Designer | Aisha Khan | `aisha@giftcity.qa` | **Artwork queue:** orders waiting on artwork |
-| Production Staff | Ravi Menon | `ravi@giftcity.qa` | **My work items:** product lines waiting on their step |
-| Delivery Staff | Saoud Al-Kaabi | `saoud@giftcity.qa` | **Today's deliveries:** due, coming up, delivered today |
-| Store Manager | Noor Al-Sayed | `noor@giftcity.qa` | **Stock and shortages** |
-| Customer (ABC Trading Company) | Faisal Rahman | `faisal@abctrading.qa` | **My orders:** status, artwork approval, invoices |
-| Customer (Katara Hospitality) | Sara Al-Thani | `sara@katara.net` | **My orders** |
+| CEO / Owner | Layla Al-Thani | `layla@giftcity.qa` | **Orders** |
+| Admin | Yousef Al-Emadi | `yousef@giftcity.qa` | **Access** |
+| Sales Manager | Nora Al-Kuwari | `nora@giftcity.qa` | **Orders** |
+| Sales Executive | Hamad Al-Sulaiti | `hamad@giftcity.qa` | **Orders**, their own |
+| Accountant | Mariam Hassan | `mariam@giftcity.qa` | **Payments** |
+| Production Manager | Khalid Al-Mannai | `khalid@giftcity.qa` | **Orders**, the production list |
+| Designer | Aisha Khan | `aisha@giftcity.qa` | **Orders**, the production list |
+| Production Staff | Ravi Menon | `ravi@giftcity.qa` | **Orders**, the production list |
+| Delivery Staff | Saoud Al-Kaabi | `saoud@giftcity.qa` | **Deliveries** |
+| Store Manager | Noor Al-Sayed | `noor@giftcity.qa` | **Stock** |
+| Customer (ABC Trading Company) | Faisal Rahman | `faisal@abctrading.qa` | **Their orders** |
+| Customer (Katara Hospitality) | Sara Al-Thani | `sara@katara.net` | **Their orders** |
 
 **Pearl Prints**
 
-| Role | Name | Email | Home page |
+| Role | Name | Email | Lands on |
 |---|---|---|---|
-| CEO / Owner | Dana Rahimi | `dana@pearlprints.example` | **Business overview** |
-| Sales Executive | Omar Haddad | `omar@pearlprints.example` | **My work** |
-| Accountant | Lina Aziz | `lina@pearlprints.example` | **Payments and dues** |
-| Customer (Harbor Foods) | Nadia Karim | `nadia@harborfoods.example` | **My orders** |
+| CEO / Owner | Dana Rahimi | `dana@pearlprints.example` | **Orders** |
+| Sales Executive | Omar Haddad | `omar@pearlprints.example` | **Orders**, their own |
+| Accountant | Lina Aziz | `lina@pearlprints.example` | **Payments** |
+| Customer (Harbor Foods) | Nadia Karim | `nadia@harborfoods.example` | **Their orders** |
 
 These accounts are sample data for local use. Gift City's sample order `GC-<year>-00125` for ABC Trading Company is QAR 15,000, with QAR 10,000 collected and QAR 5,000 pending, across three product lines. `<year>` is the year the data was seeded.
 
-A home page follows permissions, not the role's name. See [Home pages and menus](#home-pages-and-menus).
+The first page and the menu follow permissions, not the role's name. See [Where people land, and menus](#where-people-land-and-menus).
 
 ### The Access screen
 
@@ -147,30 +147,29 @@ There is no settings screen yet. People with `settings.manage` use `GET` and `PA
 - The sign-in page shows the product name only, because the company is not known yet.
 - Open screens pick up new settings and permissions when reloaded. The server applies them at once.
 
-## Home pages and menus
+## Where people land, and menus
 
-Everyone lands on `/home`. What it shows, what the menu holds, and which links open all follow the person's permissions, so renaming a role or creating a new one needs no code. The rules are in `src/shared/navigation.ts`.
+There is no home page. After signing in, each person opens their first page. What the menu holds and which links open follow the person's permissions, so renaming a role or creating a new one needs no code. The rules are in `src/shared/navigation.ts`.
 
-The first rule that matches picks the home page:
-
-| Home page | Matches a person who | Shows |
+| Page | Menu entry | Needs |
 |---|---|---|
-| My orders | has a customer account | Order status, artwork approval, invoices |
-| Team pipeline | is listed as a salesperson and sees all orders | Quotations, orders by stage, dues by salesperson |
-| My work | is listed as a salesperson and sees only their own orders | Their customers, quotations, and orders |
-| Payments and dues | opens the payments page, records payments, and cannot edit orders | Collected today and this month, who owes, recent payments |
-| Business overview | can see reports | Cash collected, orders by stage, late orders, amount owed, profit |
-| Production board | signs the quality check | Orders by stage, checks waiting, late jobs |
-| Artwork queue | updates artwork and cannot move lines past design | Orders waiting on artwork |
-| My work items | moves product lines past design | Lines waiting on a stage they can move on |
-| Today's deliveries | arranges delivery | Due, coming up, and delivered today |
-| Stock and shortages | sees stock and can change it or manage purchases | Shortages on open orders, stock levels |
-| Home | matches none of these but can see something | Whatever the role is allowed to see |
+| `/office/orders`, `/office/orders/:id` | Orders | office screens and see orders |
+| `/office/payments` | Payments | office screens and the payments page |
+| `/office/stock` | Stock | office screens and see stock, or manage company settings |
+| `/production/orders`, `/production/orders/:id` | Production orders (Orders, if the person has no office list) | production screens, the production list, and see orders |
+| `/production/deliveries` | Deliveries | production screens and arrange delivery |
+| `/office/access` | Access | office screens and manage users or roles |
+| `/portal`, `/portal/orders/:id` | All orders | a customer account that can see orders |
 
-The production, artwork, work item, and delivery pages also need the production screens. A role with nothing ticked sees the no-access page.
+The first rule that matches picks the first page, as long as the person may open it:
 
-- Changing a role's permissions can move its people to a different home page.
-- Anyone who can see reports also has **Business overview** in the menu, when it is not already their home.
+1. Takes payments and cannot edit orders: **Payments**.
+2. Can edit orders: **Orders**.
+3. Can see stock and change it or manage purchases: **Stock**.
+4. Anyone else: the first page of their menu, which is the production list, **Deliveries**, or a customer's own orders.
+
+A role with nothing it may open lands on the no-access page. The one exception to permissions is the template's Admin role, which holds the same permissions as the CEO and starts on **Access** instead. That follows the role's id, so renaming it changes nothing, and a role someone creates lands by permissions. If Admin can no longer open Access, it lands on the next page. Changing a role's permissions can move its people to a different first page.
+
 - A link to a page outside the person's permissions opens the no-access page.
 - A button someone cannot use is not shown.
 - Stock is loaded with the Gift City sample. A database with no stock records starts empty, and materials are added on the Stock page.
@@ -315,7 +314,7 @@ The tabs need `stock.view`. Someone with `settings.manage` alone sees the produc
 - Opening an order, or turning a quotation into one, **reserves** the materials its products take.
 - Delivering it, by any route, **uses** them: the reservation ends, on hand goes down, and a movement is recorded. Moving the order back out of Delivered puts them back.
 - Cancelling it **releases** them without touching the shelf.
-- An order is accepted even when stock is short. Short lines are marked on the order and on the home page. Goods already made (quality check onwards) keep their material first, then the order due soonest.
+- An order is accepted even when stock is short. Short lines are marked on the order and on the Stock page. Goods already made (quality check onwards) keep their material first, then the order due soonest.
 - A product typed over on the order form, or one with no bill of materials, reserves nothing, and the form says so.
 - Changing a bill of materials applies to new orders, and to open orders holding nothing for that product. Orders already holding material keep it.
 - Quantities are whole numbers, so choose a unit to suit, such as millilitres rather than litres.
@@ -343,7 +342,6 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `POST /api/auth/login` | `email`, `password` |
 | `POST /api/auth/logout` | Ends the session |
 | `GET /api/auth/me` | The signed-in user, their permissions, and their company's settings |
-| `GET /api/home` | The parts of the home page this person may see: orders, and where allowed payments, cash collected, customers, quotations, and stock |
 | `GET /api/orders` | Filters: `search`, `stage`, `payment` (`unpaid`, `partial`, `paid`), `from`, `to` (order date, `YYYY-MM-DD`) |
 | `GET /api/orders/options` | Customers, salespeople, and the products for a new order |
 | `GET /api/orders/:id` | Items, money, payments, delivery, activity, and what blocks the next stage |
@@ -397,7 +395,7 @@ Routes call an asynchronous repository, and only `server/data/sqlite.ts` is spec
 
 - Billing, public sign-up, and custom domains. Companies already have a plan, status, and short name, and creating a company is one function a sign-up page can call.
 - Screens for company settings and platform administration.
-- Quotations, customers, expenses, tasks, reports, and alerts have no screens. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier screens are in commit `ab1b32c`.
+- Role home pages and dashboards, and screens for quotations, customers, expenses, tasks, reports, and alerts, are not part of the app. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier home pages and dashboards were removed in commit `2ea94fd`. Revert that commit to bring them back.
 - Undoing a receipt, deleting materials, products, or suppliers, and fractional quantities.
 - Order details such as discount and delivery date can be changed through the API but have no editing screen.
 - Deleting roles, users, or companies. Users are disabled and companies suspended instead.

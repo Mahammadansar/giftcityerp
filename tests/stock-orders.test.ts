@@ -1,6 +1,6 @@
 // Materials follow orders: held when an order opens, used on delivery, released on cancel.
 import { beforeEach, describe, expect, it } from "vitest"
-import type { HomeView, OrderDetailView, OrderOptions, PaymentsView } from "../src/shared/api.ts"
+import type { OrderDetailView, OrderOptions, PaymentsView } from "../src/shared/api.ts"
 import { orderId, seed, signInAs, sql } from "./server.ts"
 
 type Agent = Awaited<ReturnType<typeof signInAs>>
@@ -29,7 +29,7 @@ describe("the sample story", () => {
     const short = (body.orders as OrderDetailView[]).flatMap((order) => order.items.filter((item) => item.shortage).map((item) => [order.id, item.name, item.shortage]))
     expect(short).toEqual([[orderId(125), "Ceramic mug", "Short 150 pcs of Ceramic mug blank."]])
     expect([shelf("stk-mug"), held("stk-mug")]).toEqual([800, 950])
-    expect((await ceo.get("/api/home").expect(200)).body.stock.filter((item: { onHand: number; reserved: number }) => item.onHand < item.reserved)).toHaveLength(1)
+    expect((await ceo.get("/api/stock").expect(200)).body.materials.filter((item: { onHand: number; reserved: number }) => item.onHand < item.reserved)).toHaveLength(1)
   })
 })
 
@@ -198,8 +198,8 @@ describe("cancelling an order", () => {
       expect(body.orders.map((order: { id: string }) => order.id), filter).not.toContain(id)
     }
     // It stays on record.
-    const view = (await ceo.get("/api/home").expect(200)).body as HomeView
-    expect(view.orders.find((order) => order.id === id)!.cancelledAt).toBeTruthy()
+    const listed = (await ceo.get("/api/orders").expect(200)).body.orders as OrderDetailView[]
+    expect(listed.find((order) => order.id === id)!.cancelledAt).toBeTruthy()
   })
 
   it("shows the customer that it is cancelled, but not why or by whom", async () => {
