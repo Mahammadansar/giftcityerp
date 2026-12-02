@@ -395,7 +395,7 @@ Routes call an asynchronous repository, and only `server/data/sqlite.ts` is spec
 
 - Billing, public sign-up, and custom domains. Companies already have a plan, status, and short name, and creating a company is one function a sign-up page can call.
 - Screens for company settings and platform administration.
-- Role home pages and dashboards, and screens for quotations, customers, expenses, tasks, reports, and alerts, are not part of the app. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier screens are in commit `ab1b32c`.
+- Role home pages and dashboards, and screens for quotations, customers, expenses, tasks, reports, and alerts, are not part of the app. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier home pages and dashboards were removed in commit `2ea94fd`. Revert that commit to bring them back.
 - Undoing a receipt, deleting materials, products, or suppliers, and fractional quantities.
 - Order details such as discount and delivery date can be changed through the API but have no editing screen.
 - Deleting roles, users, or companies. Users are disabled and companies suspended instead.
