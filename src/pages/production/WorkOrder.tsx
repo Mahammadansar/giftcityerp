@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import {
   ARTWORK_LABEL,
   formatDate,
+  isOverdue,
   ITEM_LABEL,
   ITEM_STAGES,
   QC_ITEMS,
@@ -30,13 +31,15 @@ function Job({ id }: { id: string }) {
   const { company, today } = useCompany()
   if (!order) return <OrderPending error={loadError} back={canOpen(user, "/production/orders") ? "/production/orders" : homeFor(user)} retry={reload} />
 
-  const designs = can(user, "items.stage.design")
-  const produces = can(user, "items.stage.production")
+  // Nothing on a cancelled job can be changed.
+  const live = !order.cancelledAt
+  const designs = live && can(user, "items.stage.design")
+  const produces = live && can(user, "items.stage.production")
   /** The stages this person may set, beside the one the line is at. */
   const choices = (current: ItemStage) => ITEM_STAGES.filter((stage) => stage === current || (stage === "pending" || stage === "design" ? designs : produces))
   const locks = can(user, "artwork.lock")
   // Locked artwork can only be touched by someone who may lock it.
-  const editsArtwork = covers(user, "artwork.edit", order.salesperson?.id ?? "") && (order.artworkStatus !== "locked" || locks)
+  const editsArtwork = live && covers(user, "artwork.edit", order.salesperson?.id ?? "") && (order.artworkStatus !== "locked" || locks)
   const note = draft ?? order.artworkNote
   const saveArtwork = (change: { artworkStatus?: ArtworkStatus; artworkNote: string }) => void send("", change).then((saved) => saved && setDraft(null))
 
@@ -44,13 +47,13 @@ function Job({ id }: { id: string }) {
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">{company.stages[order.stage].label}</p>
+          <p className="eyebrow">{live ? company.stages[order.stage].label : "Cancelled"}</p>
           <h1>{order.id}</h1>
           <p className="sub">{order.customer?.company} · deliver {formatDate(order.deliveryDate)} · {order.productionTeam}</p>
         </div>
         {canOpen(user, `/office/orders/${order.id}`) ? <Link className="btn" to={`/office/orders/${order.id}`}>Open in the office</Link> : null}
       </header>
-      {order.deliveryDate < today && order.stage !== "delivered" ? <p className="banner">This job is past its delivery date.</p> : null}
+      {isOverdue(order, today) ? <p className="banner">This job is past its delivery date.</p> : null}
       <article className="card stack">
         <StageTimeline stage={order.stage} />
         <NextStep order={order} actions={{ error, failed, busy, send }} onFloor />
@@ -92,7 +95,7 @@ function Job({ id }: { id: string }) {
           )}
           <h2>Quality check</h2>
           {qcPassed(order.qc) ? <p>Signed by {order.qc.approvedBy} on {formatDate(order.qc.approvedAt)}.</p> : <p className="muted">The supervisor signs this before packing.</p>}
-          {can(user, "qc.sign") ? (
+          {live && can(user, "qc.sign") ? (
             <div className="checks">
               {QC_ITEMS.map((item) => (
                 <label key={item.key}>

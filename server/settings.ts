@@ -5,12 +5,12 @@ import { STAGES } from "../src/domain.ts"
 import { currentData } from "./auth.ts"
 import { readBranding } from "./branding.ts"
 import { hasMoneyRecords, loadSettings, saveSettings } from "./data/settings.ts"
-import { fail, money, object, percent, required, text, wholeNumber } from "./validate.ts"
+import { fail, object, percent, required, text } from "./validate.ts"
 
 const TEXT = { legalName: 200, tagline: 200, address: 500, phone: 50, email: 200, registrationNo: 100, invoiceNote: 500 } as const
 const PREFIXES = ["orderPrefix", "invoicePrefix", "quotePrefix", "purchasePrefix"] as const
 const LISTS = { areas: 0, teams: 1, paymentMethods: 1, manufacturingTechniques: 0 } as const
-const FIELDS = ["name", "currency", "vatRate", "timezone", "quoteTeam", "catalog", "stages", "branding", ...Object.keys(TEXT), ...PREFIXES, ...Object.keys(LISTS)]
+const FIELDS = ["name", "currency", "vatRate", "timezone", "quoteTeam", "stages", "branding", ...Object.keys(TEXT), ...PREFIXES, ...Object.keys(LISTS)]
 
 function array(value: unknown, label: string, min: number, max: number) {
   if (!Array.isArray(value) || value.length < min || value.length > max) fail(`${label} must be a list of ${min} to ${max} entries.`)
@@ -67,20 +67,6 @@ export function readSettings(body: unknown, current: CompanySettings): CompanySe
     if (sent[key] !== undefined) next[key] = names(sent[key], key, min)
   }
   if (sent.quoteTeam !== undefined) next.quoteTeam = required(sent.quoteTeam, "Quotation team", 100)
-  if (sent.catalog !== undefined) {
-    next.catalog = array(sent.catalog, "catalog", 0, 500).map((value, index) => {
-      const label = `Catalog product ${index + 1}`
-      const item = object(value, label, ["name", "category", "qty", "unitPrice", "unitCost", "technique"])
-      return {
-        name: required(item.name, `${label} name`, 200),
-        category: text(item.category ?? "", `${label} category`, 100),
-        technique: text(item.technique ?? "", `${label} technique`, 100),
-        qty: wholeNumber(item.qty, `${label} quantity`),
-        unitPrice: money(item.unitPrice, `${label} unit price`),
-        unitCost: money(item.unitCost, `${label} unit cost`),
-      }
-    })
-  }
   if (sent.stages !== undefined) {
     for (const [stage, value] of Object.entries(object(sent.stages, "stages", STAGES))) {
       const key = stage as (typeof STAGES)[number]

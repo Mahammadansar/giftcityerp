@@ -4,8 +4,8 @@ import type { Row, Value } from "./driver.ts"
 import { driver } from "./sqlite.ts"
 
 export const TENANT_TABLES = [
-  "audit_log", "counters", "activities", "tasks", "expenses", "deliveries", "payments", "order_items", "orders",
-  "quotation_items", "quotations", "purchase_lines", "purchases", "stock_moves", "stock_items", "suppliers",
+  "audit_log", "counters", "activities", "tasks", "stock_reservations", "stock_moves", "expenses", "deliveries", "payments", "order_items", "orders",
+  "quotation_items", "quotations", "purchase_lines", "purchases", "product_materials", "products", "stock_items", "suppliers",
   "users", "customers", "role_permissions", "permissions", "roles", "tenant_settings", "sessions",
 ] as const
 

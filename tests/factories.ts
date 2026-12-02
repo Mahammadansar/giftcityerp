@@ -24,5 +24,5 @@ export function payment(amount: number, over: Partial<Payment> = {}): Payment {
 }
 
 export function books(over: Partial<Db> = {}): Db {
-  return { version: 2, revision: 0, settings: GIFT_CITY_SETTINGS, numbers: {}, users: [], customers: [], orders: [], quotations: [], payments: [], deliveries: [], activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [], ...over }
+  return { version: 2, revision: 0, settings: GIFT_CITY_SETTINGS, numbers: {}, users: [], customers: [], orders: [], quotations: [], payments: [], deliveries: [], activities: [], products: [], suppliers: [], stocks: [], reservations: [], moves: [], purchases: [], expenses: [], tasks: [], ...over }
 }

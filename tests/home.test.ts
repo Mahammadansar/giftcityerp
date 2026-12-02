@@ -31,16 +31,16 @@ const SCREENS = ["/overview", ORDERS, PAYMENTS, FLOOR, VANS, ACCESS, "/portal"]
 
 /** What each of the eleven roles gets: its home, then the rest of its menu. */
 const EXPECTED: Record<string, { home: string; menu: [string, string][] }> = {
-  ceo: { home: "overview", menu: [["/home", "Business overview"], [ORDERS, "Orders"], [PAYMENTS, "Payments"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
-  admin: { home: "overview", menu: [["/home", "Business overview"], [ORDERS, "Orders"], [PAYMENTS, "Payments"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  ceo: { home: "overview", menu: [["/home", "Business overview"], [ORDERS, "Orders"], [PAYMENTS, "Payments"], ["/office/stock", "Stock"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  admin: { home: "overview", menu: [["/home", "Business overview"], [ORDERS, "Orders"], [PAYMENTS, "Payments"], ["/office/stock", "Stock"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
   sales_manager: { home: "pipeline", menu: [["/home", "Team pipeline"], ["/overview", "Business overview"], [ORDERS, "Orders"], [PAYMENTS, "Payments"]] },
   sales_executive: { home: "my-work", menu: [["/home", "My work"], [ORDERS, "Orders"]] },
-  accountant: { home: "payments", menu: [["/home", "Payments and dues"], ["/overview", "Business overview"], [ORDERS, "Orders"], [PAYMENTS, "Payments"]] },
+  accountant: { home: "payments", menu: [["/home", "Payments and dues"], ["/overview", "Business overview"], [ORDERS, "Orders"], [PAYMENTS, "Payments"], ["/office/stock", "Stock"]] },
   production_manager: { home: "production", menu: [["/home", "Production board"], [FLOOR, "Orders"], [VANS, "Deliveries"]] },
   designer: { home: "artwork", menu: [["/home", "Artwork queue"], [FLOOR, "Orders"]] },
   production_staff: { home: "work-items", menu: [["/home", "My work items"], [FLOOR, "Orders"]] },
   delivery: { home: "deliveries", menu: [["/home", "Today’s deliveries"], [VANS, "Deliveries"]] },
-  store_manager: { home: "stock", menu: [["/home", "Stock and shortages"], [ORDERS, "Orders"]] },
+  store_manager: { home: "stock", menu: [["/home", "Stock and shortages"], [ORDERS, "Orders"], ["/office/stock", "Stock"]] },
   customer: { home: "my-orders", menu: [["/home", "My orders"], ["/portal", "All orders"]] },
 }
 
@@ -156,7 +156,7 @@ describe("what a home page is sent", () => {
   it("gives the store its stock, and each company only its own", async () => {
     const view = await home(await signIn(emails.store_manager!))
     expect(view.stock!.length).toBe(5)
-    expect(view.stock!.find((item) => item.sku === "BLK-MUG-11")).toMatchObject({ onHand: 350, reserved: 500, supplier: "Doha Print Supplies", purchasePrice: 8 })
+    expect(view.stock!.find((item) => item.sku === "BLK-MUG-11")).toMatchObject({ onHand: 800, reserved: 950, supplier: "Doha Print Supplies", purchasePrice: 8 })
 
     const response = await (await signIn("dana@pearlprints.example")).get("/api/home").expect(200)
     const pearl = response.body as HomeView

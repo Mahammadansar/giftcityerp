@@ -1,7 +1,7 @@
 // The pieces of one order, shared by the office, the production floor, and the customer portal.
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { ARTWORK_LABEL, formatDate, formatWhen, STAGES } from "../domain.ts"
+import { ARTWORK_LABEL, formatDate, formatWhen, isOpen, STAGES } from "../domain.ts"
 import { can, canAdvance, covers, type PermissionKey } from "../shared/permissions.ts"
 import { canOpen } from "../shared/navigation.ts"
 import type { OrderDetailView } from "../shared/api.ts"
@@ -48,6 +48,14 @@ function fixLink(stage: OrderStage, user: User, id: string, onFloor: boolean) {
 export function NextStep({ order, actions, onFloor = false }: { order: OrderDetailView; actions: Actions; onFloor?: boolean }) {
   const { user, company } = useUser()
   const { stage, blocker } = order
+  if (order.cancelledAt) {
+    return (
+      <div className="next-step">
+        <p><Pill tone="bad">Cancelled</Pill> on {formatWhen(order.cancelledAt)}</p>
+        {order.cancelReason ? <p className="muted">{order.cancelledBy}: {order.cancelReason}</p> : null}
+      </div>
+    )
+  }
   if (stage === "delivered") {
     return (
       <div className="next-step">
@@ -77,7 +85,7 @@ export function NextStep({ order, actions, onFloor = false }: { order: OrderDeta
 export function StageOverride({ order, actions }: { order: OrderDetailView; actions: Actions }) {
   const { user, company } = useUser()
   const [picked, setPicked] = useState<OrderStage | "">("")
-  if (!can(user, "orders.override")) return null
+  if (!can(user, "orders.override") || order.cancelledAt) return null
   const stage = picked || order.stage
   return (
     <div className="override">
@@ -99,9 +107,36 @@ export function StageOverride({ order, actions }: { order: OrderDetailView; acti
   )
 }
 
+/** Shown to someone who may cancel, while the order can still be cancelled. */
+export function CancelOrder({ order, actions }: { order: OrderDetailView; actions: Actions }) {
+  const { user } = useUser()
+  const [asking, setAsking] = useState(false)
+  const [reason, setReason] = useState("")
+  if (!can(user, "orders.cancel") || !isOpen(order)) return null
+  if (order.payments.some((payment) => !payment.voidedAt)) return <p className="muted">This order has payments, so it cannot be cancelled.</p>
+  if (!asking) return <div><button type="button" className="btn small danger" onClick={() => setAsking(true)}>Cancel order</button></div>
+  return (
+    <form
+      className="fields"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void actions.send("cancel", { reason })
+      }}
+    >
+      <Field label="Why is this order being cancelled?"><input value={reason} onChange={(event) => setReason(event.target.value)} autoFocus /></Field>
+      <p className="muted">A cancelled order cannot be reopened. Its materials are released.</p>
+      <div className="row-actions">
+        <button type="submit" className="btn danger" disabled={actions.busy}>Confirm cancellation</button>
+        <button type="button" className="btn" onClick={() => setAsking(false)}>Keep the order</button>
+      </div>
+      <ActionError actions={actions} from="cancel" />
+    </form>
+  )
+}
+
 /** approve is passed only to someone who may record the customer's approval. */
 export function ItemsCard({ order, actions, approve }: { order: OrderDetailView; actions?: Actions; approve?: string }) {
-  const waiting = order.artworkStatus !== "approved" && order.artworkStatus !== "locked" && order.stage !== "delivered"
+  const waiting = order.artworkStatus !== "approved" && order.artworkStatus !== "locked" && isOpen(order)
   return (
     <article className="card stack">
       <h2>Items</h2>
@@ -109,7 +144,7 @@ export function ItemsCard({ order, actions, approve }: { order: OrderDetailView;
       {order.instructions ? <p className="note">{order.instructions}</p> : null}
       <div className="card-head">
         <h3>Artwork</h3>
-        <Pill tone={waiting ? "info" : "good"}>{ARTWORK_LABEL[order.artworkStatus]}</Pill>
+        <Pill tone={order.cancelledAt ? "neutral" : waiting ? "info" : "good"}>{ARTWORK_LABEL[order.artworkStatus]}</Pill>
       </div>
       {order.artworkNote ? <p className="muted">{order.artworkNote}</p> : null}
       {actions && approve && waiting ? (
@@ -185,7 +220,7 @@ const DELIVERY_STATUS = { scheduled: "Scheduled", out: "Out for delivery", deliv
 export function DeliveryCard({ order }: { order: OrderDetailView }) {
   const { user } = useUser()
   const { delivery } = order
-  const open = order.stage === "ready" || order.stage === "out_for_delivery"
+  const open = (order.stage === "ready" || order.stage === "out_for_delivery") && !order.cancelledAt
   const facts: [string, string][] = delivery
     ? [
         ["Driver", delivery.driver || "Not assigned"],

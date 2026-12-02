@@ -6,7 +6,7 @@ import { useDesk } from "./store.tsx"
 const REFRESH_MS = 3000
 
 /** "" is a PATCH. The others name a POST route under the order. */
-export type OrderAction = "" | "advance" | "override-stage" | "payments" | "deliver"
+export type OrderAction = "" | "advance" | "override-stage" | "payments" | "deliver" | "cancel"
 
 /** Loads a GET route and keeps it fresh, so one desk sees what another changes. */
 export function useResource<T>(path: string) {
@@ -52,6 +52,26 @@ export function useResource<T>(path: string) {
 
   const current = state.path === path
   return { data: current ? state.data : undefined, loadError: current ? state.error : "", replace, reload: load }
+}
+
+/** One request at a time, with its error kept for the form that sent it. */
+export function useSave() {
+  const { request } = useDesk()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  async function save<T>(method: string, path: string, body: unknown) {
+    setBusy(true)
+    setError("")
+    try {
+      return await request<T>(method, path, body)
+    } catch (failure) {
+      setError(explain(failure))
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { busy, error, save, clear: () => setError("") }
 }
 
 /** One order and the actions on it. Every change answers with the updated order. */

@@ -12,7 +12,7 @@ export function Deliveries() {
   const { company } = useCompany()
   const { data, loadError, reload } = useResource<{ orders: OrderSummary[] }>("/orders")
   const [selected, setSelected] = useState("")
-  const jobs = (data?.orders ?? []).filter((order) => ["ready", "out_for_delivery", "delivered"].includes(order.stage))
+  const jobs = (data?.orders ?? []).filter((order) => !order.cancelledAt && ["ready", "out_for_delivery", "delivered"].includes(order.stage))
   const first = jobs.find((order) => order.stage !== "delivered") ?? jobs[0]
   // Choose once, so the sheet stays on this order after it is delivered.
   if (!selected && first) setSelected(first.id)
@@ -114,7 +114,7 @@ function RunForm({ order, error, busy, save }: { order: OrderDetailView; error: 
       {proofPhoto ? <img className="photo-proof" src={proofPhoto} alt="Proof of delivery" /> : null}
       {current?.deliveredAt ? <p className="muted">Delivered {formatWhen(current.deliveredAt)}</p> : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      {order.stage !== "delivered" ? (
+      {order.cancelledAt ? <p>This order is cancelled.</p> : order.stage !== "delivered" ? (
         <div className="row-actions">
           <button type="button" className="btn" disabled={busy} onClick={() => void save(false, input)}>Save run sheet</button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void save(true, input)}>Confirm delivery</button>

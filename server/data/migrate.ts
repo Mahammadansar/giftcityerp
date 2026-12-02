@@ -3,11 +3,11 @@
 import fs from "node:fs"
 import path from "node:path"
 import type Database from "better-sqlite3"
-import { GIFT_CITY_SETTINGS } from "../../src/data/giftcity.ts"
+import { GIFT_CITY_PRODUCTS, GIFT_CITY_SETTINGS } from "../../src/data/giftcity.ts"
 import { PERMISSION_KEYS, ROLE_TEMPLATE, templateGrants } from "../../src/shared/permissions.ts"
 import { upgrade } from "../upgrade.ts"
 import { mentionsMoney } from "./money.ts"
-
+import { unlinkMissing } from "./stock-upgrade.ts"
 
 export const FIRST_TENANT = { id: "giftcity", name: "Gift City", slug: "gift-city", plan: "sample", status: "active", is_sample: 1 }
 
@@ -45,7 +45,8 @@ export function migrateToTenants(database: Database.Database, schema: string, ba
         database
           .prepare("INSERT INTO tenants (id, name, slug, plan, status, is_sample, created_at) VALUES (@id, @name, @slug, @plan, @status, @is_sample, @created_at)")
           .run({ ...FIRST_TENANT, created_at: new Date().toISOString() })
-        database.prepare("INSERT INTO tenant_settings (tenant_id, data) VALUES (?, ?)").run(FIRST_TENANT.id, JSON.stringify(GIFT_CITY_SETTINGS))
+        database.prepare("INSERT INTO tenant_settings (tenant_id, data) VALUES (?, ?)")// The catalog goes along, for the next step to turn into products.
+          .run(FIRST_TENANT.id, JSON.stringify({ ...GIFT_CITY_SETTINGS, catalog: GIFT_CITY_PRODUCTS }))
         const addRole = database.prepare("INSERT INTO roles (tenant_id, id, name, kind) VALUES (?, ?, ?, ?)")
         const addKey = database.prepare("INSERT INTO permissions (tenant_id, key) VALUES (?, ?)")
         for (const key of PERMISSION_KEYS) addKey.run(FIRST_TENANT.id, key)
@@ -57,7 +58,9 @@ export function migrateToTenants(database: Database.Database, schema: string, ba
 
         const count = (name: string) => (database.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get() as { n: number }).n
         for (const table of present) {
-          const columns = columnsOf(database, `legacy_${table}`)
+          // Columns the new layout no longer has are left behind.
+          const wanted = new Set(columnsOf(database, table))
+          const columns = columnsOf(database, `legacy_${table}`).filter((column) => wanted.has(column))
           const values = columns.map((column) => (table === "users" && column === "email" ? "lower(email)" : column))
           // rowid kept the order of rows saved at the same moment.
           const ordered = table === "payments" || table === "activities"
@@ -71,6 +74,8 @@ export function migrateToTenants(database: Database.Database, schema: string, ba
         for (const row of database.prepare("SELECT id, message FROM activities").all() as { id: string; message: string }[]) {
           if (mentionsMoney(row.message, GIFT_CITY_SETTINGS.currency)) flag.run(row.id)
         }
+
+        for (const note of unlinkMissing(database)) console.log(note)
 
         // Children first.
         for (const table of ["sessions", ...present.toReversed()]) database.exec(`DROP TABLE IF EXISTS legacy_${table}`)

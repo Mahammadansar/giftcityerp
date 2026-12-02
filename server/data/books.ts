@@ -1,7 +1,7 @@
 // The one place that translates between rows (minor units, NULL, snake_case) and the app's types.
 // Every function takes a tenant handle, so nothing here can reach another company's rows.
-import type { Activity, Customer, Db, Delivery, LineDraft, Order, OrderItem, Payment, Quotation } from "../../src/types.ts"
-import { DB_VERSION } from "../../src/domain.ts"
+import type { Activity, Customer, Db, Delivery, Expense, LineDraft, Order, OrderItem, Payment, Product, Purchase, PurchaseLine, Quotation, Reservation, StockItem, StockMove, Supplier } from "../../src/types.ts"
+import { DB_VERSION, shortagesByLine } from "../../src/domain.ts"
 import type { Row } from "./driver.ts"
 import { mentionsMoney } from "./money.ts"
 import { loadUsers } from "./roles.ts"
@@ -12,7 +12,7 @@ export const fils = (amount: number) => Math.round(amount * 100)
 export const orNull = (value: string | undefined) => value || null
 
 function lineColumns(item: LineDraft) {
-  return { name: item.name, category: item.category, qty: item.qty, unit_price_fils: fils(item.unitPrice), unit_cost_fils: fils(item.unitCost), technique: item.technique }
+  return { name: item.name, category: item.category, qty: item.qty, unit_price_fils: fils(item.unitPrice), unit_cost_fils: fils(item.unitCost), technique: item.technique, product_id: orNull(item.productId) }
 }
 
 /** Remembers the highest number used for a prefix and year, so it is not handed out again. */
@@ -31,10 +31,12 @@ export async function saveOrder(data: TenantData, order: Order) {
     artwork_status: order.artworkStatus, artwork_note: order.artworkNote, production_team: order.productionTeam,
     qc_design: Number(order.qc.design), qc_quantity: Number(order.qc.quantity), qc_logo: Number(order.qc.logo), qc_print: Number(order.qc.print), qc_damage: Number(order.qc.damage), qc_packaging: Number(order.qc.packaging),
     qc_approved_by: order.qc.approvedBy, qc_approved_at: orNull(order.qc.approvedAt), quotation_id: orNull(order.quotationId),
+    cancelled_at: order.cancelledAt ?? "", cancelled_by: order.cancelledBy ?? "", cancel_reason: order.cancelReason ?? "",
   })
   await data.remove("order_items", { order_id: order.id })
+  // A line's shortage is worked out when the books are read, so it is not stored.
   for (const [position, item] of order.items.entries()) {
-    await data.insert("order_items", { id: item.id, order_id: order.id, position, ...lineColumns(item), stage: item.stage, shortage: item.shortage })
+    await data.insert("order_items", { id: item.id, order_id: order.id, position, ...lineColumns(item), stage: item.stage })
   }
 }
 
@@ -69,16 +71,70 @@ export async function activityFor(data: TenantData, entityId: string, includeMon
   return rows.filter((row) => includeMoney || !row.is_money).map((row) => ({ id: row.id, at: row.at, actor: row.actor, message: row.message, entityId: row.entity_id }))
 }
 
-const amount = (value: number) => value / 100
-
-/** Stock with its supplier's name. Only the home page reads it until the stock module is built. */
-export async function loadStock(data: TenantData) {
-  const suppliers = new Map((await data.find("suppliers")).map((row) => [row.id, row.name as string]))
-  return (await data.find("stock_items", {}, ["name"])).map((row) => ({
-    id: row.id as string, sku: row.sku as string, name: row.name as string, unit: row.unit as string, onHand: row.on_hand as number, reserved: row.reserved as number,
-    reorderLevel: row.reorder_level as number, supplier: suppliers.get(row.supplier_id) ?? "", purchasePrice: row.purchase_price_fils / 100,
-  }))
+export function saveSupplier(data: TenantData, s: Supplier) {
+  return data.upsert("suppliers", { id: s.id, name: s.name, contact: s.contact, phone: s.phone, email: s.email, category: s.category })
 }
+
+export function saveStockItem(data: TenantData, s: StockItem) {
+  return data.upsert("stock_items", { id: s.id, sku: s.sku, name: s.name, unit: s.unit, on_hand: s.onHand, damaged: s.damaged, reorder_level: s.reorderLevel, purchase_price_fils: fils(s.purchasePrice), supplier_id: orNull(s.supplierId) })
+}
+
+/** The product's place in the catalog is kept when it is edited. */
+export async function saveProduct(data: TenantData, p: Product, position: number) {
+  const row: Fields = { name: p.name, category: p.category, technique: p.technique, default_qty: p.qty, unit_price_fils: fils(p.unitPrice), unit_cost_fils: fils(p.unitCost) }
+  if (!(await data.update("products", { id: p.id }, row))) await data.insert("products", { id: p.id, position, ...row })
+  await data.remove("product_materials", { product_id: p.id })
+  for (const material of p.materials) await data.insert("product_materials", { product_id: p.id, stock_id: material.stockId, qty: material.qty })
+}
+
+export function saveReservation(data: TenantData, r: Reservation) {
+  return data.upsert("stock_reservations", { order_id: r.orderId, order_item_id: r.itemId, stock_id: r.stockId, qty: r.qty, status: r.status }, ["order_item_id", "stock_id"])
+}
+
+export async function savePurchase(data: TenantData, p: Purchase) {
+  await keepNumber(data, p.id)
+  await data.upsert("purchases", { id: p.id, supplier_id: p.supplierId, created_at: p.createdAt, expected_on: p.expectedOn, status: p.status, note: p.note })
+  await data.remove("purchase_lines", { purchase_id: p.id })
+  for (const [position, line] of p.lines.entries()) {
+    await data.insert("purchase_lines", { id: line.id, purchase_id: p.id, position, stock_id: line.stockId, qty: line.qty, unit_cost_fils: fils(line.unitCost), received: line.received })
+  }
+}
+
+export function saveMove(data: TenantData, m: StockMove) {
+  return data.insert("stock_moves", { id: m.id, stock_id: m.stockId, date: m.date, kind: m.kind, qty: m.qty, note: m.note, actor: m.actor, order_id: orNull(m.orderId), purchase_id: orNull(m.purchaseId), seq: nextSeq() })
+}
+
+export function saveExpense(data: TenantData, e: Expense) {
+  return data.insert("expenses", { id: e.id, date: e.date, category: e.category, amount_fils: fils(e.amount), note: e.note, order_id: orNull(e.orderId), supplier_id: orNull(e.supplierId), purchase_id: orNull(e.purchaseId), recorded_by: e.recordedBy })
+}
+
+/** Rows the rules changed or added, compared with what was loaded. */
+function changed<T>(before: T[], after: T[], key: (row: T) => string = (row) => (row as { id: string }).id) {
+  const old = new Map(before.map((row) => [key(row), JSON.stringify(row)]))
+  return after.filter((row) => old.get(key(row)) !== JSON.stringify(row))
+}
+
+/**
+ * Saves whatever the rules changed between two sets of books. Records are added or changed, never
+ * deleted: an order is cancelled and a payment voided. Call it inside a transaction.
+ */
+export async function saveChanges(data: TenantData, before: Db, db: Db, actorId: string) {
+  for (const supplier of changed(before.suppliers, db.suppliers)) await saveSupplier(data, supplier)
+  for (const item of changed(before.stocks, db.stocks)) await saveStockItem(data, item)
+  for (const product of changed(before.products, db.products)) await saveProduct(data, product, db.products.indexOf(product))
+  for (const quote of changed(before.quotations, db.quotations)) await saveQuotation(data, quote)
+  for (const order of changed(before.orders, db.orders)) await saveOrder(data, order)
+  for (const delivery of changed(before.deliveries, db.deliveries)) await saveDelivery(data, delivery)
+  for (const payment of changed(before.payments, db.payments)) await savePayment(data, payment)
+  for (const purchase of changed(before.purchases, db.purchases)) await savePurchase(data, purchase)
+  for (const row of changed(before.reservations, db.reservations, (entry) => `${entry.itemId} ${entry.stockId}`)) await saveReservation(data, row)
+  // Mutations put the newest entry first. Insert oldest first.
+  for (const move of changed(before.moves, db.moves).toReversed()) await saveMove(data, move)
+  for (const expense of changed(before.expenses, db.expenses).toReversed()) await saveExpense(data, expense)
+  for (const entry of db.activities.toReversed()) await saveActivity(data, entry, actorId, db.settings.currency)
+}
+
+const amount = (value: number) => value / 100
 const text = (value: string | null) => value ?? ""
 
 function grouped<T>(list: Row[], key: string, map: (row: Row) => T) {
@@ -91,12 +147,40 @@ function grouped<T>(list: Row[], key: string, map: (row: Row) => T) {
   return groups
 }
 
-const line = (row: Row): LineDraft => ({ name: row.name, category: row.category, qty: row.qty, unitPrice: amount(row.unit_price_fils), unitCost: amount(row.unit_cost_fils), technique: row.technique })
+const line = (row: Row): LineDraft => ({ ...(row.product_id ? { productId: row.product_id } : {}), name: row.name, category: row.category, qty: row.qty, unitPrice: amount(row.unit_price_fils), unitCost: amount(row.unit_cost_fils), technique: row.technique })
+
+/** The company's products with their bills of materials, in catalog order. */
+async function loadProducts(data: TenantData): Promise<Product[]> {
+  const materials = grouped(await data.find("product_materials", {}, ["product_id", "stock_id"]), "product_id", (row) => ({ stockId: row.stock_id as string, qty: row.qty as number }))
+  return (await data.find("products", {}, ["position", "name"])).map((row) => ({
+    id: row.id, name: row.name, category: row.category, technique: row.technique, qty: row.default_qty,
+    unitPrice: amount(row.unit_price_fils), unitCost: amount(row.unit_cost_fils), materials: materials.get(row.id) ?? [],
+  }))
+}
+
+async function loadStock(data: TenantData) {
+  const suppliers: Supplier[] = (await data.find("suppliers", {}, ["name"])).map((row) => ({ id: row.id, name: row.name, contact: row.contact, phone: row.phone, email: row.email, category: row.category }))
+  const stocks: StockItem[] = (await data.find("stock_items", {}, ["name"])).map((row) => ({
+    id: row.id, sku: row.sku, name: row.name, unit: row.unit, onHand: row.on_hand, damaged: row.damaged, reorderLevel: row.reorder_level,
+    purchasePrice: amount(row.purchase_price_fils), supplierId: text(row.supplier_id),
+  }))
+  const reservations: Reservation[] = (await data.find("stock_reservations", {}, ["order_id", "order_item_id", "stock_id"])).map((row) => ({
+    orderId: row.order_id, itemId: row.order_item_id, stockId: row.stock_id, qty: row.qty, status: row.status,
+  }))
+  const moves: StockMove[] = (await data.find("stock_moves", {}, ["date desc", "seq desc"])).map((row) => ({
+    id: row.id, stockId: row.stock_id, date: row.date, kind: row.kind, qty: row.qty, note: row.note, actor: row.actor, orderId: text(row.order_id), purchaseId: text(row.purchase_id),
+  }))
+  const lines = grouped(await data.find("purchase_lines", {}, ["purchase_id", "position"]), "purchase_id", (row): PurchaseLine => ({ id: row.id, stockId: row.stock_id, qty: row.qty, unitCost: amount(row.unit_cost_fils), received: row.received }))
+  const purchases: Purchase[] = (await data.find("purchases", {}, ["created_at desc", "id desc"])).map((row) => ({
+    id: row.id, supplierId: row.supplier_id, createdAt: row.created_at, expectedOn: row.expected_on, status: row.status, note: row.note, lines: lines.get(row.id) ?? [],
+  }))
+  return { suppliers, stocks, reservations, moves, purchases }
+}
 
 /**
- * One company's order books, in the shape the rules in domain.ts and mutations.ts expect.
- * It is not scoped to a user: never send it to a browser. Collections outside the built modules
- * are empty, and activities start empty so that whatever a mutation adds is exactly what is new.
+ * One company's books, in the shape the rules in domain.ts and mutations.ts expect.
+ * It is not scoped to a user: never send it to a browser. Expenses and tasks are left empty, and
+ * so are activities, so that whatever a mutation adds to them is exactly what is new.
  */
 export async function loadBooks(data: TenantData): Promise<Db> {
   const users = await loadUsers(data)
@@ -109,6 +193,7 @@ export async function loadBooks(data: TenantData): Promise<Db> {
     artworkStatus: row.artwork_status, artworkNote: row.artwork_note, productionTeam: row.production_team,
     qc: { design: !!row.qc_design, quantity: !!row.qc_quantity, logo: !!row.qc_logo, print: !!row.qc_print, damage: !!row.qc_damage, packaging: !!row.qc_packaging, approvedBy: row.qc_approved_by, approvedAt: text(row.qc_approved_at) },
     quotationId: text(row.quotation_id),
+    ...(row.cancelled_at ? { cancelledAt: row.cancelled_at, cancelledBy: row.cancelled_by, cancelReason: row.cancel_reason } : {}),
   }))
 
   const quoteItems = grouped(await data.find("quotation_items", {}, ["quotation_id", "position"]), "quotation_id", line)
@@ -128,5 +213,10 @@ export async function loadBooks(data: TenantData): Promise<Db> {
 
   const numbers = Object.fromEntries((await data.find("counters")).map((row) => [`${row.kind}-${row.year}`, row.value as number]))
 
-  return { version: DB_VERSION, revision: 0, settings: await loadSettings(data), numbers, users, customers, orders, quotations, payments, deliveries, activities: [], suppliers: [], stocks: [], moves: [], purchases: [], expenses: [], tasks: [] }
+  const books: Db = { version: DB_VERSION, revision: 0, settings: await loadSettings(data), numbers, users, customers, orders, quotations, payments, deliveries, activities: [], products: await loadProducts(data), ...(await loadStock(data)), expenses: [], tasks: [] }
+  const short = shortagesByLine(books)
+  for (const order of books.orders) {
+    for (const item of order.items) item.shortage = short.get(item.id) ?? ""
+  }
+  return books
 }

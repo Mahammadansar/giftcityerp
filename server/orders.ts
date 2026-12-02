@@ -19,6 +19,7 @@ import {
   addPayment,
   voidPayment,
   advanceOrder,
+  cancelOrder,
   confirmDelivery,
   convertQuotation,
   overrideStage,
@@ -28,7 +29,6 @@ import {
   toggleQc,
   updateOrderDetails,
   type DeliveryInput,
-  type Mutation,
   type OrderInput,
 } from "../src/mutations.ts"
 import { can, canAdvance, covers, scopeCustomers, scopeOrders, scopeQuotes, type PermissionKey } from "../src/shared/permissions.ts"
@@ -36,7 +36,8 @@ import type { OrderDetailView, OrderOptions, OrderSummary } from "../src/shared/
 import type { CompanySettings } from "../src/shared/settings.ts"
 import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
-import { activityFor, loadBooks, saveActivity, saveDelivery, saveOrder, savePayment, saveQuotation } from "./data/books.ts"
+import { apply, changeBooks } from "./change.ts"
+import { activityFor, loadBooks } from "./data/books.ts"
 import type { TenantData } from "./data/tenant.ts"
 import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
 
@@ -61,6 +62,11 @@ function present(db: Db, user: User, order: Order) {
   const customer = db.customers.find((row) => row.id === order.customerId)
   const salesperson = db.users.find((row) => row.id === order.salespersonId)
   const { items, discount, vatRate, ...rest } = order
+  // Customers see that their order was cancelled, but not why or by whom.
+  if (user.kind === "customer") {
+    delete rest.cancelledBy
+    delete rest.cancelReason
+  }
   const money = {
     discount,
     vatRate,
@@ -74,7 +80,8 @@ function present(db: Db, user: User, order: Order) {
       pending: round(pendingOf(db, order)),
       ...(showCost ? { cost: round(sums.cost), profit: round(sums.profit) } : {}),
     },
-    payStatus: payState(db, order),
+    // A cancelled order is neither paid nor owing.
+    ...(order.cancelledAt ? {} : { payStatus: payState(db, order) }),
   }
   return {
     ...rest,
@@ -117,38 +124,21 @@ async function detail(data: TenantData, db: Db, user: User, order: Order): Promi
   }
 }
 
-/** Runs one rule from mutations.ts. A refusal becomes an error carrying the rule's own message. */
-function apply(mutation: Mutation) {
-  if ("error" in mutation) fail(mutation.error)
-  return mutation.db
-}
-
-/** Rows the rules changed or added, compared with what was loaded. */
-function changed<T extends { id: string }>(before: T[], after: T[]) {
-  const old = new Map(before.map((row) => [row.id, JSON.stringify(row)]))
-  return after.filter((row) => old.get(row.id) !== JSON.stringify(row))
-}
-
-/**
- * Loads, changes, and saves in one transaction, so a failed step saves nothing
- * and two requests cannot take the same order number.
- */
+/** Changes one order and answers with it as the person now sees it. */
 function change(res: Response, work: (db: Db) => { db: Db; orderId: string }) {
   const user = currentUser(res)
-  const data = currentData(res)
-  return data.transaction(async () => {
-    const before = await loadBooks(data)
-    const { db, orderId } = work(before)
-    for (const quote of changed(before.quotations, db.quotations)) await saveQuotation(data, quote)
-    for (const order of changed(before.orders, db.orders)) await saveOrder(data, order)
-    for (const delivery of changed(before.deliveries, db.deliveries)) await saveDelivery(data, delivery)
-    // Payments are added or marked void, never deleted.
-    for (const payment of changed(before.payments, db.payments)) await savePayment(data, payment)
-    // Mutations put the newest entry first. Insert oldest first.
-    for (const entry of db.activities.toReversed()) await saveActivity(data, entry, user.id, db.settings.currency)
-    const saved = await loadBooks(data)
-    return detail(data, saved, user, findOrder(saved, user, orderId))
-  })
+  let id = ""
+  return changeBooks(
+    res,
+    (before) => {
+      const { db, orderId } = work(before)
+      // Cancelling is final, whichever route asks for the next change.
+      if (before.orders.find((order) => order.id === orderId)?.cancelledAt) throw new Problem(409, "This order is cancelled and can no longer change.")
+      id = orderId
+      return db
+    },
+    (saved) => detail(currentData(res), saved, user, findOrder(saved, user, id)),
+  )
 }
 
 function readFilters(query: unknown) {
@@ -168,8 +158,9 @@ function readNewOrder(body: unknown): Omit<OrderInput, "vatRate"> & { vatRate?: 
   const input = object(body, "The order", ["customerId", "salespersonId", "items", ...DETAIL_KEYS])
   const items = list(input.items, "items").map((value, index) => {
     const label = `Product ${index + 1}`
-    const item = object(value, label, ["name", "category", "qty", "unitPrice", "unitCost", "technique"])
+    const item = object(value, label, ["productId", "name", "category", "qty", "unitPrice", "unitCost", "technique"])
     return {
+      productId: text(item.productId ?? "", `${label}`, 100) || undefined,
       name: required(item.name, `${label} name`, 200),
       category: text(item.category ?? "", `${label} category`, 100),
       technique: text(item.technique ?? "", `${label} technique`, 100),
@@ -337,8 +328,8 @@ orderRoutes.get("/", async (req, res) => {
       const haystack = `${order.id} ${customerName(db, order.customerId)} ${order.items.map((item) => item.name).join(" ")}`.toLowerCase()
       return (
         (!filters.search || haystack.includes(filters.search)) &&
-        (!filters.stage || order.stage === filters.stage) &&
-        (!filters.payment || payState(db, order) === filters.payment) &&
+        (!filters.stage || (order.stage === filters.stage && !order.cancelledAt)) &&
+        (!filters.payment || (payState(db, order) === filters.payment && !order.cancelledAt)) &&
         (!filters.from || order.createdAt >= filters.from) &&
         (!filters.to || order.createdAt <= filters.to)
       )
@@ -353,7 +344,8 @@ orderRoutes.get("/options", requirePermission("orders.create", "Your role cannot
   const options: OrderOptions = {
     customers: scopeCustomers(db, currentUser(res)).map(({ id, company, address }) => ({ id, company, address })),
     salespeople: salesPeople(db).map(({ id, name }) => ({ id, name })),
-    catalog: db.settings.catalog,
+    // reserves says whether picking the product holds any material.
+    catalog: db.products.map(({ id, materials, ...product }) => ({ ...product, productId: id, reserves: materials.length > 0 })),
   }
   res.json(options)
 })
@@ -452,6 +444,20 @@ orderRoutes.post("/:id/payments/:paymentId/void", async (req, res) => {
     const input = object(req.body, "The void", ["reason"])
     if (!before.payments.some((payment) => payment.id === paymentId && payment.orderId === id)) throw new Problem(404, "Payment not found.")
     return { db: apply(voidPayment(before, user, id, paymentId, text(input.reason ?? "", "Reason", 500))), orderId: id }
+  })
+  res.json({ order: updated })
+})
+
+orderRoutes.post("/:id/cancel", async (req, res) => {
+  const user = currentUser(res)
+  const id = String(req.params.id)
+  const updated = await change(res, (before) => {
+    findOrder(before, user, id)
+    if (!can(user, "orders.cancel")) throw new Problem(403, "Your role cannot cancel orders.")
+    const input = object(req.body, "The cancellation", ["reason"])
+    // Cancelling twice is answered by the same guard as every other change to a cancelled order.
+    if (before.orders.find((order) => order.id === id)!.cancelledAt) return { db: before, orderId: id }
+    return { db: apply(cancelOrder(before, user, id, text(input.reason ?? "", "Reason", 500))), orderId: id }
   })
   res.json({ order: updated })
 })

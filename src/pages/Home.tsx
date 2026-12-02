@@ -2,13 +2,13 @@
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { explain } from "../api.ts"
-import { formatDate, ITEM_LABEL, isOverdue, payLabel, payTone, QC_ITEMS, STAGES, stageTone } from "../domain.ts"
+import { formatDate, isOpen, ITEM_LABEL, isOverdue, payLabel, payTone, QC_ITEMS, STAGES } from "../domain.ts"
 import type { HomeView, OrderSummary } from "../shared/api.ts"
 import { canOpen, HOME_TITLES, homeKind, orderListPath, orderPath, type HomeKind } from "../shared/navigation.ts"
 import { can, canAdvance, covers } from "../shared/permissions.ts"
 import { useCompany, useUser } from "../store.tsx"
 import { useResource } from "../useResource.ts"
-import { PagePending, Pill } from "../components/ui.tsx"
+import { PagePending, Pill, StagePill } from "../components/ui.tsx"
 
 export function Home() {
   const { user } = useUser()
@@ -114,11 +114,6 @@ function Due({ order, today }: { order: OrderSummary; today: string }) {
   return <span className={late ? "late" : ""}>{formatDate(order.deliveryDate)}{late ? " · late" : ""}</span>
 }
 
-function Stage({ order }: { order: OrderSummary }) {
-  const { company } = useCompany()
-  return <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
-}
-
 /** Orders with their stage and date, and what is pending for someone who sees money. */
 function Orders({ title, empty, orders, today }: { title: string; empty: string; orders: OrderSummary[]; today: string }) {
   const { user } = useUser()
@@ -133,7 +128,7 @@ function Orders({ title, empty, orders, today }: { title: string; empty: string;
       columns={[
         ["Order", (order) => <OrderRef id={order.id} />],
         ["Customer", (order) => order.customer?.company],
-        ["Stage", (order) => <Stage order={order} />],
+        ["Stage", (order) => <StagePill order={order} />],
         ["Delivery date", (order) => <Due order={order} today={today} />],
         money && ["Pending", (order) => (order.money ? cash(order.money.pending) : "—")],
       ]}
@@ -153,7 +148,7 @@ function StageCounts({ orders }: { orders: OrderSummary[] }) {
       ) : (
         <div className="chips">
           {STAGES.map((stage) => {
-            const text = `${company.stages[stage].label} · ${orders.filter((order) => order.stage === stage).length}`
+            const text = `${company.stages[stage].label} · ${orders.filter((order) => order.stage === stage && !order.cancelledAt).length}`
             return list ? <Link key={stage} className="chip" to={`${list}?stage=${stage}`}>{text}</Link> : <span key={stage} className="chip">{text}</span>
           })}
         </div>
@@ -162,7 +157,7 @@ function StageCounts({ orders }: { orders: OrderSummary[] }) {
   )
 }
 
-const open = (orders: OrderSummary[]) => orders.filter((order) => order.stage !== "delivered")
+const open = (orders: OrderSummary[]) => orders.filter(isOpen)
 const late = (view: HomeView) => view.orders.filter((order) => isOverdue(order, view.today))
 const owing = (orders: OrderSummary[]) => orders.filter((order) => (order.money?.pending ?? 0) > 0)
 /** Added in hundredths, so no fraction is lost. */
@@ -211,7 +206,7 @@ function Customers({ title, customers }: { title: string; customers: NonNullable
 function BusinessOverview({ view }: DeskProps) {
   const { user } = useUser()
   const { cash } = useCompany()
-  const month = view.orders.filter((order) => order.createdAt.startsWith(view.today.slice(0, 7)))
+  const month = view.orders.filter((order) => !order.cancelledAt && order.createdAt.startsWith(view.today.slice(0, 7)))
   return (
     <>
       <Tiles
@@ -332,7 +327,7 @@ function MoneyDesk({ view }: DeskProps) {
 }
 
 function ProductionBoard({ view }: DeskProps) {
-  const checks = view.orders.filter((order) => order.stage === "qc")
+  const checks = open(view.orders).filter((order) => order.stage === "qc")
   return (
     <>
       <Tiles
@@ -393,7 +388,7 @@ function ArtworkQueue({ view }: DeskProps) {
 function WorkItems({ view }: DeskProps) {
   const { user } = useUser()
   // "Your step" is any stage this person may move an order on from.
-  const rows = view.orders
+  const rows = open(view.orders)
     .filter((order) => canAdvance(user, order.stage))
     .flatMap((order) => order.items.filter((item) => item.stage !== "ready").map((item) => ({ order, item })))
   return (
@@ -408,7 +403,7 @@ function WorkItems({ view }: DeskProps) {
           ["Order", ({ order }) => <OrderRef id={order.id} />],
           ["Product", ({ item }) => `${item.qty} × ${item.name}`],
           ["Line", ({ item }) => ITEM_LABEL[item.stage]],
-          ["Order stage", ({ order }) => <Stage order={order} />],
+          ["Order stage", ({ order }) => <StagePill order={order} />],
           ["Delivery date", ({ order }) => <Due order={order} today={view.today} />],
         ]}
       />
@@ -418,7 +413,7 @@ function WorkItems({ view }: DeskProps) {
 
 function DeliveryDay({ view }: DeskProps) {
   const { user } = useUser()
-  const leaving = view.orders.filter((order) => order.stage === "ready" || order.stage === "out_for_delivery")
+  const leaving = open(view.orders).filter((order) => order.stage === "ready" || order.stage === "out_for_delivery")
   const due = leaving.filter((order) => order.deliveryDate <= view.today)
   const later = leaving.filter((order) => order.deliveryDate > view.today)
   const done = view.orders.filter((order) => order.deliveredOn === view.today)
@@ -432,7 +427,7 @@ function DeliveryDay({ view }: DeskProps) {
         ["Order", (order) => <OrderRef id={order.id} />],
         ["Customer", (order) => order.customer?.company],
         ["Driver", (order) => order.delivery?.driver || "Not assigned"],
-        ["Stage", (order) => <Stage order={order} />],
+        ["Stage", (order) => <StagePill order={order} />],
         ["Delivery date", (order) => <Due order={order} today={view.today} />],
       ]}
     />
@@ -458,6 +453,7 @@ function StockList({ view }: DeskProps) {
   return (
     <>
       <Tiles items={[["Order shortages", shortages.length, "Product lines short of material"], view.stock !== undefined && ["Running low", low.length, "At or below the reorder level"]]} />
+      {canOpen(user, "/office/stock") ? <div><Link className="btn primary" to="/office/stock">Open stock</Link></div> : null}
       <Panel
         title="Shortages on open orders"
         empty="No open order is short of material."
@@ -473,7 +469,7 @@ function StockList({ view }: DeskProps) {
       {view.stock ? (
         <Panel
           title="Stock"
-          empty="No stock has been recorded. Entering stock is not built yet."
+          empty="No materials have been recorded yet."
           items={stock}
           id={byId}
           columns={[
@@ -533,7 +529,7 @@ function MyOrders({ view, reload }: DeskProps) {
         id={byId}
         columns={[
           ["Order", (order) => <OrderRef id={order.id} />],
-          ["Status", (order) => <Stage order={order} />],
+          ["Status", (order) => <StagePill order={order} />],
           ["Delivery date", (order) => <Due order={order} today={view.today} />],
         ]}
       />

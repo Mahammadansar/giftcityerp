@@ -5,6 +5,7 @@ import path from "node:path"
 import Database from "better-sqlite3"
 import type { Driver, Row, Value } from "./driver.ts"
 import { migrateToTenants } from "./migrate.ts"
+import { upgradeToStock } from "./stock-upgrade.ts"
 
 const root = path.resolve(import.meta.dirname, "..", "..")
 
@@ -18,8 +19,15 @@ sql.pragma("journal_mode = WAL")
 sql.pragma("foreign_keys = ON")
 
 const schema = fs.readFileSync(path.join(import.meta.dirname, "schema.sql"), "utf8")
-const backup = migrateToTenants(sql, schema, path.join(DATA_DIR, "backups"))
+const backups = path.join(DATA_DIR, "backups")
+const backup = migrateToTenants(sql, schema, backups)
 if (backup) console.log(`Moved the database to the multi-company layout. The earlier copy is saved at ${backup}`)
+// Before the schema runs, because the schema indexes tables this step creates.
+const stock = upgradeToStock(sql, schema, backups)
+if (stock) {
+  console.log(`Moved products and stock to the new layout.${stock.backup ? ` The earlier copy is saved at ${stock.backup}` : ""}`)
+  for (const note of stock.notes) console.log(`  ${note}`)
+}
 sql.exec(schema)
 
 /**

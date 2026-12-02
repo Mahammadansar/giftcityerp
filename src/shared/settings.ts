@@ -1,5 +1,5 @@
 // What each company can set for itself. Stored per tenant. Shared by the server and the screens.
-import type { LineDraft, OrderStage } from "../types.ts"
+import type { OrderStage } from "../types.ts"
 
 export interface StageText {
   label: string
@@ -38,7 +38,6 @@ export interface CompanySettings {
   quotePrefix: string
   purchasePrefix: string
   invoiceNote: string
-  catalog: LineDraft[]
   areas: string[]
   paymentMethods: string[]
   teams: string[]
@@ -51,8 +50,8 @@ export interface CompanySettings {
   branding: Branding
 }
 
-/** What every signed-in person receives. The catalog is left out because it carries unit costs. */
-export type CompanyView = Omit<CompanySettings, "catalog"> & { isSample: boolean }
+/** What every signed-in person receives. */
+export type CompanyView = CompanySettings & { isSample: boolean }
 
 /** The default template for the ten stages. */
 export const DEFAULT_STAGES: Record<OrderStage, StageText> = {
@@ -76,7 +75,7 @@ export function defaultSettings(name: string, currency = "USD"): CompanySettings
     name, legalName: name, tagline: "", address: "", phone: "", email: "", registrationNo: "",
     currency, vatRate: 0, timezone: "",
     orderPrefix: "ORD", invoicePrefix: "INV", quotePrefix: "QT", purchasePrefix: "PO", invoiceNote: "",
-    catalog: [], areas: [], paymentMethods: ["Bank transfer", "Cash", "Card", "Cheque"], teams: ["Unassigned"], quoteTeam: "Unassigned", manufacturingTechniques: [],
+    areas: [], paymentMethods: ["Bank transfer", "Cash", "Card", "Cheque"], teams: ["Unassigned"], quoteTeam: "Unassigned", manufacturingTechniques: [],
     stages: structuredClone(DEFAULT_STAGES),
     branding: { ...DEFAULT_BRANDING },
   }

@@ -1,8 +1,8 @@
 import { useEffect, type ReactNode } from "react"
-import { formatDate, ITEM_LABEL, itemTone, payLabel, payTone } from "../domain.ts"
+import { formatDate, ITEM_LABEL, itemTone, payLabel, payTone, stageTone } from "../domain.ts"
 import { useCompany, useDesk } from "../store.tsx"
 import type { OrderDetailView, OrderItemView } from "../shared/api.ts"
-import type { LineDraft } from "../types.ts"
+import type { LineDraft, Order } from "../types.ts"
 
 /** The company's logo, or the plain mark before sign-in and for a company without one. */
 export function Mark() {
@@ -34,6 +34,13 @@ export function PagePending({ error, retry }: { error: string; retry: () => Prom
 
 export function Pill({ tone, children }: { tone: string; children: ReactNode }) {
   return <span className={`pill ${tone}`}>{children}</span>
+}
+
+/** Where an order stands: its stage, or that it was cancelled. */
+export function StagePill({ order }: { order: Pick<Order, "stage" | "cancelledAt"> }) {
+  const { company } = useCompany()
+  if (order.cancelledAt) return <Pill tone="bad">Cancelled</Pill>
+  return <Pill tone={stageTone(order.stage)}>{company.stages[order.stage].label}</Pill>
 }
 
 /** A filter button that stays pressed while its filter is on. */
