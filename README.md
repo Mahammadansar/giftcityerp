@@ -4,7 +4,7 @@ An order desk that many companies can use. Each company sees only its own data, 
 
 **Gift City**, a corporate gifts company in Qatar, is the first company. **Pearl Prints** is a small made-up second company for trying out the separation.
 
-The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, and **Access** have screens so far, plus sign-in.
+The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, **Customers**, and **Access** have screens so far, plus sign-in.
 
 ## Users and Access module
 
@@ -154,6 +154,7 @@ There is no home page. After signing in, each person opens their first page. Wha
 | Page | Menu entry | Needs |
 |---|---|---|
 | `/office/orders`, `/office/orders/:id` | Orders | office screens and see orders |
+| `/office/customers`, `/office/customers/:id` | Customers | office screens and see customers |
 | `/office/payments` | Payments | office screens and the payments page |
 | `/office/stock` | Stock | office screens and see stock, or manage company settings |
 | `/production/orders`, `/production/orders/:id` | Production orders (Orders, if the person has no office list) | production screens, the production list, and see orders |
@@ -199,6 +200,7 @@ A role with nothing it may open lands on the no-access page. The one exception t
 | Action | Roles at the start |
 |---|---|
 | Open or edit an order | CEO, admin, sales (executive: own) |
+| See, add, edit, or switch off a customer | CEO, admin, sales (executive: own) |
 | Record a payment | CEO, admin, sales (executive: own), accountant |
 | Void a payment | CEO, admin, accountant |
 | Open the payments page | CEO, admin, sales manager, accountant |
@@ -295,6 +297,38 @@ An order is **Unpaid**, **Partially paid**, or **Fully paid**, worked out from t
 
 A reason is required, and voiding cannot be undone. The record stays, marked **Void**, and stops counting in every total, so the balance is owed again. The action is written to the order's activity log. Customers see that the payment is void, without the reason or staff names.
 
+## The Customers module
+
+`/office/customers` lists the companies you sell to, and `/office/customers/:id` is one customer's page. There is one Customers entry in the menu, for the CEO, admin, sales manager, and sales executive at the start. Nobody else's menu changes, and the accountant keeps seeing customer names on orders and payments without the page.
+
+- **List.** Search by name, contact, email, phone, or sector, filter by owner (for people who manage all customers) and by status (active, switched off, or all). Filters are kept in the address.
+- **Customer page.** The details, the owner, what the customer owes, their orders, their payments, and the activity recorded for them. Money appears only for someone who may see prices. Customer names on the orders list, the order page, and payments link here, but only for someone who may open the page.
+- **Owner.** Every customer has one salesperson as owner. A sales executive sees, adds, and edits only their own customers. Someone who manages all customers can choose or change the owner, who must be an active member of staff who can see customers. Changing the owner does not move the customer's earlier orders: they stay with the salesperson who opened them, so the previous owner keeps seeing them in Orders.
+- **Switching off.** A customer is never deleted, because orders, payments, and portal logins point to it. **Switch off** keeps all of that and still shows the name everywhere, but the customer cannot get a new order or quotation and is not offered in the new order form. **Switch on** puts it back.
+- **Every change** is written to the activity log with the customer as its subject and shows on the customer page. It does not appear on the Access activity tab, which records users, roles, and permissions.
+
+### Permissions
+
+| Key | Meaning | At the start |
+|---|---|---|
+| `customers.view` | See customers (own or all) | CEO, admin, sales manager, sales executive (own) |
+| `customers.create` | Add customers (own or all) | the same |
+| `customers.edit` | Edit, switch off, and switch on customers (own or all) | the same |
+
+`customers.edit` is new. When a company starts this version, its template roles that were allowed to add customers are given it, with the same scope. **A company with its own custom roles must grant `customers.edit` itself** (Access, Permissions), to every role that should edit or switch off customers. Until it does, those roles can add and see customers but not change them. Moving a customer to another owner and keeping a duplicate need the "all" scope of `customers.edit` (or `customers.create` when adding).
+
+### Duplicates
+
+Adding or editing a customer is refused when another customer has the same company name (capitals and extra spaces do not count) or the same email (capitals do not count). Customers with no email never clash on email. Switched off customers count, so a closed account cannot be added again by accident. The message names the existing customer and its owner. An edit is checked again only when it changes the name or the email.
+
+Someone with the "all" scope can send `allowDuplicate` (the page offers **Save it anyway**) to keep the duplicate. A sales executive can never override: the setting is refused for the "own" scope.
+
+### Portal logins
+
+A customer login belongs to one company. On the customer page, someone who manages users sees the logins on that company, can move one to another company, can link a login from another company here, and can disable one. A new login is still created under Access by choosing its company.
+
+A customer login is never left without a company. "Unlinking" means moving the login to another company in the same request, or disabling it. A disabled login cannot sign in and keeps its company on record, so enabling it again puts it back. A login can be linked only to an active customer, and only customer logins can be linked. Each change is written to the Access activity tab.
+
 ## The Stock and Purchases module
 
 `/office/stock` has four tabs.
@@ -365,6 +399,12 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `POST /api/stock/purchases` | `supplierId`, `lines[]` (`stockId`, `qty`, `unitCost`), optional `expectedOn`, `note` |
 | `POST /api/stock/purchases/:id/receive` | `lines[]` (`lineId`, `qty`, `from`: how much had already arrived) |
 | `POST /api/stock/purchases/:id/cancel` | Stops waiting for the rest |
+| `GET /api/customers` | Optional `q`, `owner`, `status` (`active`, `inactive`, `all`; active by default). Customers this person may see |
+| `GET /api/customers/:id` | One customer with their orders, payments, what they owe, and activity |
+| `POST /api/customers` | `company`, `contact`, `phone`, optional `email`, `address`, `sector`, `salespersonId`, `allowDuplicate` |
+| `PATCH /api/customers/:id` | Any of the fields above, and `active` |
+| `PUT /api/access/users/:id/customer` | `customerId`. Links a customer login to a company, or moves it |
+| `POST /api/access/users/:id/unlink-customer` | Either `customerId` (move it) or `disable: true`, never both and never neither |
 | `GET`, `PATCH /api/settings` | The company's settings |
 | `GET`, `POST /api/access/users` | `name`, `email`, `role`, `password`, optional `title`, `customerId` |
 | `PATCH /api/access/users/:id` | `name`, `title`, `role`, `active` |
@@ -395,7 +435,7 @@ Routes call an asynchronous repository, and only `server/data/sqlite.ts` is spec
 
 - Billing, public sign-up, and custom domains. Companies already have a plan, status, and short name, and creating a company is one function a sign-up page can call.
 - Screens for company settings and platform administration.
-- Role home pages and dashboards, and screens for quotations, customers, expenses, tasks, reports, and alerts, are not part of the app. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier home pages and dashboards were removed in commit `2ea94fd`. Revert that commit to bring them back.
+- Role home pages and dashboards, and screens for quotations, expenses, tasks, reports, and alerts, are not part of the app. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier home pages and dashboards were removed in commit `2ea94fd`. Revert that commit to bring them back.
 - Undoing a receipt, deleting materials, products, or suppliers, and fractional quantities.
 - Order details such as discount and delivery date can be changed through the API but have no editing screen.
 - Deleting roles, users, or companies. Users are disabled and companies suspended instead.
