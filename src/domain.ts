@@ -204,6 +204,20 @@ export function isExpired(quote: Pick<Quotation, "status" | "validUntil">, today
   return (quote.status === "draft" || quote.status === "sent" || quote.status === "approved") && quote.validUntil < today
 }
 
+/** The moves between stored statuses. Converting is not one of them: it happens only by turning the quotation into an order. */
+export const QUOTE_MOVES: Record<QuoteStatus, QuoteStatus[]> = {
+  draft: ["sent", "rejected"],
+  sent: ["approved", "rejected", "draft"],
+  approved: ["rejected"],
+  rejected: ["draft"],
+  converted: [],
+}
+
+/** Where this quotation can go today. One that has run out can only be closed or taken back. */
+export function quoteMoves(quote: Pick<Quotation, "status" | "validUntil">, today = todayISO()): QuoteStatus[] {
+  return QUOTE_MOVES[quote.status].filter((to) => !isExpired(quote, today) || to === "rejected" || to === "draft")
+}
+
 /** What the quotation is, today: its stored status, or expired. */
 export function quoteState(quote: Pick<Quotation, "status" | "validUntil">, today = todayISO()): QuoteStatus | "expired" {
   return isExpired(quote, today) ? "expired" : quote.status

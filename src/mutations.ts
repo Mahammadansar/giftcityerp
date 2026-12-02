@@ -19,6 +19,7 @@ import {
   personName,
   qcPassed,
   isExpired,
+  QUOTE_MOVES,
   formatMoney,
   shiftDate,
   todayISO,
@@ -344,15 +345,6 @@ export function setCustomerActive(db: Db, user: User, customerId: string, active
 
 const QUOTE_LABELS: Record<QuoteStatus | "expired", string> = { draft: "draft", sent: "sent", approved: "approved", rejected: "rejected", converted: "converted", expired: "expired" }
 
-/** The moves between stored statuses. Converting is not one of them: it happens only by turning the quotation into an order. */
-const QUOTE_MOVES: Record<QuoteStatus, QuoteStatus[]> = {
-  draft: ["sent", "rejected"],
-  sent: ["approved", "rejected", "draft"],
-  approved: ["rejected"],
-  rejected: ["draft"],
-  converted: [],
-}
-
 /** Whoever holds a quotation must be an active member of staff who can write them. */
 function quoteOwnerProblem(db: Db, ownerId: string): string | null {
   const owner = db.users.find((row) => row.id === ownerId)
@@ -373,6 +365,10 @@ function quoteLines(db: Db, items: QuoteLineInput[]): LineDraft[] | string {
     lines.push({ productId: product.id, name: product.name, category: product.category, technique: product.technique, qty, unitPrice, unitCost: product.unitCost })
   }
   return lines
+}
+
+function sameLines(a: LineDraft[], b: LineDraft[]) {
+  return a.length === b.length && a.every((line, index) => (["productId", "name", "category", "technique", "qty", "unitPrice", "unitCost"] as const).every((key) => line[key] === b[index]![key]))
 }
 
 function discountProblem(items: LineDraft[], discount: number): string | null {
@@ -444,7 +440,7 @@ export function editQuotation(db: Db, user: User, quoteId: string, input: QuoteE
   if (input.items !== undefined) {
     const lines = quoteLines(db, input.items)
     if (typeof lines === "string") return { error: lines }
-    if (JSON.stringify(lines) !== JSON.stringify(was.items)) {
+    if (!sameLines(lines, was.items)) {
       next.items = lines
       changed.push("lines")
     }

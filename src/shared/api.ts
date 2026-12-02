@@ -1,6 +1,6 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
 import type { Grants, PermissionKey, RoleKind, Scope } from "./permissions.ts"
-import type { Activity, Customer, Delivery, LineDraft, Material, Order, OrderItem, Payment, PayState, Product, Purchase, PurchaseLine, StockItem, StockMove, Supplier, User } from "../types.ts"
+import type { Activity, Customer, Delivery, LineDraft, Material, Order, OrderItem, Payment, PayState, Product, Purchase, PurchaseLine, QuoteStatus, StockItem, StockMove, Supplier, User } from "../types.ts"
 
 export interface OrderMoney {
   gross: number
@@ -110,6 +110,83 @@ export interface CustomerView {
   logins?: CustomerLogin[]
   /** Customer logins on another company, which could be moved here. */
   otherLogins?: (CustomerLogin & { company: string })[]
+}
+
+/** A row in GET /api/quotations. state is the status, or expired once the validity date has passed. */
+export interface QuoteRow {
+  id: string
+  customerId: string
+  company: string
+  salespersonId: string
+  ownerName: string
+  createdAt: string
+  validUntil: string
+  status: QuoteStatus
+  state: QuoteStatus | "expired"
+  orderId: string
+  lines: number
+  total: number
+}
+
+/** GET /api/quotations */
+export interface QuotationsView {
+  quotations: QuoteRow[]
+  /** Customers who have a quotation this person can see, for the filter. */
+  customers: Pick<Customer, "id" | "company">[]
+  /** Who holds quotations. Sent only to someone who manages all of them. */
+  owners: Pick<User, "id" | "name">[]
+  canAdd: boolean
+  manageAll: boolean
+}
+
+export interface QuoteLineView {
+  productId: string
+  name: string
+  category: string
+  technique: string
+  qty: number
+  unitPrice: number
+  /** Only for someone who may see cost. */
+  unitCost?: number
+  total: number
+}
+
+export interface QuoteMoney {
+  gross: number
+  discount: number
+  net: number
+  vat: number
+  total: number
+  cost?: number
+  profit?: number
+}
+
+/** GET /api/quotations/:id, and the answer to every change. */
+export interface QuotationView {
+  quote: QuoteRow & { notes: string; vatRate: number; discount: number }
+  items: QuoteLineView[]
+  money: QuoteMoney
+  /** The order made from it, when this person can see that order. */
+  order: { id: string; stage: Order["stage"]; cancelled: boolean } | null
+  activity: Activity[]
+  /** Where the quotation can go next, for this person. */
+  moves: QuoteStatus[]
+  canEdit: boolean
+  canConvert: boolean
+  /** Only the validity can change: the quotation has left draft. */
+  validityOnly: boolean
+  manageAll: boolean
+  owners: Pick<User, "id" | "name">[]
+}
+
+/** GET /api/quotations/options: what the form needs. */
+export interface QuoteOptions {
+  today: string
+  vatRate: number
+  customers: Pick<Customer, "id" | "company">[]
+  owners: Pick<User, "id" | "name">[]
+  manageAll: boolean
+  catalog: { productId: string; name: string; category: string; technique: string; qty: number; unitPrice: number; unitCost?: number; reserves: boolean }[]
 }
 
 /** One order in full, returned by GET /api/orders/:id and by every change. */
