@@ -375,7 +375,7 @@ export function newReservations(db: Pick<Db, "products" | "reservations">, order
   )
 }
 
-/** Orders whose goods are already made keep their material. */
+/** Goods at quality check or later are served first. Before that, the earlier due date is served first. */
 const MADE: OrderStage[] = ["qc", "packing", "ready", "out_for_delivery"]
 
 /**

@@ -10,11 +10,11 @@ const hold = (id: string): Reservation => ({ orderId: id, itemId: `${id}-1`, sto
 const short = (orders: Order[]) => [...shortagesByLine({ orders, stocks: [stock], reservations: orders.map((row) => hold(row.id)) })].map(([item]) => item)
 
 describe("shortages", () => {
-  it("fall on the order not yet made, even when it is due sooner", () => {
+  it("fall on orders before quality check, even when they are due sooner than orders at quality check or later", () => {
     expect(short([order("early", "design", "2030-01-01"), order("late", "packing", "2030-02-01")])).toEqual(["early-1"])
   })
 
-  it("fall on the later delivery when two orders are at the same stage", () => {
+  it("fall on the later delivery when both orders are on the same side of quality check", () => {
     expect(short([order("late", "design", "2030-02-01"), order("early", "design", "2030-01-01")])).toEqual(["late-1"])
   })
 
