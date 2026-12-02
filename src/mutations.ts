@@ -512,6 +512,7 @@ export function overrideStage(db: Db, user: User, orderId: string, stage: OrderS
   if (!can(user, "orders.override")) return { error: "Only the owner or admin can jump a stage." }
   const order = db.orders.find((row) => row.id === orderId)
   if (!order) return { error: "Order not found." }
+  if (order.cancelledAt) return { error: "This order is cancelled and can no longer change." }
   const updated: Order = {
     ...order,
     stage,
