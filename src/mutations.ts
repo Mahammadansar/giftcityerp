@@ -18,6 +18,7 @@ import {
   pendingOf,
   personName,
   qcPassed,
+  isExpired,
   formatMoney,
   shiftDate,
   todayISO,
@@ -36,6 +37,7 @@ import type {
   PayMethod,
   Product,
   Purchase,
+  Quotation,
   QcFlag,
   ExpenseCategory,
   QuoteStatus,
@@ -75,13 +77,28 @@ export interface CustomerInput {
 
 export type CustomerEdit = Partial<CustomerInput>
 
+/** A quotation line is a product from the catalog. Its name and cost come from the product; the price can be changed. */
+export interface QuoteLineInput {
+  productId: string
+  qty: number
+  unitPrice: number
+}
+
 export interface QuoteInput {
   customerId: string
   salespersonId: string
   validUntil: string
   discount: number
   notes: string
-  items: LineDraft[]
+  items: QuoteLineInput[]
+}
+
+/** What an edit may change. Anything left out stays as it is. */
+export type QuoteEdit = Partial<QuoteInput>
+
+export interface ConvertInput {
+  /** Defaults to two weeks from today. */
+  deliveryDate?: string
 }
 
 export interface PaymentInput {
@@ -325,21 +342,79 @@ export function setCustomerActive(db: Db, user: User, customerId: string, active
   return { db: act({ ...db, customers }, user, customerId, `${active ? "Switched on" : "Switched off"} customer ${was.company}.`) }
 }
 
+const QUOTE_LABELS: Record<QuoteStatus | "expired", string> = { draft: "draft", sent: "sent", approved: "approved", rejected: "rejected", converted: "converted", expired: "expired" }
+
+/** The moves between stored statuses. Converting is not one of them: it happens only by turning the quotation into an order. */
+const QUOTE_MOVES: Record<QuoteStatus, QuoteStatus[]> = {
+  draft: ["sent", "rejected"],
+  sent: ["approved", "rejected", "draft"],
+  approved: ["rejected"],
+  rejected: ["draft"],
+  converted: [],
+}
+
+/** Whoever holds a quotation must be an active member of staff who can write them. */
+function quoteOwnerProblem(db: Db, ownerId: string): string | null {
+  const owner = db.users.find((row) => row.id === ownerId)
+  return owner && owner.active && owner.kind === "staff" && can(owner, "quotations.manage") ? null : "Choose an active salesperson who writes quotations."
+}
+
+/** Lines picked from the catalog by id. Name, category, technique and cost are the product's own, so a price can be changed but not the cost. */
+function quoteLines(db: Db, items: QuoteLineInput[]): LineDraft[] | string {
+  if (!items.length) return "Add at least one product."
+  const lines: LineDraft[] = []
+  for (const item of items) {
+    const product = db.products.find((row) => row.id === item.productId)
+    if (!product) return "Choose each product from the catalog."
+    const qty = Number(item.qty)
+    const unitPrice = Number(item.unitPrice)
+    if (!Number.isInteger(qty) || qty <= 0) return "Every product needs a whole quantity."
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) return "Check the unit prices."
+    lines.push({ productId: product.id, name: product.name, category: product.category, technique: product.technique, qty, unitPrice, unitCost: product.unitCost })
+  }
+  return lines
+}
+
+function discountProblem(items: LineDraft[], discount: number): string | null {
+  if (!Number.isFinite(discount) || discount < 0) return "Check the discount."
+  return discount > orderMoney({ items, discount: 0, vatRate: 0 }).gross ? "The discount cannot be more than the value of the products." : null
+}
+
+function checkDate(db: Db, value: string): string | null {
+  return value < today(db) ? "The validity date cannot be in the past." : null
+}
+
+/** A quotation this person may change: found, and on their book. */
+function ownQuote(db: Db, user: User, quoteId: string): Quotation | string {
+  const quote = db.quotations.find((row) => row.id === quoteId)
+  if (!quote) return "Quotation not found."
+  return covers(user, "quotations.manage", quote.salespersonId) ? quote : "That quotation is on another salesperson's book."
+}
+
 export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
   if (!can(user, "quotations.manage")) return { error: "Your role cannot write quotations." }
   const owned = openCustomer(db, user, input.customerId, "quotations.manage")
   if (typeof owned === "string") return { error: owned }
-  const cleaned = cleanLines(input.items)
-  if (typeof cleaned === "string") return { error: cleaned }
-  const quote = {
+  const lines = quoteLines(db, input.items)
+  if (typeof lines === "string") return { error: lines }
+  const discount = Number(input.discount) || 0
+  const problem = discountProblem(lines, discount) ?? checkDate(db, input.validUntil || shiftDate(14, today(db)))
+  if (problem) return { error: problem }
+  const salespersonId = isOwnOnly(user, "quotations.manage") ? user.id : input.salespersonId || user.id
+  if (salespersonId !== user.id) {
+    const owner = quoteOwnerProblem(db, salespersonId)
+    if (owner) return { error: owner }
+  }
+  const quote: Quotation = {
     id: nextNumberedId(db, db.quotations.map((row) => row.id), db.settings.quotePrefix),
     customerId: owned.id,
-    salespersonId: isOwnOnly(user, "quotations.manage") ? user.id : input.salespersonId || user.id,
+    salespersonId,
     createdAt: today(db),
     validUntil: input.validUntil || shiftDate(14, today(db)),
-    status: "draft" as const,
-    items: cleaned,
-    discount: Math.max(0, Number(input.discount) || 0),
+    status: "draft",
+    items: lines,
+    discount,
+    // Frozen here, and taken again each time the draft is edited. It does not change once sent.
     vatRate: db.settings.vatRate,
     notes: input.notes.trim(),
     orderId: "",
@@ -347,38 +422,109 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
   return { db: act({ ...db, quotations: [quote, ...db.quotations] }, user, quote.id, `Drafted quotation ${quote.id} for ${owned.company}.`) }
 }
 
+/**
+ * Changes a draft's customer, lines, discount, notes, and owner, and refreshes its VAT rate. A quotation
+ * that has been sent keeps all of that, but its validity can still be extended.
+ */
+export function editQuotation(db: Db, user: User, quoteId: string, input: QuoteEdit): Mutation {
+  if (!can(user, "quotations.manage")) return { error: "Your role cannot write quotations." }
+  const was = ownQuote(db, user, quoteId)
+  if (typeof was === "string") return { error: was }
+  if (was.status === "converted") return { error: "This quotation is already an order." }
+  if (was.status === "rejected") return { error: "Reopen the quotation to change it." }
+  const next: Quotation = { ...was }
+  const changed: string[] = []
+
+  if (input.customerId !== undefined && input.customerId !== was.customerId) {
+    const customer = openCustomer(db, user, input.customerId, "quotations.manage")
+    if (typeof customer === "string") return { error: customer }
+    next.customerId = customer.id
+    changed.push("customer")
+  }
+  if (input.items !== undefined) {
+    const lines = quoteLines(db, input.items)
+    if (typeof lines === "string") return { error: lines }
+    if (JSON.stringify(lines) !== JSON.stringify(was.items)) {
+      next.items = lines
+      changed.push("lines")
+    }
+  }
+  if (input.discount !== undefined && Number(input.discount) !== was.discount) {
+    next.discount = Number(input.discount)
+    changed.push("discount")
+  }
+  if (input.notes !== undefined && input.notes.trim() !== was.notes) {
+    next.notes = input.notes.trim()
+    changed.push("notes")
+  }
+  if (input.salespersonId !== undefined && input.salespersonId !== was.salespersonId) {
+    if (isOwnOnly(user, "quotations.manage")) return { error: "Only someone who manages all quotations can change the salesperson." }
+    const owner = quoteOwnerProblem(db, input.salespersonId)
+    if (owner) return { error: owner }
+    next.salespersonId = input.salespersonId
+    changed.push("salesperson")
+  }
+  if (changed.length && was.status !== "draft") return { error: "Take the quotation back to draft to change it. Only its validity can change now." }
+  const problem = discountProblem(next.items, next.discount)
+  if (problem) return { error: problem }
+  if (input.validUntil !== undefined && input.validUntil !== was.validUntil) {
+    const late = checkDate(db, input.validUntil)
+    if (late) return { error: late }
+    next.validUntil = input.validUntil
+    changed.push("validity")
+  }
+  if (!changed.length) return { db }
+  // Only a draft takes the company's current rate.
+  if (was.status === "draft") next.vatRate = db.settings.vatRate
+  const quotations = db.quotations.map((row) => (row === was ? next : row))
+  return { db: act({ ...db, quotations }, user, quoteId, `Changed ${changed.join(", ")} on quotation ${quoteId}.`) }
+}
+
 export function setQuoteStatus(db: Db, user: User, quoteId: string, status: QuoteStatus): Mutation {
   if (!can(user, "quotations.manage")) return { error: "Your role cannot update quotations." }
   if (status === "converted") return { error: "Convert the quotation into an order instead." }
-  const quote = db.quotations.find((row) => row.id === quoteId)
-  if (!quote) return { error: "Quotation not found." }
+  const quote = ownQuote(db, user, quoteId)
+  if (typeof quote === "string") return { error: quote }
   if (quote.status === "converted") return { error: "This quotation is already an order." }
-  const owned = ownCustomer(db, user, quote.customerId, "quotations.manage")
-  if (typeof owned === "string") return { error: owned }
-  const next = { ...db, quotations: db.quotations.map((row) => (row.id === quoteId ? { ...row, status } : row)) }
+  if (quote.status === status) return { db }
+  if (!QUOTE_MOVES[quote.status].includes(status)) {
+    return { error: `A ${QUOTE_LABELS[quote.status]} quotation cannot become ${QUOTE_LABELS[status]}.` }
+  }
+  // A quotation that has run out can only be closed, or have its validity extended.
+  if (isExpired(quote, today(db)) && status !== "rejected" && status !== "draft") {
+    return { error: `This quotation expired on ${formatDate(quote.validUntil)}. Extend its validity first.` }
+  }
+  const next = { ...db, quotations: db.quotations.map((row) => (row === quote ? { ...quote, status } : row)) }
   return { db: act(next, user, quoteId, `Quotation ${quoteId} marked ${status}.`) }
 }
 
-export function convertQuotation(db: Db, user: User, quoteId: string): Mutation {
+/** Turns an approved quotation into an order that starts at Design and holds its materials. It can happen once. */
+export function convertQuotation(db: Db, user: User, quoteId: string, input: ConvertInput = {}): Mutation {
   if (!can(user, "quotations.convert")) return { error: "Your role cannot convert quotations." }
   const quote = db.quotations.find((row) => row.id === quoteId)
   if (!quote) return { error: "Quotation not found." }
-  if (quote.status === "converted") return { error: "This quotation is already an order." }
+  if (!covers(user, "quotations.convert", quote.salespersonId)) return { error: "That quotation is on another salesperson's book." }
+  if (quote.status === "converted" || quote.orderId || db.orders.some((row) => row.quotationId === quote.id)) return { error: "This quotation is already an order." }
   if (quote.status !== "approved") return { error: "Approve the quotation before it becomes an order." }
+  if (isExpired(quote, today(db))) return { error: `This quotation expired on ${formatDate(quote.validUntil)}. Extend its validity before converting it.` }
   const owned = openCustomer(db, user, quote.customerId, "quotations.convert")
   if (typeof owned === "string") return { error: owned }
+  if (quote.items.some((item) => item.productId && !db.products.some((product) => product.id === item.productId))) return { error: "A product on this quotation is no longer in the catalog." }
+  const deliveryDate = input.deliveryDate || shiftDate(14, today(db))
+  if (deliveryDate < today(db)) return { error: "The delivery date cannot be in the past." }
   const orderId = nextNumberedId(db, db.orders.map((row) => row.id), db.settings.orderPrefix)
   const order: Order = {
     id: orderId,
     customerId: quote.customerId,
     salespersonId: quote.salespersonId,
     createdAt: today(db),
-    deliveryDate: shiftDate(14, today(db)),
+    deliveryDate,
     deliveredOn: "",
     stage: "design",
     items: quote.items.map((item) => ({ ...item, id: uid("li"), stage: "design", shortage: "" })),
     discount: quote.discount,
-    vatRate: db.settings.vatRate,
+    // The rate the customer was quoted, so the order total is the quotation total.
+    vatRate: quote.vatRate,
     instructions: quote.notes,
     address: owned.address,
     artworkStatus: "awaiting",
@@ -389,7 +535,8 @@ export function convertQuotation(db: Db, user: User, quoteId: string): Mutation 
   }
   const quotations = db.quotations.map((row) => (row.id === quote.id ? { ...row, status: "converted" as const, orderId } : row))
   const next = { ...db, orders: [order, ...db.orders], quotations }
-  return { db: act(settleStock(db, next, user), user, order.id, `Converted ${quote.id} into order ${order.id}.`) }
+  const settled = act(settleStock(db, next, user), user, order.id, `Converted ${quote.id} into order ${order.id}.`)
+  return { db: act(settled, user, quote.id, `Converted into order ${order.id}.`) }
 }
 
 export function addOrder(db: Db, user: User, input: OrderInput): Mutation {

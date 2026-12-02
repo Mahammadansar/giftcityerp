@@ -10,6 +10,7 @@ import type {
   QcCheck,
   QcFlag,
   Quotation,
+  QuoteStatus,
   Reservation,
 } from "./types.ts"
 
@@ -183,7 +184,7 @@ function inFils(value: number) {
 }
 
 /** All results are in the company's currency, to whole hundredths. VAT is rounded half up. */
-export function orderMoney(order: Order) {
+export function orderMoney(order: { items: { qty: number; unitPrice: number; unitCost: number }[]; discount: number; vatRate: number }) {
   const gross = order.items.reduce((sum, item) => sum + item.qty * inFils(item.unitPrice), 0)
   const net = Math.max(0, gross - inFils(order.discount))
   // The rate has up to two decimals, so both factors are whole numbers and a half rounds up exactly.
@@ -193,10 +194,19 @@ export function orderMoney(order: Order) {
   return { gross: gross / 100, net: net / 100, vat: vat / 100, total: total / 100, cost: cost / 100, profit: (total - cost) / 100 }
 }
 
-export function quoteMoney(quote: Quotation) {
-  const gross = quote.items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0)
-  const net = Math.max(0, gross - quote.discount)
-  return { gross, net, total: net }
+/** The same figures as an order, so a converted quotation and its order always agree. */
+export function quoteMoney(quote: Pick<Quotation, "items" | "discount" | "vatRate">) {
+  return orderMoney(quote)
+}
+
+/** Open quotations run out on their validity date. Expired is worked out, never stored. */
+export function isExpired(quote: Pick<Quotation, "status" | "validUntil">, today = todayISO()) {
+  return (quote.status === "draft" || quote.status === "sent" || quote.status === "approved") && quote.validUntil < today
+}
+
+/** What the quotation is, today: its stored status, or expired. */
+export function quoteState(quote: Pick<Quotation, "status" | "validUntil">, today = todayISO()): QuoteStatus | "expired" {
+  return isExpired(quote, today) ? "expired" : quote.status
 }
 
 /** What these payments add up to. A voided payment counts for nothing. */
