@@ -94,8 +94,11 @@ CREATE TABLE IF NOT EXISTS quotations (
   salesperson_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
   valid_until TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('draft','sent','approved','converted')),
+  status TEXT NOT NULL CHECK (status IN ('draft','sent','approved','rejected','converted')),
   discount_fils BIGINT NOT NULL CHECK (discount_fils >= 0),
+  -- Taken from the company's rate when the quotation is made, and again while it is a draft.
+  -- Never changed once it has been sent.
+  vat_rate_bp INTEGER NOT NULL DEFAULT 0 CHECK (vat_rate_bp >= 0),
   notes TEXT NOT NULL,
   order_id TEXT,
   PRIMARY KEY (tenant_id, id),
@@ -418,6 +421,8 @@ CREATE INDEX IF NOT EXISTS ix_orders_customer ON orders (tenant_id, customer_id)
 CREATE INDEX IF NOT EXISTS ix_orders_salesperson ON orders (tenant_id, salesperson_id);
 CREATE INDEX IF NOT EXISTS ix_orders_created ON orders (tenant_id, created_at);
 CREATE INDEX IF NOT EXISTS ix_quotations_customer ON quotations (tenant_id, customer_id);
+-- An order can come from a quotation only once.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_quotation ON orders (tenant_id, quotation_id) WHERE quotation_id IS NOT NULL AND quotation_id <> '';
 CREATE INDEX IF NOT EXISTS ix_payments_order ON payments (tenant_id, order_id);
 CREATE INDEX IF NOT EXISTS ix_payments_date ON payments (tenant_id, date);
 CREATE INDEX IF NOT EXISTS ix_deliveries_order ON deliveries (tenant_id, order_id);

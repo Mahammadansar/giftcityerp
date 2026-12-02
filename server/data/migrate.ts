@@ -7,6 +7,7 @@ import { GIFT_CITY_PRODUCTS, GIFT_CITY_SETTINGS } from "../../src/data/giftcity.
 import { PERMISSION_KEYS, ROLE_TEMPLATE, templateGrants } from "../../src/shared/permissions.ts"
 import { upgrade } from "../upgrade.ts"
 import { mentionsMoney } from "./money.ts"
+import { assertOneOrderPerQuotation, freezeQuotationVat } from "./quotation-upgrade.ts"
 import { unlinkMissing } from "./stock-upgrade.ts"
 
 export const FIRST_TENANT = { id: "giftcity", name: "Gift City", slug: "gift-city", plan: "sample", status: "active", is_sample: 1 }
@@ -40,6 +41,7 @@ export function migrateToTenants(database: Database.Database, schema: string, ba
         for (const table of [...present, "sessions"]) {
           if (columnsOf(database, table).length) database.exec(`ALTER TABLE ${table} RENAME TO legacy_${table}`)
         }
+        assertOneOrderPerQuotation(database, "legacy_orders")
         database.exec(schema)
 
         database
@@ -69,6 +71,8 @@ export function migrateToTenants(database: Database.Database, schema: string, ba
             .run(FIRST_TENANT.id)
           if (count(table) !== count(`legacy_${table}`)) throw new Error(`Not every row of ${table} was copied.`)
         }
+
+        freezeQuotationVat(database)
 
         const flag = database.prepare("UPDATE activities SET is_money = 1 WHERE id = ?")
         for (const row of database.prepare("SELECT id, message FROM activities").all() as { id: string; message: string }[]) {

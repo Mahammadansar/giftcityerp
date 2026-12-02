@@ -31,7 +31,7 @@ export type ArtworkStatus = "awaiting" | "in_review" | "approved" | "locked"
 
 export type PayState = "unpaid" | "partial" | "paid"
 
-export type QuoteStatus = "draft" | "sent" | "approved" | "converted"
+export type QuoteStatus = "draft" | "sent" | "approved" | "rejected" | "converted"
 
 /** One of the company's own payment methods. */
 export type PayMethod = string
@@ -144,6 +144,8 @@ export interface Quotation {
   status: QuoteStatus
   items: LineDraft[]
   discount: number
+  /** The VAT percentage, frozen when the quotation is sent. */
+  vatRate: number
   notes: string
   orderId: string
 }

@@ -6,6 +6,7 @@ import { Login } from "./pages/Login.tsx"
 import { NoAccess } from "./pages/NoAccess.tsx"
 import { Access } from "./pages/office/Access.tsx"
 import { CustomerPage, Customers } from "./pages/office/Customers.tsx"
+import { QuotationPage, Quotations } from "./pages/office/Quotations.tsx"
 import { OrderDetail } from "./pages/office/OrderDetail.tsx"
 import { Orders } from "./pages/office/Orders.tsx"
 import { Payments } from "./pages/office/Payments.tsx"
@@ -36,6 +37,8 @@ export default function App() {
         <Route path="/office/orders/:id" element={<OrderDetail />} />
         <Route path="/office/customers" element={<Customers />} />
         <Route path="/office/customers/:id" element={<CustomerPage />} />
+        <Route path="/office/quotations" element={<Quotations />} />
+        <Route path="/office/quotations/:id" element={<QuotationPage />} />
         <Route path="/office/payments" element={<Payments />} />
         <Route path="/office/stock" element={<Stock />} />
         <Route path="/office/access" element={<Access />} />
