@@ -476,7 +476,7 @@ export function notices(db: Db, today = todayISO()): Notice[] {
         tone: free < 0 ? "bad" : "warn",
         title: `${stock.name} needs a purchase`,
         detail: `${stock.onHand} ${stock.unit} on hand · ${reserved.get(stock.id) ?? 0} reserved · reorder at ${stock.reorderLevel}`,
-        href: "/office/purchases",
+        href: "/office/stock?tab=purchases",
       })
     }
   }
