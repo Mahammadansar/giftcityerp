@@ -4,7 +4,7 @@ import { can, covers } from "../../shared/permissions.ts"
 import { canOpen } from "../../shared/navigation.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
-import { DocumentSheet, MoneyCard, Pill, StagePill } from "../../components/ui.tsx"
+import { CustomerName, DocumentSheet, MoneyCard, Pill, StagePill } from "../../components/ui.tsx"
 import { ActivityCard, CancelOrder, DeliveryCard, ItemsCard, NextStep, OrderPending, PaymentsCard, StageOverride, StageTimeline } from "../../components/order.tsx"
 
 export function OrderDetail() {
@@ -28,7 +28,7 @@ function OrderRecord({ id }: { id: string }) {
         <div>
           <Link className="back" to="/office/orders">← Orders</Link>
           <h1>{order.id}</h1>
-          <p className="sub">{order.customer?.company} · {order.customer?.contact} · {order.customer?.phone}</p>
+          <p className="sub">{order.customer ? <CustomerName id={order.customer.id} name={order.customer.company} /> : null} · {order.customer?.contact} · {order.customer?.phone}</p>
         </div>
         <div className="row-actions">
           {late ? <Pill tone="bad">Late</Pill> : null}

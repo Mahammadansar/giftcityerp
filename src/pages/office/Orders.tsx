@@ -6,7 +6,7 @@ import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
 import { can, isOwnOnly } from "../../shared/permissions.ts"
 import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
-import { Chip, Drawer, Field, Pill, StagePill } from "../../components/ui.tsx"
+import { Chip, CustomerName, Drawer, Field, Pill, StagePill } from "../../components/ui.tsx"
 import type { LineDraft, PayState } from "../../types.ts"
 
 /** picked is the catalog product the line started from. */
@@ -128,7 +128,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
                 {visible.map((order) => (
                   <tr key={order.id}>
                     <td><Link to={orderPath(order.id)}><strong>{order.id}</strong></Link></td>
-                    {mine ? null : <td>{order.customer?.company}</td>}
+                    {mine ? null : <td>{order.customer ? <CustomerName id={order.customer.id} name={order.customer.company} /> : null}</td>}
                     <td><DeliveryDate order={order} today={today} /></td>
                     <td><StagePill order={order} /></td>
                     {showMoney ? (

@@ -20,22 +20,23 @@ const me = async (agent: Agent) => (await agent.get("/api/auth/me").expect(200))
 const emails = Object.fromEntries(DEMO_USERS.toReversed().map((user) => [user.role, user.email])) as Record<string, string>
 
 const ORDERS = "/office/orders"
+const CUSTOMERS = "/office/customers"
 const PAYMENTS = "/office/payments"
 const STOCK = "/office/stock"
 const ACCESS = "/office/access"
 const FLOOR = "/production/orders"
 const VANS = "/production/deliveries"
 const PORTAL = "/portal"
-const SCREENS = [ORDERS, PAYMENTS, STOCK, FLOOR, VANS, ACCESS, PORTAL]
+const SCREENS = [ORDERS, CUSTOMERS, PAYMENTS, STOCK, FLOOR, VANS, ACCESS, PORTAL]
 // Pages that no longer exist for anyone.
-const REMOVED = ["/home", "/overview", "/office/customers", "/office/quotations", "/office/expenses", "/office/tasks", "/office/reports", "/office/alerts"]
+const REMOVED = ["/home", "/overview", "/office/quotations", "/office/expenses", "/office/tasks", "/office/reports", "/office/alerts"]
 
 /** What each of the eleven roles gets: the page it lands on, then its menu. */
 const EXPECTED: Record<string, { landing: string; menu: [string, string][] }> = {
-  ceo: { landing: ORDERS, menu: [[ORDERS, "Orders"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
-  admin: { landing: ACCESS, menu: [[ORDERS, "Orders"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
-  sales_manager: { landing: ORDERS, menu: [[ORDERS, "Orders"], [PAYMENTS, "Payments"]] },
-  sales_executive: { landing: ORDERS, menu: [[ORDERS, "Orders"]] },
+  ceo: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  admin: { landing: ACCESS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  sales_manager: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [PAYMENTS, "Payments"]] },
+  sales_executive: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"]] },
   accountant: { landing: PAYMENTS, menu: [[ORDERS, "Orders"], [PAYMENTS, "Payments"], [STOCK, "Stock"]] },
   production_manager: { landing: FLOOR, menu: [[FLOOR, "Orders"], [VANS, "Deliveries"]] },
   designer: { landing: FLOOR, menu: [[FLOOR, "Orders"]] },
@@ -127,7 +128,7 @@ describe("a company's own roles", () => {
   beforeAll(restoreBoth)
 
   it.each([
-    ["Front desk", { "office.access": "all", "orders.view": "all", "customers.view": "all" }, ORDERS, [[ORDERS, "Orders"]]],
+    ["Front desk", { "office.access": "all", "orders.view": "all", "customers.view": "all" }, ORDERS, [[ORDERS, "Orders"], [CUSTOMERS, "Customers"]]],
     ["Auditor", { "office.access": "all", "orders.view": "all", "reports.view": "all" }, ORDERS, [[ORDERS, "Orders"]]],
     ["Partner seller", { "office.access": "all", "orders.view": "own", "orders.salesperson": "all" }, ORDERS, [[ORDERS, "Orders"]]],
     ["Cashier", { "office.access": "all", "orders.view": "all", "prices.view": "all", "payments.view": "all", "payments.record": "all" }, PAYMENTS, [[ORDERS, "Orders"], [PAYMENTS, "Payments"]]],
