@@ -200,19 +200,19 @@ export function seedDb(): Db {
   const quotations: Quotation[] = [
     {
       id: qt(87), customerId: "c-qe", salespersonId: "u-sales", createdAt: shiftDate(-24), validUntil: shiftDate(-5), status: "converted", orderId: gc(118),
-      discount: 0, notes: "Board dinner hampers.", items: [{ name: "Date hamper", category: "Hampers", qty: 60, unitPrice: 120, unitCost: 55, technique: "Assembly" }],
+      vatRate: 0, discount: 0, notes: "Board dinner hampers.", items: [{ name: "Date hamper", category: "Hampers", qty: 60, unitPrice: 120, unitCost: 55, technique: "Assembly" }],
     },
     {
       id: qt(88), customerId: "c-qe", salespersonId: "u-sales", createdAt: shiftDate(-1), validUntil: shiftDate(20), status: "draft", orderId: "",
-      discount: 0, notes: "Year-end crystal awards. Prices hold for 20 days.", items: [{ name: "Crystal award", category: "Awards", qty: 25, unitPrice: 180, unitCost: 70, technique: "Engraving" }],
+      vatRate: 0, discount: 0, notes: "Year-end crystal awards. Prices hold for 20 days.", items: [{ name: "Crystal award", category: "Awards", qty: 25, unitPrice: 180, unitCost: 70, technique: "Engraving" }],
     },
     {
       id: qt(89), customerId: "c-cb", salespersonId: "u-exec", createdAt: shiftDate(-3), validUntil: shiftDate(10), status: "sent", orderId: "",
-      discount: 300, notes: "Branch notebooks. Discount if they confirm this week.", items: [{ name: "Hardcover notebook", category: "Stationery", qty: 200, unitPrice: 22, unitCost: 9, technique: "Foil stamping" }],
+      vatRate: 0, discount: 300, notes: "Branch notebooks. Discount if they confirm this week.", items: [{ name: "Hardcover notebook", category: "Stationery", qty: 200, unitPrice: 22, unitCost: 9, technique: "Foil stamping" }],
     },
     {
       id: qt(90), customerId: "c-bal", salespersonId: "u-exec", createdAt: shiftDate(-1), validUntil: shiftDate(15), status: "approved", orderId: "",
-      discount: 0, notes: "National Day staff gifts. Ready to convert.", items: [
+      vatRate: 0, discount: 0, notes: "National Day staff gifts. Ready to convert.", items: [
         { name: "Ceramic mug", category: "Drinkware", qty: 200, unitPrice: 18, unitCost: 8, technique: "Pad printing" },
         { name: "Metal pen", category: "Writing", qty: 200, unitPrice: 10, unitCost: 4, technique: "Engraving" },
       ],

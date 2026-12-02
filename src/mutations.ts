@@ -340,6 +340,7 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
     status: "draft" as const,
     items: cleaned,
     discount: Math.max(0, Number(input.discount) || 0),
+    vatRate: db.settings.vatRate,
     notes: input.notes.trim(),
     orderId: "",
   }

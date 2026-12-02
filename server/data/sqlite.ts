@@ -6,6 +6,7 @@ import Database from "better-sqlite3"
 import type { Driver, Row, Value } from "./driver.ts"
 import { migrateToTenants } from "./migrate.ts"
 import { upgrade } from "../upgrade.ts"
+import { upgradeQuotations } from "./quotation-upgrade.ts"
 import { upgradeToStock } from "./stock-upgrade.ts"
 
 const root = path.resolve(import.meta.dirname, "..", "..")
@@ -31,6 +32,8 @@ if (stock) {
 }
 // New columns on tables that already exist, before the schema indexes them.
 upgrade(sql)
+const quotations = upgradeQuotations(sql, schema, backups)
+if (quotations) console.log(`Quotations can now be rejected and carry their own VAT rate. The earlier copy is saved at ${quotations.backup}`)
 sql.exec(schema)
 
 /**

@@ -5,6 +5,7 @@ import path from "node:path"
 import Database from "better-sqlite3"
 import { afterAll, describe, expect, it } from "vitest"
 import { migrateToTenants } from "../server/data/migrate.ts"
+import { upgradeQuotations } from "../server/data/quotation-upgrade.ts"
 import { upgradeToStock } from "../server/data/stock-upgrade.ts"
 import { upgrade } from "../server/upgrade.ts"
 
@@ -116,6 +117,7 @@ describe("moving to the stock layout", () => {
     upgradeToStock(database, NEW, backups)
     // Startup also adds columns that tables made earlier lack, before the schema runs.
     upgrade(database)
+    upgradeQuotations(database, NEW, backups)
     database.exec(NEW)
     const fresh = new Database(":memory:")
     opened.push(fresh)

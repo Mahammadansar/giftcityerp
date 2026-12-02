@@ -41,7 +41,7 @@ export async function saveOrder(data: TenantData, order: Order) {
 }
 
 export async function saveQuotation(data: TenantData, quote: Quotation) {
-  await data.upsert("quotations", { id: quote.id, customer_id: quote.customerId, salesperson_id: quote.salespersonId, created_at: quote.createdAt, valid_until: quote.validUntil, status: quote.status, discount_fils: fils(quote.discount), notes: quote.notes, order_id: orNull(quote.orderId) })
+  await data.upsert("quotations", { id: quote.id, customer_id: quote.customerId, salesperson_id: quote.salespersonId, created_at: quote.createdAt, valid_until: quote.validUntil, status: quote.status, discount_fils: fils(quote.discount), vat_rate_bp: Math.round(quote.vatRate * 100), notes: quote.notes, order_id: orNull(quote.orderId) })
   await data.remove("quotation_items", { quotation_id: quote.id })
   for (const [position, item] of quote.items.entries()) await data.insert("quotation_items", { quotation_id: quote.id, position, ...lineColumns(item) })
 }
@@ -204,7 +204,7 @@ export async function loadBooks(data: TenantData): Promise<Db> {
   const quoteItems = grouped(await data.find("quotation_items", {}, ["quotation_id", "position"]), "quotation_id", line)
   const quotations: Quotation[] = (await data.find("quotations")).map((row) => ({
     id: row.id, customerId: row.customer_id, salespersonId: row.salesperson_id, createdAt: row.created_at, validUntil: row.valid_until, status: row.status,
-    items: quoteItems.get(row.id) ?? [], discount: amount(row.discount_fils), notes: row.notes, orderId: text(row.order_id),
+    items: quoteItems.get(row.id) ?? [], discount: amount(row.discount_fils), vatRate: row.vat_rate_bp / 100, notes: row.notes, orderId: text(row.order_id),
   }))
 
   const payments: Payment[] = (await data.find("payments", {}, ["date desc", "seq desc"])).map((row) => ({
