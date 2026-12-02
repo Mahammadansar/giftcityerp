@@ -97,7 +97,7 @@ describe("access in the sample company is unchanged", () => {
     expect(stored).toEqual(expected)
   })
 
-  // People now land on their own home page. The screen they used to land on stays open to them.
+  // The screen people used to start on stays open to them.
   it.each(DEMO_USERS)("$email sees the same orders and payments and can still open their earlier start screen", ({ id }) => {
     const user = users.find((entry) => entry.id === id)!
     const books = seedDb()
