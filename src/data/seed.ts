@@ -38,17 +38,17 @@ function productId(name: string) {
 export function seedDb(): Db {
   const today = todayISO()
   const customers: Customer[] = [
-    { id: "c-abc", company: "ABC Trading Company", contact: "Faisal Rahman", phone: "+974 5551 2201", email: "faisal@abctrading.qa", address: "Office 904, West Bay Tower, Doha", sector: "Trading", salespersonId: "u-exec" },
-    { id: "c-qa", company: "Qatar Airways Corporate", contact: "Hessa Al-Nasr", phone: "+974 4010 8800", email: "hessa@qatarairways.qa", address: "Qatar Airways HQ, Doha", sector: "Aviation", salespersonId: "u-sales" },
-    { id: "c-qe", company: "QatarEnergy", contact: "Jassim Al-Mohannadi", phone: "+974 4440 2200", email: "jassim@qatarenergy.qa", address: "QatarEnergy HQ, West Bay, Doha", sector: "Energy", salespersonId: "u-sales" },
-    { id: "c-af", company: "Al Fardan Group", contact: "Maryam Fardan", phone: "+974 4448 1100", email: "maryam@alfardan.com.qa", address: "Al Fardan Centre, Al Sadd, Doha", sector: "Retail", salespersonId: "u-sales" },
-    { id: "c-db", company: "Doha Bank", contact: "Omar Khalil", phone: "+974 4445 6000", email: "omar.khalil@dohabank.com.qa", address: "Doha Bank Tower, Corniche, Doha", sector: "Banking", salespersonId: "u-sales" },
-    { id: "c-kat", company: "Katara Hospitality", contact: "Sara Al-Thani", phone: "+974 4408 0000", email: "sara@katara.net", address: "Building 10, Katara Cultural Village", sector: "Hospitality", salespersonId: "u-sales" },
-    { id: "c-oo", company: "Ooredoo", contact: "Noora Al-Emadi", phone: "+974 4440 0444", email: "noora@ooredoo.qa", address: "Ooredoo Tower, West Bay, Doha", sector: "Telecom", salespersonId: "u-sales" },
-    { id: "c-bal", company: "Baladna", contact: "Yusuf Khan", phone: "+974 4038 8888", email: "yusuf@baladna.com", address: "Baladna Complex, Al Wakrah", sector: "Food", salespersonId: "u-exec" },
-    { id: "c-ms", company: "Msheireb Properties", contact: "Lulwa Al-Attiyah", phone: "+974 4040 1111", email: "lulwa@msheireb.com", address: "Msheireb Downtown, Doha", sector: "Real estate", salespersonId: "u-sales" },
-    { id: "c-cb", company: "Commercial Bank", contact: "Adel Hassan", phone: "+974 4449 0000", email: "adel@cbq.qa", address: "Commercial Bank Plaza, West Bay", sector: "Banking", salespersonId: "u-exec" },
-    { id: "c-asp", company: "Aspire Zone Foundation", contact: "Noura Saleh", phone: "+974 4413 8888", email: "noura@aspire.qa", address: "Aspire Zone, Baaya, Doha", sector: "Sports", salespersonId: "u-exec" },
+    { id: "c-abc", company: "ABC Trading Company", contact: "Faisal Rahman", phone: "+974 5551 2201", email: "faisal@abctrading.qa", address: "Office 904, West Bay Tower, Doha", sector: "Trading", salespersonId: "u-exec", active: true },
+    { id: "c-qa", company: "Qatar Airways Corporate", contact: "Hessa Al-Nasr", phone: "+974 4010 8800", email: "hessa@qatarairways.qa", address: "Qatar Airways HQ, Doha", sector: "Aviation", salespersonId: "u-sales", active: true },
+    { id: "c-qe", company: "QatarEnergy", contact: "Jassim Al-Mohannadi", phone: "+974 4440 2200", email: "jassim@qatarenergy.qa", address: "QatarEnergy HQ, West Bay, Doha", sector: "Energy", salespersonId: "u-sales", active: true },
+    { id: "c-af", company: "Al Fardan Group", contact: "Maryam Fardan", phone: "+974 4448 1100", email: "maryam@alfardan.com.qa", address: "Al Fardan Centre, Al Sadd, Doha", sector: "Retail", salespersonId: "u-sales", active: true },
+    { id: "c-db", company: "Doha Bank", contact: "Omar Khalil", phone: "+974 4445 6000", email: "omar.khalil@dohabank.com.qa", address: "Doha Bank Tower, Corniche, Doha", sector: "Banking", salespersonId: "u-sales", active: true },
+    { id: "c-kat", company: "Katara Hospitality", contact: "Sara Al-Thani", phone: "+974 4408 0000", email: "sara@katara.net", address: "Building 10, Katara Cultural Village", sector: "Hospitality", salespersonId: "u-sales", active: true },
+    { id: "c-oo", company: "Ooredoo", contact: "Noora Al-Emadi", phone: "+974 4440 0444", email: "noora@ooredoo.qa", address: "Ooredoo Tower, West Bay, Doha", sector: "Telecom", salespersonId: "u-sales", active: true },
+    { id: "c-bal", company: "Baladna", contact: "Yusuf Khan", phone: "+974 4038 8888", email: "yusuf@baladna.com", address: "Baladna Complex, Al Wakrah", sector: "Food", salespersonId: "u-exec", active: true },
+    { id: "c-ms", company: "Msheireb Properties", contact: "Lulwa Al-Attiyah", phone: "+974 4040 1111", email: "lulwa@msheireb.com", address: "Msheireb Downtown, Doha", sector: "Real estate", salespersonId: "u-sales", active: true },
+    { id: "c-cb", company: "Commercial Bank", contact: "Adel Hassan", phone: "+974 4449 0000", email: "adel@cbq.qa", address: "Commercial Bank Plaza, West Bay", sector: "Banking", salespersonId: "u-exec", active: true },
+    { id: "c-asp", company: "Aspire Zone Foundation", contact: "Noura Saleh", phone: "+974 4413 8888", email: "noura@aspire.qa", address: "Aspire Zone, Baaya, Doha", sector: "Sports", salespersonId: "u-exec", active: true },
   ]
 
   const checked = (on: string) => doneQc(on, "Khalid Al-Mannai")

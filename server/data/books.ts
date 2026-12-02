@@ -71,6 +71,10 @@ export async function activityFor(data: TenantData, entityId: string, includeMon
   return rows.filter((row) => includeMoney || !row.is_money).map((row) => ({ id: row.id, at: row.at, actor: row.actor, message: row.message, entityId: row.entity_id }))
 }
 
+export function saveCustomer(data: TenantData, c: Customer) {
+  return data.upsert("customers", { id: c.id, company: c.company, contact: c.contact, phone: c.phone, email: c.email, address: c.address, sector: c.sector, salesperson_id: c.salespersonId, active: Number(c.active) })
+}
+
 export function saveSupplier(data: TenantData, s: Supplier) {
   return data.upsert("suppliers", { id: s.id, name: s.name, contact: s.contact, phone: s.phone, email: s.email, category: s.category })
 }
@@ -184,7 +188,7 @@ async function loadStock(data: TenantData) {
  */
 export async function loadBooks(data: TenantData): Promise<Db> {
   const users = await loadUsers(data)
-  const customers: Customer[] = (await data.find("customers")).map((row) => ({ id: row.id, company: row.company, contact: row.contact, phone: row.phone, email: row.email, address: row.address, sector: row.sector, salespersonId: row.salesperson_id }))
+  const customers: Customer[] = (await data.find("customers")).map((row) => ({ id: row.id, company: row.company, contact: row.contact, phone: row.phone, email: row.email, address: row.address, sector: row.sector, salespersonId: row.salesperson_id, active: Boolean(row.active) }))
 
   const orderItems = grouped(await data.find("order_items", {}, ["order_id", "position"]), "order_id", (row): OrderItem => ({ id: row.id, ...line(row), stage: row.stage, shortage: row.shortage }))
   const orders: Order[] = (await data.find("orders")).map((row) => ({

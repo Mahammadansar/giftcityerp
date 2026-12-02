@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS customers (
   address TEXT NOT NULL,
   sector TEXT NOT NULL,
   salesperson_id TEXT NOT NULL,
+  -- Never deleted, because orders link to it. A customer that is switched off cannot get new orders.
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, salesperson_id) REFERENCES users(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );

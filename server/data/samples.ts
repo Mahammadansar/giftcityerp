@@ -4,7 +4,7 @@ import { DEMO_PASSWORD } from "../../src/data/demo.ts"
 import { pearlDb } from "../../src/data/pearl.ts"
 import { seedDb } from "../../src/data/seed.ts"
 import type { Db } from "../../src/types.ts"
-import { orNull, saveActivity, saveDelivery, saveExpense, saveMove, saveOrder, savePayment, saveProduct, savePurchase, saveQuotation, saveReservation, saveStockItem, saveSupplier } from "./books.ts"
+import { orNull, saveActivity, saveCustomer, saveDelivery, saveExpense, saveMove, saveOrder, savePayment, saveProduct, savePurchase, saveQuotation, saveReservation, saveStockItem, saveSupplier } from "./books.ts"
 import { FIRST_TENANT } from "./migrate.ts"
 import { saveSettings } from "./settings.ts"
 import { writeTemplateRoles } from "./roles.ts"
@@ -31,9 +31,7 @@ const KEPT: string[] = ["sessions", "audit_log"]
 async function writeBooks(data: TenantData, db: Db, hashes: Map<string, string>) {
   await saveSettings(data, db.settings)
   await writeTemplateRoles(data)
-  for (const c of db.customers) {
-    await data.insert("customers", { id: c.id, company: c.company, contact: c.contact, phone: c.phone, email: c.email, address: c.address, sector: c.sector, salesperson_id: c.salespersonId })
-  }
+  for (const customer of db.customers) await saveCustomer(data, customer)
   for (const u of db.users) {
     await data.insert("users", { id: u.id, name: u.name, email: u.email.toLowerCase(), password_hash: hashes.get(u.id)!, role: u.role, title: u.title, customer_id: orNull(u.customerId), active: 1 })
   }

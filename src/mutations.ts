@@ -232,6 +232,7 @@ export function addCustomer(db: Db, user: User, input: CustomerInput): Mutation 
     address: input.address.trim(),
     sector: input.sector.trim() || "Corporate",
     salespersonId,
+    active: true,
   }
   return { db: act({ ...db, customers: [customer, ...db.customers] }, user, customer.id, `Added customer ${company}.`) }
 }

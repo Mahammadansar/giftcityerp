@@ -63,7 +63,10 @@ export interface Customer {
   email: string
   address: string
   sector: string
+  /** The salesperson who owns this customer. */
   salespersonId: string
+  /** Switched off customers keep their history but cannot get new orders or quotations. */
+  active: boolean
 }
 
 export interface LineDraft {

@@ -5,6 +5,7 @@ import path from "node:path"
 import Database from "better-sqlite3"
 import type { Driver, Row, Value } from "./driver.ts"
 import { migrateToTenants } from "./migrate.ts"
+import { upgrade } from "../upgrade.ts"
 import { upgradeToStock } from "./stock-upgrade.ts"
 
 const root = path.resolve(import.meta.dirname, "..", "..")
@@ -28,6 +29,8 @@ if (stock) {
   console.log(`Moved products and stock to the new layout.${stock.backup ? ` The earlier copy is saved at ${stock.backup}` : ""}`)
   for (const note of stock.notes) console.log(`  ${note}`)
 }
+// New columns on tables that already exist, before the schema indexes them.
+upgrade(sql)
 sql.exec(schema)
 
 /**
