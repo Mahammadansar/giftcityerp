@@ -17,6 +17,7 @@ const customer = (user: Person) => user.kind === "customer" && can(user, "orders
 
 const ORDERS = "/office/orders"
 const CUSTOMERS = "/office/customers"
+const QUOTATIONS = "/office/quotations"
 const PAYMENTS = "/office/payments"
 const STOCK = "/office/stock"
 const ACCESS = "/office/access"
@@ -25,6 +26,7 @@ const ACCESS = "/office/access"
 const SCREENS: Screen[] = [
   { path: ORDERS, label: "Orders", allowed: (user) => office(user) && can(user, "orders.view") },
   { path: CUSTOMERS, label: "Customers", allowed: (user) => office(user) && can(user, "customers.view") },
+  { path: QUOTATIONS, label: "Quotations", allowed: (user) => office(user) && can(user, "quotations.view") && can(user, "prices.view") },
   { path: PAYMENTS, label: "Payments", allowed: (user) => office(user) && can(user, "payments.view") },
   { path: STOCK, label: "Stock", allowed: (user) => office(user) && (can(user, "stock.view") || can(user, "settings.manage")) },
   { path: "/production/orders", label: "Production orders", allowed: (user) => production(user) && can(user, "production.orders") && can(user, "orders.view") },
@@ -37,6 +39,7 @@ const SCREENS: Screen[] = [
 const DETAILS: [RegExp, (user: Person) => boolean][] = [
   [/^\/office\/orders\/[^/]+$/, (user) => office(user) && can(user, "orders.view")],
   [/^\/office\/customers\/[^/]+$/, (user) => office(user) && can(user, "customers.view")],
+  [/^\/office\/quotations\/[^/]+$/, (user) => office(user) && can(user, "quotations.view") && can(user, "prices.view")],
   [/^\/production\/orders\/[^/]+$/, (user) => production(user) && can(user, "orders.view")],
   [/^\/portal\/orders\/[^/]+$/, customer],
 ]
