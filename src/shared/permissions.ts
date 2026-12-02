@@ -37,6 +37,7 @@ export const PERMISSIONS = info({
   "orders.salesperson": { group: "Orders and customers", label: "Listed as a salesperson" },
   "customers.view": { group: "Orders and customers", label: "See customers", own: true },
   "customers.create": { group: "Orders and customers", label: "Add customers", own: true },
+  "customers.edit": { group: "Orders and customers", label: "Edit and switch off customers", own: true },
   "quotations.manage": { group: "Orders and customers", label: "Write quotations", own: true },
   "quotations.convert": { group: "Orders and customers", label: "Turn quotations into orders", own: true },
 
@@ -121,6 +122,7 @@ const TEMPLATE: Record<PermissionKey, { all: string[]; own?: string[] }> = {
   "orders.salesperson": { all: ["sales_manager", "sales_executive"] },
   "customers.view": { all: SALES, own: ["sales_executive"] },
   "customers.create": { all: SALES, own: ["sales_executive"] },
+  "customers.edit": { all: SALES, own: ["sales_executive"] },
   "quotations.manage": { all: SALES, own: ["sales_executive"] },
   "quotations.convert": { all: SALES, own: ["sales_executive"] },
 

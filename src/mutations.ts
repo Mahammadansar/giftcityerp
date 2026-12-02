@@ -16,6 +16,7 @@ import {
   orderMoney,
   payState,
   pendingOf,
+  personName,
   qcPassed,
   formatMoney,
   shiftDate,
@@ -68,7 +69,11 @@ export interface CustomerInput {
   address: string
   sector: string
   salespersonId: string
+  /** Honoured only for someone who manages all customers. */
+  allowDuplicate?: boolean
 }
+
+export type CustomerEdit = Partial<CustomerInput>
 
 export interface QuoteInput {
   customerId: string
@@ -198,6 +203,12 @@ function ownCustomer(db: Db, user: User, customerId: string, permission: "orders
   return customer
 }
 
+/** The customer a new quotation or order is for: on this person's book, and not switched off. */
+function openCustomer(db: Db, user: User, customerId: string, permission: "orders.create" | "quotations.manage" | "quotations.convert"): Customer | string {
+  const customer = ownCustomer(db, user, customerId, permission)
+  return typeof customer !== "string" && !customer.active ? `${customer.company} is switched off. Switch it on to add new work.` : customer
+}
+
 function cleanLines(items: LineDraft[]): LineDraft[] | string {
   const lines = items
     .map((item) => ({
@@ -216,6 +227,30 @@ function cleanLines(items: LineDraft[]): LineDraft[] | string {
   return lines
 }
 
+/** Companies are the same when they differ only in capitals or spacing. */
+const sameCompany = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase()
+
+/**
+ * Another customer with this company name or email, switched off ones included, or null. Only
+ * someone who manages all customers may go ahead anyway; a salesperson limited to their own book
+ * could otherwise hide a customer another salesperson already holds.
+ */
+function duplicateOf(db: Db, user: User, permission: "customers.create" | "customers.edit", mine: Pick<Customer, "id" | "company" | "email">, allow: boolean | undefined): string | null {
+  const email = mine.email.trim().toLowerCase()
+  const other = db.customers.find((row) => row.id !== mine.id && (sameCompany(row.company, mine.company) || (email !== "" && row.email.trim().toLowerCase() === email)))
+  if (!other) return null
+  if (allow) return user.grants[permission] === "all" ? null : "Only someone who manages all customers can keep a duplicate."
+  const why = sameCompany(other.company, mine.company) ? `a customer called “${other.company}”` : `a customer with the email ${other.email}`
+  const owner = personName(db, other.salespersonId)
+  return `There is already ${why}${other.active ? "" : " (switched off)"}, on ${owner}'s book. Use that customer${user.grants[permission] === "all" ? ", or add this one anyway" : ""}.`
+}
+
+/** Whoever owns customers must be someone the company lists as a salesperson. */
+function ownerProblem(db: Db, ownerId: string): string | null {
+  const owner = db.users.find((row) => row.id === ownerId)
+  return owner && owner.active && owner.kind === "staff" && can(owner, "orders.salesperson") ? null : "Choose an active salesperson as the owner."
+}
+
 export function addCustomer(db: Db, user: User, input: CustomerInput): Mutation {
   if (!can(user, "customers.create")) return { error: "Your role cannot add customers." }
   const company = input.company.trim()
@@ -223,7 +258,11 @@ export function addCustomer(db: Db, user: User, input: CustomerInput): Mutation 
   const phone = input.phone.trim()
   if (!company || !contact || !phone) return { error: "Company, contact, and phone are required." }
   const salespersonId = isOwnOnly(user, "customers.create") ? user.id : input.salespersonId || user.id
-  const customer = {
+  if (salespersonId !== user.id) {
+    const problem = ownerProblem(db, salespersonId)
+    if (problem) return { error: problem }
+  }
+  const customer: Customer = {
     id: uid("cus"),
     company,
     contact,
@@ -234,12 +273,61 @@ export function addCustomer(db: Db, user: User, input: CustomerInput): Mutation 
     salespersonId,
     active: true,
   }
+  const duplicate = duplicateOf(db, user, "customers.create", customer, input.allowDuplicate)
+  if (duplicate) return { error: duplicate }
   return { db: act({ ...db, customers: [customer, ...db.customers] }, user, customer.id, `Added customer ${company}.`) }
+}
+
+const CUSTOMER_FIELDS = ["company", "contact", "phone", "email", "address", "sector"] as const
+const FIELD_LABELS = { company: "company name", contact: "contact", phone: "phone", email: "email", address: "address", sector: "sector" }
+
+/** Changes details, and the owner for someone who manages all customers. Fields left out stay as they are. */
+export function editCustomer(db: Db, user: User, customerId: string, input: CustomerEdit): Mutation {
+  if (!can(user, "customers.edit")) return { error: "Your role cannot edit customers." }
+  const was = db.customers.find((row) => row.id === customerId)
+  if (!was) return { error: "Customer not found." }
+  if (!covers(user, "customers.edit", was.salespersonId)) return { error: "That customer is on another salesperson's book." }
+  const next: Customer = { ...was }
+  for (const field of CUSTOMER_FIELDS) {
+    if (input[field] !== undefined) next[field] = input[field].trim()
+  }
+  if (!next.company || !next.contact || !next.phone) return { error: "Company, contact, and phone are required." }
+  if (!next.sector) next.sector = was.sector
+  if (input.salespersonId !== undefined && input.salespersonId !== was.salespersonId) {
+    if (isOwnOnly(user, "customers.edit")) return { error: "Only someone who manages all customers can change the owner." }
+    const problem = ownerProblem(db, input.salespersonId)
+    if (problem) return { error: problem }
+    next.salespersonId = input.salespersonId
+  }
+  const changed: string[] = CUSTOMER_FIELDS.filter((field) => next[field] !== was[field]).map((field) => FIELD_LABELS[field])
+  const moved = next.salespersonId !== was.salespersonId
+  if (!changed.length && !moved) return { db }
+  // Only a change to what makes two customers the same needs checking again.
+  if (next.company !== was.company || next.email !== was.email) {
+    const duplicate = duplicateOf(db, user, "customers.edit", next, input.allowDuplicate)
+    if (duplicate) return { error: duplicate }
+  }
+  const said = [
+    ...(changed.length ? [`Changed ${changed.join(", ")} for customer ${was.company}.`] : []),
+    ...(moved ? [`Moved customer ${next.company} from ${personName(db, was.salespersonId)} to ${personName(db, next.salespersonId)}.`] : []),
+  ].join(" ")
+  return { db: act({ ...db, customers: db.customers.map((row) => (row === was ? next : row)) }, user, customerId, said) }
+}
+
+/** A customer is switched off, never deleted: orders, payments and logins still point to it. */
+export function setCustomerActive(db: Db, user: User, customerId: string, active: boolean): Mutation {
+  if (!can(user, "customers.edit")) return { error: "Your role cannot edit customers." }
+  const was = db.customers.find((row) => row.id === customerId)
+  if (!was) return { error: "Customer not found." }
+  if (!covers(user, "customers.edit", was.salespersonId)) return { error: "That customer is on another salesperson's book." }
+  if (was.active === active) return { db }
+  const customers = db.customers.map((row) => (row === was ? { ...row, active } : row))
+  return { db: act({ ...db, customers }, user, customerId, `${active ? "Switched on" : "Switched off"} customer ${was.company}.`) }
 }
 
 export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
   if (!can(user, "quotations.manage")) return { error: "Your role cannot write quotations." }
-  const owned = ownCustomer(db, user, input.customerId, "quotations.manage")
+  const owned = openCustomer(db, user, input.customerId, "quotations.manage")
   if (typeof owned === "string") return { error: owned }
   const cleaned = cleanLines(input.items)
   if (typeof cleaned === "string") return { error: cleaned }
@@ -276,7 +364,7 @@ export function convertQuotation(db: Db, user: User, quoteId: string): Mutation 
   if (!quote) return { error: "Quotation not found." }
   if (quote.status === "converted") return { error: "This quotation is already an order." }
   if (quote.status !== "approved") return { error: "Approve the quotation before it becomes an order." }
-  const owned = ownCustomer(db, user, quote.customerId, "quotations.convert")
+  const owned = openCustomer(db, user, quote.customerId, "quotations.convert")
   if (typeof owned === "string") return { error: owned }
   const orderId = nextNumberedId(db, db.orders.map((row) => row.id), db.settings.orderPrefix)
   const order: Order = {
@@ -305,7 +393,7 @@ export function convertQuotation(db: Db, user: User, quoteId: string): Mutation 
 
 export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
   if (!can(user, "orders.create")) return { error: "Your role cannot open orders." }
-  const owned = ownCustomer(db, user, input.customerId, "orders.create")
+  const owned = openCustomer(db, user, input.customerId, "orders.create")
   if (typeof owned === "string") return { error: owned }
   const cleaned = cleanLines(input.items)
   if (typeof cleaned === "string") return { error: cleaned }

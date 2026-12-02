@@ -123,6 +123,7 @@ function changed<T>(before: T[], after: T[], key: (row: T) => string = (row) => 
  * deleted: an order is cancelled and a payment voided. Call it inside a transaction.
  */
 export async function saveChanges(data: TenantData, before: Db, db: Db, actorId: string) {
+  for (const customer of changed(before.customers, db.customers)) await saveCustomer(data, customer)
   for (const supplier of changed(before.suppliers, db.suppliers)) await saveSupplier(data, supplier)
   for (const item of changed(before.stocks, db.stocks)) await saveStockItem(data, item)
   for (const product of changed(before.products, db.products)) await saveProduct(data, product, db.products.indexOf(product))
