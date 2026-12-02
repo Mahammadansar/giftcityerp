@@ -155,6 +155,7 @@ There is no home page. After signing in, each person opens their first page. Wha
 |---|---|---|
 | `/office/orders`, `/office/orders/:id` | Orders | office screens and see orders |
 | `/office/customers`, `/office/customers/:id` | Customers | office screens and see customers |
+| `/office/quotations`, `/office/quotations/:id` | Quotations | office screens, see quotations, and see prices |
 | `/office/payments` | Payments | office screens and the payments page |
 | `/office/stock` | Stock | office screens and see stock, or manage company settings |
 | `/production/orders`, `/production/orders/:id` | Production orders (Orders, if the person has no office list) | production screens, the production list, and see orders |
@@ -201,6 +202,7 @@ A role with nothing it may open lands on the no-access page. The one exception t
 |---|---|
 | Open or edit an order | CEO, admin, sales (executive: own) |
 | See, add, edit, or switch off a customer | CEO, admin, sales (executive: own) |
+| See, write, move, or convert a quotation | CEO, admin, sales (executive: own) |
 | Record a payment | CEO, admin, sales (executive: own), accountant |
 | Void a payment | CEO, admin, accountant |
 | Open the payments page | CEO, admin, sales manager, accountant |
@@ -329,6 +331,70 @@ A customer login belongs to one company. On the customer page, someone who manag
 
 A customer login is never left without a company. "Unlinking" means moving the login to another company in the same request, or disabling it. A disabled login cannot sign in and keeps its company on record, so enabling it again puts it back. A login can be linked only to an active customer, and only customer logins can be linked. Each change is written to the Access activity tab.
 
+## The Quotations module
+
+`/office/quotations` lists the prices offered to customers, and `/office/quotations/:id` is one quotation. There is one Quotations entry in the menu, after Customers, for the CEO, admin, sales manager, and sales executive at the start. Opening a quotation needs `quotations.view` and `prices.view`. There is no printable sheet and no customer portal view yet.
+
+- **List.** Search by number, customer, owner, notes, or product. Filter by status (including expired), customer, and owner (for people who manage all quotations). Filters are kept in the address.
+- **Quotation page.** The lines, net, VAT, and total, the order it became, its activity, and a button for each move the server allows. Cost and profit appear only with `cost.view`, and the server does not send them otherwise.
+- **Writing one.** Choose a customer, add products from the catalog (the price starts at the catalog price and can be changed, the cost is always the product's), a discount, notes, and a validity date (two weeks from today if left empty). The discount cannot be more than the value of the products. A quotation is numbered per company, like `QT-2026-00091`. A sales executive can quote only customers on their own book. A switched-off customer cannot be quoted.
+- **Owner.** A sales executive sees and writes only their own quotations. Someone who manages all quotations (the "all" scope of `quotations.manage`) can also choose or change the salesperson. A quotation outside someone's reach looks like a missing one.
+- **Never deleted.** A quotation is rejected, not removed.
+
+### Status moves
+
+| From | Can move to |
+|---|---|
+| Draft | Sent, Rejected |
+| Sent | Approved, Rejected, back to Draft |
+| Approved | Rejected |
+| Rejected | Draft (reopen) |
+| Converted | nothing |
+
+Converted is reached only by turning the quotation into an order. Every move is written to the quotation's activity.
+
+- **What can be edited.** A draft: everything. Once sent or approved: only the validity date, so an expired quotation can be given more time. A rejected or converted quotation: nothing. To change a sent quotation, take it back to draft first.
+
+### Expiry
+
+Expired is worked out, never stored: a draft, sent, or approved quotation whose validity date is before today. An expired quotation cannot be sent, approved, or converted. It can still be rejected or taken back to draft, and extending its validity ends the expiry. A converted or rejected quotation never shows as expired.
+
+### VAT
+
+The company's VAT rate is frozen on the quotation when it is created, and taken again each time a **draft** is edited. It never changes once the quotation is sent or approved, so a later change to the company's rate does not alter a price already offered. One consequence of the moves above: taking a sent quotation back to draft makes it a draft again, so the next edit takes the company's rate of that day. Quotations that already existed took their order's rate if they became an order, and the company's rate otherwise.
+
+### Turning a quotation into an order
+
+An approved quotation that has not expired becomes an order with **Convert to order** (optional delivery date, two weeks from today if left empty). The order starts at Design with the quotation's customer, salesperson, lines, discount, notes, and VAT rate, so the order total equals the quotation total. It holds the materials its products need, as any new order does. The quotation becomes Converted and links to the order, and the order links back. Both get an activity line.
+
+A quotation becomes an order once. The server refuses a second conversion, and the database refuses a second order on the same quotation. The person converting must be able to convert on that quotation (`quotations.convert`, own or all) and the customer must be active.
+
+### Permissions
+
+| Key | Meaning | At the start |
+|---|---|---|
+| `quotations.view` | See quotations (own or all) | CEO, admin, sales manager, sales executive (own) |
+| `quotations.manage` | Write, edit, and move quotations (own or all) | the same as before |
+| `quotations.convert` | Turn an approved quotation into an order (own or all) | the same as before |
+
+`quotations.view` is new. When a company starts this version, its template roles that sell are given it with the same scope. **A company with its own custom roles must grant `quotations.view` itself** (Access, Permissions), to every role that should open quotations, and those roles also need `prices.view`. Until it does, those roles lose the page and the quotation API routes, including converting through `POST /api/orders/from-quotation/:quoteId`.
+
+### Upgrading
+
+On start, a database made before this module is upgraded once. The upgrade stops first, with no change, if any quotation already has more than one order, and lists them. Otherwise it saves a backup of the database file (`giftcity-before-quotations-<time>.sqlite` in the backups folder), rebuilds the quotation tables in one transaction so that Rejected is allowed and each quotation carries its VAT rate, checks that every row came across, and adds the rule that one quotation has at most one order. Nothing is changed if any check fails.
+
+### Quotations API
+
+| Route | Notes |
+|---|---|
+| `GET /api/quotations` | Filters: `q`, `status` (`draft`, `sent`, `approved`, `rejected`, `converted`, `expired`, `all`), `customer`, `owner` |
+| `GET /api/quotations/options` | Today's date, the VAT rate, customers, salespeople, and the catalog for the form |
+| `GET /api/quotations/:id` | Lines, money, linked order, activity, and the moves this person can make |
+| `POST /api/quotations` | `customerId`, `items[]` (`productId`, `qty`, `unitPrice`), optional `validUntil`, `discount`, `notes`, `salespersonId` |
+| `PATCH /api/quotations/:id` | Any of the same fields. Once sent, only `validUntil` |
+| `POST /api/quotations/:id/status` | `status`: `draft`, `sent`, `approved`, or `rejected` |
+| `POST /api/quotations/:id/convert` | Optional `deliveryDate` |
+
 ## The Stock and Purchases module
 
 `/office/stock` has four tabs.
@@ -435,7 +501,7 @@ Routes call an asynchronous repository, and only `server/data/sqlite.ts` is spec
 
 - Billing, public sign-up, and custom domains. Companies already have a plan, status, and short name, and creating a company is one function a sign-up page can call.
 - Screens for company settings and platform administration.
-- Role home pages and dashboards, and screens for quotations, expenses, tasks, reports, and alerts, are not part of the app. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier home pages and dashboards were removed in commit `2ea94fd`. Revert that commit to bring them back.
+- Role home pages and dashboards, and screens for expenses, tasks, reports, and alerts, are not part of the app. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier home pages and dashboards were removed in commit `2ea94fd`. Revert that commit to bring them back.
 - Undoing a receipt, deleting materials, products, or suppliers, and fractional quantities.
 - Order details such as discount and delivery date can be changed through the API but have no editing screen.
 - Deleting roles, users, or companies. Users are disabled and companies suspended instead.

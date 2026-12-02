@@ -71,6 +71,8 @@ describe("opening an order", () => {
     const quote = `QT-${new Date().getFullYear()}-00090`
     const response = await ceo.post(`/api/orders/from-quotation/${quote}`).expect(201)
     expect(reservations(response.body.order.id)).toEqual([{ stock_id: "stk-mug", qty: 200, status: "held" }, { stock_id: "stk-pen", qty: 200, status: "held" }])
+    // The order is worth exactly what the quotation was: this figure is the same before the quotations module.
+    expect(response.body.order.money.total).toBe(5600)
   })
 })
 
