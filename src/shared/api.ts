@@ -58,6 +58,60 @@ export interface PaymentsView {
   payments: PaymentRow[]
 }
 
+/** A customer in GET /api/customers. owed is present only for someone who may see prices. */
+export interface CustomerRow extends Customer {
+  ownerName: string
+  /** Orders this person can see for the customer. */
+  orders: number
+  owed?: number
+}
+
+/** GET /api/customers */
+export interface CustomersView {
+  customers: CustomerRow[]
+  /** Who may own a customer. Sent only to someone who can change owners. */
+  owners: Pick<User, "id" | "name">[]
+  canAdd: boolean
+  canEdit: boolean
+  /** Manages all customers: can change the owner, and can keep a duplicate. */
+  manageAll: boolean
+}
+
+export interface CustomerOrderRow {
+  id: string
+  createdAt: string
+  deliveryDate: string
+  stage: Order["stage"]
+  cancelled: boolean
+  total?: number
+  paid?: number
+  pending?: number
+}
+
+export interface CustomerLogin {
+  id: string
+  name: string
+  email: string
+  active: boolean
+}
+
+/** GET /api/customers/:id, and the answer to every change. */
+export interface CustomerView {
+  customer: CustomerRow
+  orders: CustomerOrderRow[]
+  /** Newest first. Absent for someone who may not see prices. */
+  payments?: Payment[]
+  owed?: number
+  activity: Activity[]
+  canEdit: boolean
+  manageAll: boolean
+  owners: Pick<User, "id" | "name">[]
+  /** Customer logins on this company. Sent only to someone who manages users. */
+  logins?: CustomerLogin[]
+  /** Customer logins on another company, which could be moved here. */
+  otherLogins?: (CustomerLogin & { company: string })[]
+}
+
 /** One order in full, returned by GET /api/orders/:id and by every change. */
 export interface OrderDetailView extends OrderBase {
   delivery: Delivery | null

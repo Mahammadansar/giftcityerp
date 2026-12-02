@@ -16,6 +16,7 @@ const production = (user: Person) => can(user, "production.access")
 const customer = (user: Person) => user.kind === "customer" && can(user, "orders.view")
 
 const ORDERS = "/office/orders"
+const CUSTOMERS = "/office/customers"
 const PAYMENTS = "/office/payments"
 const STOCK = "/office/stock"
 const ACCESS = "/office/access"
@@ -23,6 +24,7 @@ const ACCESS = "/office/access"
 /** The pages that can appear in a menu, in the order they are listed. */
 const SCREENS: Screen[] = [
   { path: ORDERS, label: "Orders", allowed: (user) => office(user) && can(user, "orders.view") },
+  { path: CUSTOMERS, label: "Customers", allowed: (user) => office(user) && can(user, "customers.view") },
   { path: PAYMENTS, label: "Payments", allowed: (user) => office(user) && can(user, "payments.view") },
   { path: STOCK, label: "Stock", allowed: (user) => office(user) && (can(user, "stock.view") || can(user, "settings.manage")) },
   { path: "/production/orders", label: "Production orders", allowed: (user) => production(user) && can(user, "production.orders") && can(user, "orders.view") },
@@ -34,6 +36,7 @@ const SCREENS: Screen[] = [
 /** Pages for one order, reached from a list. */
 const DETAILS: [RegExp, (user: Person) => boolean][] = [
   [/^\/office\/orders\/[^/]+$/, (user) => office(user) && can(user, "orders.view")],
+  [/^\/office\/customers\/[^/]+$/, (user) => office(user) && can(user, "customers.view")],
   [/^\/production\/orders\/[^/]+$/, (user) => production(user) && can(user, "orders.view")],
   [/^\/portal\/orders\/[^/]+$/, customer],
 ]

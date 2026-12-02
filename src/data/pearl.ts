@@ -36,8 +36,8 @@ export function pearlDb(): Db {
   const gc = (n: number) => `GC-${today.slice(0, 4)}-${String(n).padStart(5, "0")}`
 
   const customers: Customer[] = [
-    { id: "c-abc", company: "Harbor Foods", contact: "Nadia Karim", phone: "+1 555 0140", email: "nadia@harborfoods.example", address: "12 Quay Road", sector: "Food", salespersonId: "u-pearl-sales" },
-    { id: "c-pearl-2", company: "Summit Clinic", contact: "Yara Saeed", phone: "+1 555 0171", email: "yara@summit.example", address: "4 Ridge Street", sector: "Health", salespersonId: "u-pearl-owner" },
+    { id: "c-abc", company: "Harbor Foods", contact: "Nadia Karim", phone: "+1 555 0140", email: "nadia@harborfoods.example", address: "12 Quay Road", sector: "Food", salespersonId: "u-pearl-sales", active: true },
+    { id: "c-pearl-2", company: "Summit Clinic", contact: "Yara Saeed", phone: "+1 555 0171", email: "yara@summit.example", address: "4 Ridge Street", sector: "Health", salespersonId: "u-pearl-owner", active: true },
   ]
 
   const order = (n: number, over: Pick<Order, "customerId" | "salespersonId" | "stage" | "artworkStatus" | "items">): Order => ({

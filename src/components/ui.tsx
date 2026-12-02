@@ -1,5 +1,7 @@
 import { useEffect, type ReactNode } from "react"
+import { Link } from "react-router-dom"
 import { formatDate, ITEM_LABEL, itemTone, payLabel, payTone, stageTone } from "../domain.ts"
+import { canOpen } from "../shared/navigation.ts"
 import { useCompany, useDesk } from "../store.tsx"
 import type { OrderDetailView, OrderItemView } from "../shared/api.ts"
 import type { LineDraft, Order } from "../types.ts"
@@ -20,6 +22,12 @@ export function Mark() {
       </svg>
     </span>
   )
+}
+
+/** A customer's name, linking to their page for someone who may open it. */
+export function CustomerName({ id, name }: { id: string; name: string }) {
+  const user = useDesk().user
+  return user && canOpen(user, `/office/customers/${id}`) ? <Link to={`/office/customers/${id}`}>{name}</Link> : <>{name}</>
 }
 
 /** A whole section that is still loading, or could not load. */

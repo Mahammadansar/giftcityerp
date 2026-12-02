@@ -6,7 +6,7 @@ import { can } from "../../shared/permissions.ts"
 import type { PaymentRow, PaymentsView } from "../../shared/api.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
-import { Chip, Drawer, Field, Pill } from "../../components/ui.tsx"
+import { Chip, CustomerName, Drawer, Field, Pill } from "../../components/ui.tsx"
 import type { PayMethod } from "../../types.ts"
 
 type FilterKey = "q" | "from" | "to" | "method" | "customer"
@@ -136,7 +136,7 @@ function PaymentList({ data, onVoid }: { data: PaymentsView; onVoid?: (id: strin
                   <tr key={payment.id} className={payment.voidedAt ? "voided" : ""}>
                     <td>{formatDate(payment.date)}</td>
                     <td><Link to={`/office/orders/${payment.orderId}`}><strong>{payment.orderId}</strong></Link></td>
-                    <td>{payment.company}</td>
+                    <td><CustomerName id={payment.customerId} name={payment.company} /></td>
                     <td>{payment.method}</td>
                     <td className="num"><span className="amount">{cash(payment.amount)}</span></td>
                     <td>
@@ -206,7 +206,7 @@ function Owing({ rows }: { rows: PaymentsView["owing"] }) {
                   <tr key={row.id}>
                     <td>{formatDate(row.createdAt)}</td>
                     <td><Link to={`/office/orders/${row.id}`}><strong>{row.id}</strong></Link></td>
-                    <td>{row.company}</td>
+                    <td><CustomerName id={row.customerId} name={row.company} /></td>
                     <td className="num">{cash(row.total)}</td>
                     <td className="num">{cash(row.paid)}</td>
                     <td className="num"><strong>{cash(row.pending)}</strong></td>

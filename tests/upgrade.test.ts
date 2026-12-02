@@ -6,6 +6,7 @@ import Database from "better-sqlite3"
 import { afterAll, describe, expect, it } from "vitest"
 import { migrateToTenants } from "../server/data/migrate.ts"
 import { upgradeToStock } from "../server/data/stock-upgrade.ts"
+import { upgrade } from "../server/upgrade.ts"
 
 const read = (file: string) => fs.readFileSync(path.join(import.meta.dirname, "..", file), "utf8")
 // The layout as it was before the stock module.
@@ -113,6 +114,8 @@ describe("moving to the stock layout", () => {
   it("ends with the same tables as a new database", () => {
     const { database, backups } = oldDatabase()
     upgradeToStock(database, NEW, backups)
+    // Startup also adds columns that tables made earlier lack, before the schema runs.
+    upgrade(database)
     database.exec(NEW)
     const fresh = new Database(":memory:")
     opened.push(fresh)

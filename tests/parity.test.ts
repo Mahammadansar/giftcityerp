@@ -36,6 +36,7 @@ const BEFORE: Record<PermissionKey, (role: Role) => boolean> = {
   "orders.salesperson": is("sales_manager", "sales_executive"),
   "customers.view": old.canSell,
   "customers.create": old.canSell,
+  "customers.edit": old.canSell,
   "quotations.manage": old.canSell,
   "quotations.convert": old.canSell,
   "orders.advance.confirmed": advance("confirmed"),
@@ -74,7 +75,7 @@ function ownBefore(key: PermissionKey, role: Role) {
   if (key === "tasks.update") return !["ceo", "admin", "production_manager", "store_manager"].includes(role)
   if (role === "customer") return key === "orders.view" || key === "artwork.approve"
   if (role !== "sales_executive") return false
-  return ["orders.view", "orders.create", "orders.edit", "customers.view", "customers.create", "quotations.manage", "quotations.convert", "orders.advance.confirmed", "payments.record", "artwork.edit"].includes(key)
+  return ["orders.view", "orders.create", "orders.edit", "customers.view", "customers.create", "customers.edit", "quotations.manage", "quotations.convert", "orders.advance.confirmed", "payments.record", "artwork.edit"].includes(key)
 }
 
 let users: User[]
