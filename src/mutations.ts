@@ -245,10 +245,10 @@ function duplicateOf(db: Db, user: User, permission: "customers.create" | "custo
   return `There is already ${why}${other.active ? "" : " (switched off)"}, on ${owner}'s book. Use that customer${user.grants[permission] === "all" ? ", or add this one anyway" : ""}.`
 }
 
-/** Whoever owns customers must be someone the company lists as a salesperson. */
+/** An owner is an active staff member who can see customers, so they can see what they own. */
 function ownerProblem(db: Db, ownerId: string): string | null {
   const owner = db.users.find((row) => row.id === ownerId)
-  return owner && owner.active && owner.kind === "staff" && can(owner, "orders.salesperson") ? null : "Choose an active salesperson as the owner."
+  return owner && owner.active && owner.kind === "staff" && can(owner, "customers.view") ? null : "Choose an active member of staff who works with customers as the owner."
 }
 
 export function addCustomer(db: Db, user: User, input: CustomerInput): Mutation {

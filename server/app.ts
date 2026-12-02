@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from "express"
 import { accessRoutes } from "./access.ts"
+import { customerRoutes } from "./customers.ts"
 import { authRoutes, currentData, currentUser, requireAuth, requirePermission } from "./auth.ts"
 import { record } from "./data/audit.ts"
 import { restoreSample } from "./data/samples.ts"
@@ -32,6 +33,8 @@ app.use("/api", requireAuth)
 app.use("/api/orders", orderRoutes)
 app.use("/api/settings", requirePermission("settings.manage", "Only the owner or admin can manage company settings."), settingsRoutes)
 app.use("/api/access", accessRoutes)
+// Each customer route asks for its own permission.
+app.use("/api/customers", customerRoutes)
 // Each stock route asks for its own permission.
 app.use("/api/stock", stockRoutes)
 // A read-only overview. Payments are recorded and voided under their order.

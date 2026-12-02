@@ -164,6 +164,55 @@ accessRoutes.patch("/users/:id", managesUsers, async (req, res) => {
   res.json(view)
 })
 
+/** The company a customer login belongs to. Never left empty: it moves to another, or the login is disabled. */
+async function moveLogin(data: TenantData, actor: User, log: (change: Change) => void, userId: string, customerId: string) {
+  const user = await findUser(data, userId)
+  const role = await findRole(data, user.role)
+  within(actor, role)
+  if (role.kind !== "customer") fail("Only a customer login can belong to a company.")
+  const customer = await data.one("customers", { id: customerId })
+  if (!customer) throw new Problem(404, "Customer not found.")
+  if (!customer.active) fail(`${customer.company} is switched off. Switch it on before linking a login to it.`)
+  if (user.customerId === customerId) fail(`${user.name} already belongs to ${customer.company}.`)
+  const was = user.customerId ? await data.one("customers", { id: user.customerId }) : undefined
+  await data.update("users", { id: user.id }, { customer_id: customerId })
+  log({ action: was ? "Moved login to another customer" : "Linked login to customer", target: `${user.name} (${user.email})`, old: was?.company ?? "", new: customer.company })
+}
+
+// A customer login belongs to one company. This links it, or moves it to another.
+accessRoutes.put("/users/:id/customer", managesUsers, async (req, res) => {
+  const customerId = required(object(req.body, "The link", ["customerId"]).customerId, "Customer", 100, "Choose a customer.")
+  res.json(await manage(res, async (data, actor, log) => {
+    await moveLogin(data, actor, log, String(req.params.id), customerId)
+    return usersView(data, actor)
+  }))
+})
+
+// Taking a login off its company needs somewhere for it to go: another company, or no sign-in at all.
+// A disabled login keeps its company on record, so enabling it again puts it back.
+accessRoutes.post("/users/:id/unlink-customer", managesUsers, async (req, res) => {
+  const input = object(req.body, "The request", ["customerId", "disable"])
+  const disable = input.disable === undefined ? false : bool(input.disable, "Disable")
+  const customerId = input.customerId === undefined ? "" : required(input.customerId, "Customer", 100)
+  if (disable === Boolean(customerId)) fail("Move the login to another customer, or disable it. Send one of customerId or disable.")
+  res.json(await manage(res, async (data, actor, log) => {
+    if (customerId) await moveLogin(data, actor, log, String(req.params.id), customerId)
+    else {
+      const user = await findUser(data, String(req.params.id))
+      const role = await findRole(data, user.role)
+      within(actor, role)
+      if (role.kind !== "customer" || !user.customerId) fail("Only a customer login belongs to a company.")
+      if (user.active) {
+        await data.update("users", { id: user.id }, { active: 0 })
+        await endUserSessions(data, user.id)
+      }
+      const company = (await data.one("customers", { id: user.customerId }))?.company ?? ""
+      log({ action: "Disabled login instead of unlinking", target: `${user.name} (${user.email})`, old: company, new: "Disabled" })
+    }
+    return usersView(data, actor)
+  }))
+})
+
 accessRoutes.post("/users/:id/reset-password", managesUsers, async (req, res) => {
   const password = newPassword(object(req.body, "The request", ["password"]).password)
   const hash = await bcrypt.hash(password, BCRYPT_ROUNDS)

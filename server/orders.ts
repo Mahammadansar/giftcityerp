@@ -342,7 +342,7 @@ orderRoutes.get("/", async (req, res) => {
 orderRoutes.get("/options", requirePermission("orders.create", "Your role cannot open orders."), async (_req, res) => {
   const db = await loadBooks(currentData(res))
   const options: OrderOptions = {
-    customers: scopeCustomers(db, currentUser(res)).map(({ id, company, address }) => ({ id, company, address })),
+    customers: scopeCustomers(db, currentUser(res)).filter((customer) => customer.active).map(({ id, company, address }) => ({ id, company, address })),
     salespeople: salesPeople(db).map(({ id, name }) => ({ id, name })),
     // reserves says whether picking the product holds any material.
     catalog: db.products.map(({ id, materials, ...product }) => ({ ...product, productId: id, reserves: materials.length > 0 })),
