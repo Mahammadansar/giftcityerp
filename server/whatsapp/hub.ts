@@ -256,6 +256,6 @@ let running: Hub | null = null
 /** The hub, or null when this process does not run one (as in tests that do not set one up). */
 export const whatsappHub = () => running
 
-export function useHub(hub: Hub | null) {
+export function setWhatsAppHub(hub: Hub | null) {
   running = hub
 }

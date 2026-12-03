@@ -4,7 +4,7 @@ An order desk that many companies can use. Each company sees only its own data, 
 
 **Gift City**, a corporate gifts company in Qatar, is the first company. **Pearl Prints** is a small made-up second company for trying out the separation.
 
-The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, **Customers**, and **Access** have screens so far, plus sign-in.
+The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, **Customers**, **Quotations**, and **Access** have screens so far, plus sign-in. **WhatsApp stage notices** tell staff on WhatsApp when an order reaches their stage.
 
 ## Users and Access module
 
@@ -160,7 +160,7 @@ There is no home page. After signing in, each person opens their first page. Wha
 | `/office/stock` | Stock | office screens and see stock, or manage company settings |
 | `/production/orders`, `/production/orders/:id` | Production orders (Orders, if the person has no office list) | production screens, the production list, and see orders |
 | `/production/deliveries` | Deliveries | production screens and arrange delivery |
-| `/office/access` | Access | office screens and manage users or roles |
+| `/office/access` | Access | office screens and manage users, roles, or WhatsApp |
 | `/portal`, `/portal/orders/:id` | All orders | a customer account that can see orders |
 
 The first rule that matches picks the first page, as long as the person may open it:
@@ -178,13 +178,14 @@ A role with nothing it may open lands on the no-access page. The one exception t
 
 ## Access
 
-`/office/access` has three tabs.
+`/office/access` has four tabs.
 
 | Tab | Needs | What you can do |
 |---|---|---|
 | Roles | `roles.manage` | Rename roles, create roles, tick permissions |
-| Users | `users.manage` | Add a user, edit name, job title, and role, disable or enable, reset a password |
-| Activity | either | See who changed what, with the old value, the new value, and the time |
+| Users | `users.manage` | Add a user, edit name, job title, and role, disable or enable, reset a password, set a WhatsApp number and record agreement |
+| Activity | `users.manage` or `roles.manage` | See who changed what, with the old value, the new value, and the time |
+| WhatsApp | `whatsapp.manage` | Link the company's number, choose who hears about each stage, set limits, see recent notices. See [WhatsApp stage notices](#whatsapp-stage-notices) |
 
 - A new company starts with eleven roles. Each company changes its own copy.
 - A disabled user cannot sign in, and their open sessions end.
@@ -216,6 +217,7 @@ A role with nothing it may open lands on the no-access page. The one exception t
 | See stock | CEO, admin, accountant, store manager |
 | Change stock and bills of materials, manage purchases | CEO, admin, store manager |
 | Manage users, roles, and settings | CEO, admin |
+| Link WhatsApp and manage notices | CEO, admin |
 
 - Designers, production staff, and delivery staff start with no sight of prices, totals, discounts, or payments.
 - Customers see their prices, totals, payments, and delivery. They never see cost, profit, the activity log, or internal blocker messages.
@@ -395,6 +397,133 @@ On start, a database made before this module is upgraded once. The upgrade stops
 | `POST /api/quotations/:id/status` | `status`: `draft`, `sent`, `approved`, or `rejected` |
 | `POST /api/quotations/:id/convert` | Optional `deliveryDate` |
 
+## WhatsApp stage notices
+
+When an order reaches a new stage, the right staff get a WhatsApp message from the company's own number, such as:
+
+> Gift City: Order GC-2026-00125 for ABC Trading Company is now at Design.
+
+Outgoing only. The app never reads, stores, or answers incoming WhatsApp messages. It sends nothing else: no prices, no links, no marketing, no messages to customers.
+
+> [!WARNING]
+> **Baileys is unofficial.** It links the app to WhatsApp the way WhatsApp Web does. It is not made or supported by WhatsApp, and WhatsApp can block a number it believes is automated. **Use a dedicated number** kept only for these notices: never a personal number or the company's main business number. The provider can later be swapped for the official WhatsApp Cloud API without changing the rest of the app.
+
+### Set it up
+
+| Setting | What it does |
+|---|---|
+| `WHATSAPP_PROVIDER` | `mock` (the default in development) sends nothing. `baileys` uses a real number. `off` (the default when `NODE_ENV=production`) runs no WhatsApp at all |
+| `WHATSAPP_AUTH_KEY` | 32 random bytes in base64. Encrypts each company's WhatsApp session in the database. Needed for `baileys` |
+
+Create the key. This works on Windows, macOS, and Linux:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Put both settings in a `.env` file in the project folder. `npm run dev` and `npm run start:api` read it, and git ignores it:
+
+```
+WHATSAPP_PROVIDER=baileys
+WHATSAPP_AUTH_KEY=<the key you created>
+```
+
+**Back the key up separately from the database.** Keep it in a password manager or your host's secret store, never next to the database or its backups, and never in git. Someone who has both could take over the linked number. If the key is lost or changed, nothing else is lost: the number shows as logged out, and an admin links it again.
+
+### Run it as one process on an always-on host
+
+Each linked company keeps one long-lived connection to WhatsApp inside the API process. So:
+
+- **Run exactly one API process.** Two processes would open the same session, and WhatsApp would log the number out. Do not run several copies behind a load balancer, and do not use serverless functions (such as Vercel Functions or AWS Lambda), which stop between requests.
+- **Use an always-on host**, such as a small virtual machine or a container that restarts itself if it stops. It must be allowed to make outgoing connections to WhatsApp on port 443.
+- **Restarts are safe.** On a stop signal, connections close without unlinking. On start, each linked company reconnects a few seconds apart, without a new QR code, and queued notices are sent then.
+- In development, `node --watch` restarts the API on every save. That is why the mock is the default there. With `baileys` in development, each save reconnects, but no new scan is needed.
+
+### Link the company's number
+
+1. Sign in as the CEO or admin, and open **Access**, then **WhatsApp**.
+2. Click **Link a number**. A QR code appears and changes every 20 seconds or so until it is scanned.
+3. On the phone with the dedicated number, open WhatsApp, then **Settings**, **Linked devices**, **Link a device**, and scan the code.
+4. The status turns to **Connected**, with the number shown as `•••• 1234`.
+
+| Status | Meaning |
+|---|---|
+| Not linked | No number. Nothing is queued or sent |
+| Connecting | Linking, or reconnecting after a drop. Notices wait in the queue |
+| Connected | Notices are sent |
+| Logged out | WhatsApp ended the session, or it could not be read. The session is deleted. Link the number again |
+
+After a drop, the app reconnects on its own, waiting longer each time, up to five minutes. **Unlink** logs the number out and deletes the session.
+
+### Who gets a notice
+
+Each staff member needs two things, both set by someone who manages users, in **Access**, **Users**, **Edit**:
+
+- a WhatsApp number with its country code, such as `+974 5551 2345`, and
+- the tick **Employee has agreed to receive WhatsApp messages**. The app records who ticked it and when. A new number clears the tick, so it is ticked again for that number. There is no page yet where employees tick it themselves.
+
+The **Who hears about each stage** rules then choose who is told. A company starts with:
+
+| Stage | Who |
+|---|---|
+| Design | Designers |
+| In production | Production staff |
+| Ready for delivery | Delivery staff |
+| Out for delivery | Delivery staff |
+| Delivered | The order's salesperson |
+
+Rules name a role, one person, or the order's salesperson. They can be switched on or off, added, or removed. They follow role ids, so renaming a role changes nothing. Each rule shows how many of the people it names can receive a notice now.
+
+Whatever the rules say, a notice goes only to active staff with a number and agreement who may see that order. A sales executive who sees only their own sales hears only about those. Converting a quotation counts as reaching Design. The same stage is not announced to the same person twice within an hour.
+
+### Keeping the number safe
+
+- Messages leave one at a time, with a random pause of 8 to 15 seconds between them.
+- Each company has an hourly and a daily limit: 30 and 150 at the start, and at most 60 and 300. Messages over a limit wait.
+- Before the first message to a number, the app checks that the number is on WhatsApp.
+- Agreement, the number, the account, and sight of the order are checked again at the moment of sending.
+- A failed send is tried again after 1 minute, then 5 minutes, then 30 minutes, and then marked failed.
+- Anything not sent within 12 hours is dropped and marked failed, because a late stage notice is no use and a burst of old ones looks like spam.
+
+### A stage change is never held up
+
+Notices are added to a queue in the same save as the stage change, and sent afterwards in the background. A missing number, a disconnected session, or a failed send never blocks or slows the stage change. Nothing is queued while the company has no linked number.
+
+To notice a failure, the **WhatsApp** tab's name shows the failures from the last week, such as **WhatsApp (3 failed)**, and **Recent notices** has a **Failed** filter with the reason for each. Finished notices are kept for 30 days.
+
+### Privacy and the logs
+
+- Staff numbers are sent only to people who manage users, in the users list. They are not part of anyone's session, order pages, or the activity on orders.
+- The WhatsApp tab and the audit log show numbers masked, such as `•••• 2345`.
+- The session is encrypted in the database (AES-256-GCM, with a key for each company derived from `WHATSAPP_AUTH_KEY`), never written to files, never sent to a browser, and never logged. The QR code is held in memory only.
+- Linking, unlinking, a logout by WhatsApp, rule and limit changes, and number and agreement changes go to the audit log (**Access**, **Activity**). Each message's result is kept with the notice, not in the order's activity.
+- Restoring a sample company keeps the WhatsApp link, and resets the rules and the queue. Sample staff start with no numbers.
+
+### Try it
+
+**With the mock** (no phone, nothing is sent): run `npm run dev`, then link a number in **Access**, **WhatsApp**. The mock shows a QR code and counts it as scanned after three seconds. Give a staff member a number and agreement, move an order into a stage they are told about, and the notice appears as **Sent** in **Recent notices**.
+
+**With a real phone:** use a spare SIM with WhatsApp installed, not your own number.
+
+1. Create the key and put `WHATSAPP_PROVIDER=baileys` and `WHATSAPP_AUTH_KEY` in `.env`.
+2. Run `npm run dev` and link the spare phone.
+3. Give a sample staff member, such as Aisha Khan (Designer), your own number, and tick the agreement.
+4. Move an order into Design. The message arrives on your phone within a few seconds.
+
+### WhatsApp API
+
+All need `whatsapp.manage`, except the user change, which needs `users.manage`.
+
+| Route | Notes |
+|---|---|
+| `GET /api/access/whatsapp` | Status, masked number, QR code while linking, limits, rules, the latest 50 notices, and failures this week |
+| `POST /api/access/whatsapp/link`, `unlink` | Links or unlinks the company's number |
+| `PATCH /api/access/whatsapp/limits` | `hourly` (1 to 60), `daily` (1 to 300) |
+| `PUT /api/access/whatsapp/rules` | `rules[]` (`stage`, `kind`: `role`, `user`, or `sales_owner`, `targetId`, `enabled`). Replaces all rules. At least one |
+| `PATCH /api/access/users/:id` | Also `phone` (international form, or `""`) and `whatsappConsent` (true or false), for staff only |
+
+`whatsapp.manage` is new. When a company starts this version, its CEO and admin template roles are given it.
+
 ## The Stock and Purchases module
 
 `/office/stock` has four tabs.
@@ -488,6 +617,7 @@ Money is in the company's currency in requests and responses, and stored as whol
 |---|---|
 | `server/` | Express API |
 | `server/data/` | The only code that touches the database: schema, repositories, upgrades, and sample loading |
+| `server/whatsapp/` | WhatsApp stage notices: the provider interface, the Baileys and mock providers, the connections, the queue, and the sender |
 | `src/pages/`, `src/components/` | Screens |
 | `src/domain.ts`, `src/mutations.ts` | Business rules, used by the server |
 | `src/shared/` | Permissions, settings, and API types, used by both sides |
@@ -506,6 +636,8 @@ Routes call an asynchronous repository, and only `server/data/sqlite.ts` is spec
 - Order details such as discount and delivery date can be changed through the API but have no editing screen.
 - Deleting roles, users, or companies. Users are disabled and companies suspended instead.
 - Changing your own password without the permission to manage users.
+- A page where employees agree to WhatsApp messages themselves. An admin records it for now.
+- The official WhatsApp Cloud API as a provider, and running WhatsApp across more than one process.
 - There are no refunds, and a voided payment cannot be restored.
 - A cancelled order cannot be reopened.
 - This is not ready for production: sign-in has no rate limit, and the session cookie is marked `Secure` only when `NODE_ENV=production`.

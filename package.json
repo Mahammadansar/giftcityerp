@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api": "node --watch server/index.ts",
+    "dev:api": "node --env-file-if-exists=.env --watch server/index.ts",
     "dev:web": "vite",
-    "start:api": "node server/index.ts",
+    "start:api": "node --env-file-if-exists=.env server/index.ts",
     "db:seed": "node server/seed-cli.ts",
     "db:check": "node server/check.ts",
     "platform:admin": "node server/platform-cli.ts",

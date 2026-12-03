@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { WhatsAppView } from "../src/shared/api.ts"
-import { Hub, useHub } from "../server/whatsapp/hub.ts"
+import { Hub, setWhatsAppHub } from "../server/whatsapp/hub.ts"
 import { MockProvider } from "../server/whatsapp/mock.ts"
 import { seed, signInAs, sql } from "./server.ts"
 
@@ -91,9 +91,9 @@ describe("linking from Access", () => {
   const provider = new MockProvider({ scanAfterMs: 0 })
   beforeAll(async () => {
     await fresh()
-    useHub(new Hub({ provider, secret: randomBytes(32), startGapMs: 0 }))
+    setWhatsAppHub(new Hub({ provider, secret: randomBytes(32), startGapMs: 0 }))
   })
-  afterAll(() => useHub(null))
+  afterAll(() => setWhatsAppHub(null))
 
   it("shows a QR code to scan, and the linked number masked once scanned", async () => {
     const admin = await signInAs("admin")
@@ -115,7 +115,7 @@ describe("linking from Access", () => {
   })
 
   it("is refused when the server runs no WhatsApp", async () => {
-    useHub(null)
+    setWhatsAppHub(null)
     const admin = await signInAs("admin")
     expect((await section(admin)).available).toBe(false)
     expect((await admin.post("/api/access/whatsapp/link").expect(503)).body.error).toBe("WhatsApp is not running on this server.")

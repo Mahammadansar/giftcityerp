@@ -152,6 +152,6 @@ let running: Sender | null = null
 
 export const whatsappSender = () => running
 
-export function useSender(sender: Sender | null) {
+export function setWhatsAppSender(sender: Sender | null) {
   running = sender
 }

@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { WhatsAppView } from "../src/shared/api.ts"
 import { tenantData } from "../server/data/tenant.ts"
 import { loadLink } from "../server/data/whatsapp.ts"
-import { Hub, useHub } from "../server/whatsapp/hub.ts"
+import { Hub, setWhatsAppHub } from "../server/whatsapp/hub.ts"
 import { MockProvider } from "../server/whatsapp/mock.ts"
-import { Sender, useSender } from "../server/whatsapp/sender.ts"
+import { Sender, setWhatsAppSender } from "../server/whatsapp/sender.ts"
 import { orderId, seed, signInAs, sql } from "./server.ts"
 
 const data = tenantData("giftcity")
@@ -45,14 +45,14 @@ beforeEach(async () => {
   await until(() => hub.qr("giftcity") !== "", "the QR code")
   await provider.scan()
   await until(async () => (await loadLink(data)).status === "connected", "the link")
-  useHub(hub)
+  setWhatsAppHub(hub)
   sender = new Sender(hub, { gapMs: [0, 0] })
   ceo = await signInAs("ceo")
 })
 
 afterEach(async () => {
-  useSender(null)
-  useHub(null)
+  setWhatsAppSender(null)
+  setWhatsAppHub(null)
   await hub.stopAll()
 })
 
@@ -65,7 +65,7 @@ describe("sending queued notices", () => {
   })
 
   it("is woken by the stage change itself", async () => {
-    useSender(sender)
+    setWhatsAppSender(sender)
     await setStage(ceo, orderId(125), "design")
     await until(() => provider.sent.length === 1, "the send")
     expect(rows()[0]!.status).toBe("sent")
