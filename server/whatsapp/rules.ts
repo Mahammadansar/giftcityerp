@@ -1,0 +1,55 @@
+// Which staff hear about which stage. The rules are data: role ids, user ids, or the order's salesperson.
+// Whoever a rule names, a notice goes only to someone who can receive it and may see the order.
+import type { NotificationRule } from "../../src/shared/api.ts"
+import { can, scopeOrders } from "../../src/shared/permissions.ts"
+import type { Db, Order, OrderStage, User } from "../../src/types.ts"
+import type { Contact } from "../data/whatsapp.ts"
+
+/** Where a company starts. Role ids are the template's, so renaming a role changes nothing. */
+export const DEFAULT_RULES: NotificationRule[] = [
+  { stage: "design", kind: "role", targetId: "designer", enabled: true },
+  { stage: "production", kind: "role", targetId: "production_staff", enabled: true },
+  { stage: "ready", kind: "role", targetId: "delivery", enabled: true },
+  { stage: "out_for_delivery", kind: "role", targetId: "delivery", enabled: true },
+  { stage: "delivered", kind: "sales_owner", targetId: "", enabled: true },
+]
+
+export const rulesOrDefaults = (rules: NotificationRule[] | null) => rules ?? DEFAULT_RULES
+
+/** Everyone a rule names, before checking whether they can receive it. */
+function named(users: User[], rule: NotificationRule, order?: Order): User[] {
+  if (rule.kind === "role") return users.filter((user) => user.role === rule.targetId)
+  if (rule.kind === "user") return users.filter((user) => user.id === rule.targetId)
+  return order ? users.filter((user) => user.id === order.salespersonId) : users.filter((user) => can(user, "orders.salesperson"))
+}
+
+/** Active staff with a number who agreed to messages. */
+export function canReceive(user: User, contact: Contact | undefined) {
+  return user.active && user.kind === "staff" && Boolean(contact?.phone) && Boolean(contact?.consentAt)
+}
+
+/** The people to tell that this order is now at this stage. Each person once. */
+export function recipientsFor(db: Db, contacts: Map<string, Contact>, rules: NotificationRule[], order: Order, stage: OrderStage): User[] {
+  const people = new Map<string, User>()
+  for (const rule of rules) {
+    if (!rule.enabled || rule.stage !== stage) continue
+    for (const user of named(db.users, rule, order)) {
+      // The message names the order and its customer, so only people who may see the order get it.
+      if (canReceive(user, contacts.get(user.id)) && scopeOrders(db, user).some((row) => row.id === order.id)) people.set(user.id, user)
+    }
+  }
+  return [...people.values()]
+}
+
+/** How many people a rule names, and how many of them can receive a notice now. */
+export function reach(users: User[], contacts: Map<string, Contact>, rule: NotificationRule) {
+  const people = named(users, rule).filter((user) => user.active && user.kind === "staff")
+  return { people: people.length, reachable: people.filter((user) => canReceive(user, contacts.get(user.id)) && can(user, "orders.view")).length }
+}
+
+/** roleNames maps role ids to the company's own names for them. */
+export function ruleLabel(users: User[], roleNames: Map<string, string>, rule: Pick<NotificationRule, "kind" | "targetId">) {
+  if (rule.kind === "sales_owner") return "The order's salesperson"
+  if (rule.kind === "user") return users.find((user) => user.id === rule.targetId)?.name ?? "A removed user"
+  return roleNames.get(rule.targetId) ?? "A removed role"
+}

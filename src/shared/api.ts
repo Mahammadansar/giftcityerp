@@ -1,6 +1,6 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
 import type { Grants, PermissionKey, RoleKind, Scope } from "./permissions.ts"
-import type { Activity, Customer, Delivery, LineDraft, Material, Order, OrderItem, Payment, PayState, Product, Purchase, PurchaseLine, QuoteStatus, StockItem, StockMove, Supplier, User } from "../types.ts"
+import type { Activity, Customer, Delivery, LineDraft, Material, Order, OrderItem, OrderStage, Payment, PayState, Product, Purchase, PurchaseLine, QuoteStatus, StockItem, StockMove, Supplier, User } from "../types.ts"
 
 export interface OrderMoney {
   gross: number
@@ -281,4 +281,53 @@ export interface OrderOptions {
   salespeople: Pick<User, "id" | "name">[]
   /** The company's products, ready to add to an order. reserves is false for one with no bill of materials. */
   catalog: (LineDraft & { reserves: boolean })[]
+}
+
+// ---- WhatsApp stage notices ----
+
+export type WhatsAppStatus = "not_linked" | "connecting" | "connected" | "logged_out"
+export type RuleTarget = "role" | "user" | "sales_owner"
+
+/** Who hears about one stage. targetId is a role id, a user id, or "" for the order's salesperson. */
+export interface NotificationRule {
+  stage: OrderStage
+  kind: RuleTarget
+  targetId: string
+  enabled: boolean
+}
+
+export interface NoticeRow {
+  id: string
+  createdAt: string
+  orderId: string
+  stage: OrderStage
+  /** The person's name and their number with all but the last digits hidden. */
+  recipient: string
+  number: string
+  status: "queued" | "sent" | "failed"
+  attempts: number
+  sentAt: string
+  error: string
+}
+
+/** GET /api/access/whatsapp, for people with whatsapp.manage. */
+export interface WhatsAppView {
+  /** False when the server has no WHATSAPP_AUTH_KEY or runs no WhatsApp connections. */
+  available: boolean
+  /** "mock" sends nothing. */
+  provider: string
+  status: WhatsAppStatus
+  numberHint: string
+  linkedAt: string
+  lastError: string
+  /** An SVG of the QR code to scan while linking, or "". */
+  qr: string
+  limits: { hourly: number; daily: number; maxHourly: number; maxDaily: number }
+  rules: (NotificationRule & { label: string; people: number; reachable: number })[]
+  targets: { roles: { id: string; name: string }[]; users: { id: string; name: string }[] }
+  stages: { id: OrderStage; label: string }[]
+  /** The latest notices, newest first. */
+  recent: NoticeRow[]
+  /** Notices that failed in the last seven days. */
+  failed: number
 }

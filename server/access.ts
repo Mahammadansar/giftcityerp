@@ -14,6 +14,7 @@ import type { TenantData } from "./data/tenant.ts"
 import { loadContacts, saveContact } from "./data/whatsapp.ts"
 import { maskPhone, phoneNumber } from "./whatsapp/phone.ts"
 import { BCRYPT_ROUNDS, email, newPassword } from "./credentials.ts"
+import { whatsappRoutes } from "./whatsapp-routes.ts"
 import { bool, fail, object, oneOf, Problem, required, text } from "./validate.ts"
 
 const managesUsers = requirePermission("users.manage", "Your role cannot manage users.")
@@ -103,6 +104,9 @@ async function rolesView(data: TenantData): Promise<AccessRoles> {
 
 export const accessRoutes = Router()
 accessRoutes.use(express.json({ limit: "100kb" }))
+
+// Linking WhatsApp, the stage rules, and recent notices. Needs whatsapp.manage.
+accessRoutes.use("/whatsapp", whatsappRoutes)
 
 // ---- users ----
 
