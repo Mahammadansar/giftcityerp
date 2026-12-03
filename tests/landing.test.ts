@@ -177,7 +177,7 @@ describe("a company's own roles", () => {
   it("sends the admin to the next page when the admin can no longer open Access", async () => {
     await restoreBoth()
     const admin = await owner()
-    await admin.patch("/api/access/roles/admin").send({ permissions: { "users.manage": false, "roles.manage": false } }).expect(200)
+    await admin.patch("/api/access/roles/admin").send({ permissions: { "users.manage": false, "roles.manage": false, "whatsapp.manage": false } }).expect(200)
     const user = await me(await signIn(emails.admin!))
     expect(canOpen(user, ACCESS)).toBe(false)
     expect(landingFor(user)).toBe(ORDERS)

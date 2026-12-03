@@ -28,6 +28,8 @@ const BEFORE: Record<PermissionKey, (role: Role) => boolean> = {
   "roles.manage": owners,
   "settings.manage": owners,
   "system.reset": old.canManage,
+  // New with WhatsApp stage notices. The owners hold it, like the other administration permissions.
+  "whatsapp.manage": owners,
   "orders.view": () => true,
   "orders.create": old.canSell,
   "orders.edit": old.canSell,

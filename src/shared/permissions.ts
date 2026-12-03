@@ -28,6 +28,7 @@ export const PERMISSIONS = info({
   "roles.manage": { group: "Screens and administration", label: "Manage roles and permissions" },
   "settings.manage": { group: "Screens and administration", label: "Manage company settings" },
   "system.reset": { group: "Screens and administration", label: "Restore sample data" },
+  "whatsapp.manage": { group: "Screens and administration", label: "Link WhatsApp and manage notifications" },
 
   "orders.view": { group: "Orders and customers", label: "See orders", own: true, customer: "own" },
   "orders.create": { group: "Orders and customers", label: "Open orders", own: true },
@@ -114,6 +115,7 @@ const TEMPLATE: Record<PermissionKey, { all: string[]; own?: string[] }> = {
   "roles.manage": { all: OWNERS },
   "settings.manage": { all: OWNERS },
   "system.reset": { all: OWNERS },
+  "whatsapp.manage": { all: OWNERS },
 
   "orders.view": { all: [...SALES, "accountant", "production_manager", "designer", "production_staff", "delivery", "store_manager"], own: ["sales_executive", "customer"] },
   "orders.create": { all: SALES, own: ["sales_executive"] },
