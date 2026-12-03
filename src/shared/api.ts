@@ -204,6 +204,10 @@ export interface ManagedUser extends Pick<User, "id" | "name" | "email" | "role"
   manageable: boolean
   /** False for the last active person who can manage users or roles, and for anyone already disabled. */
   canDisable: boolean
+  /** The WhatsApp number for stage notices, or "". Sent only to people who manage users. */
+  phone: string
+  /** Who recorded that the person agreed to WhatsApp messages, and when. Null when they have not. */
+  whatsappConsent: { at: string; by: string } | null
 }
 
 /** GET /api/access/users */

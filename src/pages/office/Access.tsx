@@ -267,7 +267,12 @@ function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUs
   const [name, setName] = useState(user.name)
   const [title, setTitle] = useState(user.title)
   const [role, setRole] = useState(user.role)
+  const [phone, setPhone] = useState(user.phone)
+  const [agreed, setAgreed] = useState(Boolean(user.whatsappConsent))
   const kind = data.roles.find((entry) => entry.id === user.role)?.kind
+  // A new number needs the agreement ticked again.
+  const numberChanged = phone.replace(/[\s\-().]/g, "") !== user.phone
+  const whatsapp = kind === "staff" ? { phone, whatsappConsent: agreed } : {}
   return (
     <Drawer title="Edit user" onClose={onClose}>
       <form
@@ -275,7 +280,7 @@ function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUs
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
-          void save("PATCH", `/access/users/${encodeURIComponent(user.id)}`, { name, title, role }).then((result) => {
+          void save("PATCH", `/access/users/${encodeURIComponent(user.id)}`, { name, title, role, ...whatsapp }).then((result) => {
             if (result) onDone(`Saved ${name}.`)
           })
         }}
@@ -288,6 +293,18 @@ function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUs
             {data.roles.filter((entry) => entry.kind === kind && (entry.assignable || entry.id === user.role)).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select>
         </Field>
+        {kind === "staff" ? (
+          <fieldset className="permissions">
+            <legend>WhatsApp stage notices</legend>
+            <Field label="WhatsApp number, with country code"><input type="tel" value={phone} placeholder="+974 5551 2345" autoComplete="off" onChange={(event) => { setPhone(event.target.value); setAgreed(false) }} /></Field>
+            <label className="permission">
+              <span>Employee has agreed to receive WhatsApp messages</span>
+              <input type="checkbox" checked={agreed} disabled={!phone.trim()} onChange={(event) => setAgreed(event.target.checked)} />
+            </label>
+            {user.whatsappConsent && agreed && !numberChanged ? <p className="muted">Recorded by {user.whatsappConsent.by} on {formatWhen(user.whatsappConsent.at)}.</p> : null}
+            {user.whatsappConsent && numberChanged ? <p className="muted">A new number needs the agreement ticked again.</p> : null}
+          </fieldset>
+        ) : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button type="submit" className="btn primary" disabled={busy}>Save user</button>
       </form>
