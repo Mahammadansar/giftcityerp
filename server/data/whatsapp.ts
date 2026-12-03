@@ -2,7 +2,7 @@
 // keys, the stage rules, and the outgoing queue. Every function takes a tenant handle.
 import type { NotificationRule } from "../../src/shared/api.ts"
 import type { LinkStatus } from "../whatsapp/provider.ts"
-import type { TenantData } from "./tenant.ts"
+import { nextSeq, type TenantData } from "./tenant.ts"
 
 // ---- staff numbers and agreement ----
 
@@ -127,4 +127,16 @@ export async function recentNotices(data: TenantData, limit = 50): Promise<Notic
 
 export async function failedSince(data: TenantData, since: string) {
   return (await data.find("notifications", { status: "failed" })).filter((row) => row.created_at >= since).length
+}
+
+export function addNotice(data: TenantData, notice: NoticeRecord) {
+  return data.insert("notifications", {
+    id: notice.id, seq: nextSeq(), created_at: notice.createdAt, order_id: notice.orderId, stage: notice.stage, user_id: notice.userId, body: notice.body,
+    status: notice.status, attempts: notice.attempts, next_at: notice.nextAt, sent_at: notice.sentAt, error: notice.error,
+  })
+}
+
+/** Whether this person was already told about this order reaching this stage since the given time. */
+export async function noticedSince(data: TenantData, orderId: string, stage: string, userId: string, since: string) {
+  return (await data.find("notifications", { order_id: orderId, stage, user_id: userId })).some((row) => row.created_at >= since)
 }
