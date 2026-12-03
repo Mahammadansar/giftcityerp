@@ -1,5 +1,6 @@
 // Records for WhatsApp stage notices: staff numbers and agreement, the company's link, its session
 // keys, the stage rules, and the outgoing queue. Every function takes a tenant handle.
+import type { LinkStatus } from "../whatsapp/provider.ts"
 import type { TenantData } from "./tenant.ts"
 
 // ---- staff numbers and agreement ----
@@ -44,4 +45,40 @@ export function writeAuth(data: TenantData, entries: [key: string, value: string
 
 export function clearAuth(data: TenantData) {
   return data.remove("whatsapp_auth")
+}
+
+// ---- the company's link ----
+
+export interface LinkRecord {
+  status: LinkStatus
+  /** The linked number with all but its last digits hidden. */
+  numberHint: string
+  linkedAt: string
+  lastError: string
+  hourlyLimit: number
+  dailyLimit: number
+}
+
+export const DEFAULT_LIMITS = { hourly: 30, daily: 150 } as const
+export const LIMIT_CAPS = { hourly: 60, daily: 300 } as const
+
+export async function loadLink(data: TenantData): Promise<LinkRecord> {
+  const row = await data.one("whatsapp_links")
+  return {
+    status: row?.status ?? "not_linked",
+    numberHint: row?.number_hint ?? "",
+    linkedAt: row?.linked_at ?? "",
+    lastError: row?.last_error ?? "",
+    hourlyLimit: row?.hourly_limit ?? DEFAULT_LIMITS.hourly,
+    dailyLimit: row?.daily_limit ?? DEFAULT_LIMITS.daily,
+  }
+}
+
+/** Changes some of the link's fields and keeps the rest. */
+export async function saveLink(data: TenantData, changes: Partial<LinkRecord>) {
+  const next = { ...(await loadLink(data)), ...changes }
+  await data.upsert("whatsapp_links", {
+    status: next.status, number_hint: next.numberHint, linked_at: next.linkedAt, last_error: next.lastError, hourly_limit: next.hourlyLimit, daily_limit: next.dailyLimit,
+  }, [])
+  return next
 }
