@@ -31,7 +31,7 @@ const SCREENS: Screen[] = [
   { path: STOCK, label: "Stock", allowed: (user) => office(user) && (can(user, "stock.view") || can(user, "settings.manage")) },
   { path: "/production/orders", label: "Production orders", allowed: (user) => production(user) && can(user, "production.orders") && can(user, "orders.view") },
   { path: "/production/deliveries", label: "Deliveries", allowed: (user) => production(user) && can(user, "delivery.manage") },
-  { path: ACCESS, label: "Access", allowed: (user) => office(user) && (can(user, "users.manage") || can(user, "roles.manage")) },
+  { path: ACCESS, label: "Access", allowed: (user) => office(user) && (can(user, "users.manage") || can(user, "roles.manage") || can(user, "whatsapp.manage")) },
   { path: "/portal", label: "All orders", allowed: customer },
 ]
 

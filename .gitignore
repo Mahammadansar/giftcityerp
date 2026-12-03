@@ -24,3 +24,7 @@ dist-ssr
 *.sln
 *.sw?
 /data-stocktest
+
+# Secrets, such as WHATSAPP_AUTH_KEY
+.env
+.env.*

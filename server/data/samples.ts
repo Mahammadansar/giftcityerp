@@ -25,8 +25,11 @@ export const SAMPLES: Sample[] = [
   { id: "pearl", name: "Pearl Prints", slug: "pearl-prints", books: pearlDb },
 ]
 
-/** Sessions stay, so nobody is signed out. The audit log stays, because it is a record of what happened. */
-const KEPT: string[] = ["sessions", "audit_log"]
+/**
+ * Sessions stay, so nobody is signed out. The audit log stays, because it is a record of what happened.
+ * The WhatsApp link stays, so restoring the sample does not unlink the phone under a live connection.
+ */
+const KEPT: string[] = ["sessions", "audit_log", "whatsapp_links", "whatsapp_auth"]
 
 async function writeBooks(data: TenantData, db: Db, hashes: Map<string, string>) {
   await saveSettings(data, db.settings)

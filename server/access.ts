@@ -11,7 +11,10 @@ import { auditEntries, record, type Change } from "./data/audit.ts"
 import { loadRoles, loadUsers, saveGrant, type RoleRecord } from "./data/roles.ts"
 import { loadSettings } from "./data/settings.ts"
 import type { TenantData } from "./data/tenant.ts"
+import { loadContacts, saveContact } from "./data/whatsapp.ts"
+import { maskPhone, phoneNumber } from "./whatsapp/phone.ts"
 import { BCRYPT_ROUNDS, email, newPassword } from "./credentials.ts"
+import { whatsappRoutes } from "./whatsapp-routes.ts"
 import { bool, fail, object, oneOf, Problem, required, text } from "./validate.ts"
 
 const managesUsers = requirePermission("users.manage", "Your role cannot manage users.")
@@ -67,6 +70,7 @@ async function findUser(data: TenantData, id: string) {
 async function usersView(data: TenantData, actor: User): Promise<AccessUsers> {
   const users = await loadUsers(data)
   const roles = await loadRoles(data)
+  const contacts = await loadContacts(data)
   const reachable = new Set(roles.filter((role) => reaches(actor, role)).map((role) => role.id))
   /** Disabling this person would leave nobody to manage users or roles. */
   const last = (user: User) => MANAGING.some(([key]) => can(user, key) && !users.some((other) => other.id !== user.id && other.active && can(other, key)))
@@ -74,7 +78,12 @@ async function usersView(data: TenantData, actor: User): Promise<AccessUsers> {
     users: users.map((user): ManagedUser => {
       const { grants: _grants, kind: _kind, ...shown } = user
       const manageable = reachable.has(user.role)
-      return { ...shown, manageable, canDisable: manageable && user.active && !last(user) }
+      const contact = contacts.get(user.id)
+      return {
+        ...shown, manageable, canDisable: manageable && user.active && !last(user),
+        phone: contact?.phone ?? "",
+        whatsappConsent: contact?.consentAt ? { at: contact.consentAt, by: contact.consentBy } : null,
+      }
     }),
     roles: roles.map(({ id, name, kind }) => ({ id, name, kind, assignable: reachable.has(id) })),
     customers: (await data.find("customers", {}, ["company"])).map((row) => ({ id: row.id, company: row.company })),
@@ -95,6 +104,9 @@ async function rolesView(data: TenantData): Promise<AccessRoles> {
 
 export const accessRoutes = Router()
 accessRoutes.use(express.json({ limit: "100kb" }))
+
+// Linking WhatsApp, the stage rules, and recent notices. Needs whatsapp.manage.
+accessRoutes.use("/whatsapp", whatsappRoutes)
 
 // ---- users ----
 
@@ -127,8 +139,10 @@ accessRoutes.post("/users", managesUsers, async (req, res) => {
 })
 
 accessRoutes.patch("/users/:id", managesUsers, async (req, res) => {
-  const input = object(req.body, "The change", ["name", "role", "title", "active"])
+  const input = object(req.body, "The change", ["name", "role", "title", "active", "phone", "whatsappConsent"])
   if (!Object.keys(input).length) fail("Send at least one change.")
+  const phone = input.phone === undefined ? undefined : phoneNumber(input.phone)
+  const consent = input.whatsappConsent === undefined ? undefined : bool(input.whatsappConsent, "WhatsApp agreement")
   const name = input.name === undefined ? undefined : required(input.name, "Name", 100)
   const roleId = input.role === undefined ? undefined : required(input.role, "Role", 100, "Choose a role.")
   const title = input.title === undefined ? undefined : required(input.title, "Job title", 100)
@@ -159,10 +173,42 @@ accessRoutes.patch("/users/:id", managesUsers, async (req, res) => {
       if (!active) await endUserSessions(data, user.id)
       log({ action: active ? "Enabled user" : "Disabled user", target, old: STATUS(user.active), new: STATUS(active) })
     }
+    if (phone !== undefined || consent !== undefined) await changeContact(data, actor, log, user, role.kind, phone, consent)
     return usersView(data, actor)
   })
   res.json(view)
 })
+
+/**
+ * A staff member's WhatsApp number, and whether they agreed to stage notices. A new number needs the
+ * agreement ticked again, because it was given for the old one. Numbers are logged masked.
+ */
+async function changeContact(data: TenantData, actor: User, log: (change: Change) => void, user: User, kind: RoleKind, phone: string | undefined, consent: boolean | undefined) {
+  if (kind !== "staff") fail("WhatsApp notices are for staff accounts only.")
+  const was = (await loadContacts(data)).get(user.id)!
+  const target = `${user.name} (${user.email})`
+  const next = { ...was }
+  if (phone !== undefined && phone !== was.phone) {
+    next.phone = phone
+    next.consentAt = ""
+    next.consentBy = ""
+    log({ action: "Changed WhatsApp number", target, old: maskPhone(was.phone), new: maskPhone(phone) })
+  }
+  const agreed = consent ?? Boolean(next.consentAt)
+  if (agreed && !next.phone) fail("Enter a WhatsApp number before recording the agreement.")
+  if (agreed && !next.consentAt) {
+    next.consentAt = new Date().toISOString()
+    next.consentBy = actor.name
+  }
+  if (!agreed) {
+    next.consentAt = ""
+    next.consentBy = ""
+  }
+  if (Boolean(was.consentAt) !== Boolean(next.consentAt)) {
+    log({ action: next.consentAt ? "Recorded WhatsApp agreement" : "Removed WhatsApp agreement", target, old: was.consentAt ? "Agreed" : "Not agreed", new: next.consentAt ? "Agreed" : "Not agreed" })
+  }
+  await saveContact(data, user.id, next)
+}
 
 /** The company a customer login belongs to. Never left empty: it moves to another, or the login is disabled. */
 async function moveLogin(data: TenantData, actor: User, log: (change: Change) => void, userId: string, customerId: string) {
