@@ -140,3 +140,39 @@ export function addNotice(data: TenantData, notice: NoticeRecord) {
 export async function noticedSince(data: TenantData, orderId: string, stage: string, userId: string, since: string) {
   return (await data.find("notifications", { order_id: orderId, stage, user_id: userId })).some((row) => row.created_at >= since)
 }
+
+/** Queued notices whose time has come, oldest first. */
+export async function dueNotices(data: TenantData, now: string): Promise<NoticeRecord[]> {
+  return (await data.find("notifications", { status: "queued" }, ["seq"])).filter((row) => row.next_at <= now).map(asNotice)
+}
+
+export function updateNotice(data: TenantData, id: string, changes: Partial<Pick<NoticeRecord, "status" | "attempts" | "nextAt" | "sentAt" | "error">>) {
+  const columns: Record<string, string | number> = {}
+  if (changes.status !== undefined) columns.status = changes.status
+  if (changes.attempts !== undefined) columns.attempts = changes.attempts
+  if (changes.nextAt !== undefined) columns.next_at = changes.nextAt
+  if (changes.sentAt !== undefined) columns.sent_at = changes.sentAt
+  if (changes.error !== undefined) columns.error = changes.error
+  return data.update("notifications", { id }, columns)
+}
+
+/** How many notices were sent since the given time, for the hourly and daily limits. */
+export async function sentSince(data: TenantData, since: string) {
+  return (await data.find("notifications", { status: "sent" })).filter((row) => row.sent_at >= since).length
+}
+
+/** Fails queued notices made before the given time. Resolves to how many. */
+export async function expireQueued(data: TenantData, before: string, error: string) {
+  let count = 0
+  for (const row of await data.find("notifications", { status: "queued" })) {
+    if (row.created_at < before) count += await data.update("notifications", { id: row.id }, { status: "failed", error })
+  }
+  return count
+}
+
+/** Deletes finished notices made before the given time. */
+export async function pruneNotices(data: TenantData, before: string) {
+  for (const row of await data.find("notifications")) {
+    if (row.status !== "queued" && row.created_at < before) await data.remove("notifications", { id: row.id })
+  }
+}

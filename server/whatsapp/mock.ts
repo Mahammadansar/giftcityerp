@@ -6,6 +6,8 @@ import type { CloseReason, Connection, ConnectionEvents, WhatsAppProvider } from
 export interface SentMessage {
   to: string
   text: string
+  /** When it was sent, in milliseconds. */
+  at: number
 }
 
 export class MockProvider implements WhatsAppProvider {
@@ -47,7 +49,7 @@ export class MockProvider implements WhatsAppProvider {
           this.failNext -= 1
           throw new Error(this.failMessage)
         }
-        this.sent.push({ to, text })
+        this.sent.push({ to, text, at: Date.now() })
       },
       isRegistered: async (to) => !this.unregistered.has(to),
       close: async () => {
