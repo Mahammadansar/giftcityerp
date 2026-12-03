@@ -7,6 +7,10 @@ const ADDED: [table: string, column: string, definition: string][] = [
   ...VOID_COLUMNS.map((name): [string, string, string] => ["payments", name, "TEXT NOT NULL DEFAULT ''"]),
   // A customer is never deleted, because orders link to it. It is switched off instead.
   ["customers", "active", "INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))"],
+  // WhatsApp stage notices: a staff member's number, and who recorded their agreement and when.
+  ["users", "phone", "TEXT NOT NULL DEFAULT ''"],
+  ["users", "whatsapp_consent_at", "TEXT NOT NULL DEFAULT ''"],
+  ["users", "whatsapp_consent_by", "TEXT NOT NULL DEFAULT ''"],
 ]
 
 /**

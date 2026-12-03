@@ -58,6 +58,11 @@ CREATE TABLE IF NOT EXISTS users (
   title TEXT NOT NULL,
   customer_id TEXT,
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  -- A WhatsApp number in international form (+97455512345), or ''. Staff only.
+  phone TEXT NOT NULL DEFAULT '',
+  -- When an admin recorded that the person agreed to WhatsApp messages, and who did. '' means no.
+  whatsapp_consent_at TEXT NOT NULL DEFAULT '',
+  whatsapp_consent_by TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, role) REFERENCES roles(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
   FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
@@ -402,6 +407,56 @@ CREATE TABLE IF NOT EXISTS audit_log (
   PRIMARY KEY (tenant_id, id)
 );
 
+-- The company's own WhatsApp number, linked by scanning a QR code. One row once linking has started.
+CREATE TABLE IF NOT EXISTS whatsapp_links (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+  status TEXT NOT NULL CHECK (status IN ('not_linked','connecting','connected','logged_out')),
+  -- The linked number with all but its last digits hidden.
+  number_hint TEXT NOT NULL DEFAULT '',
+  linked_at TEXT NOT NULL DEFAULT '',
+  last_error TEXT NOT NULL DEFAULT '',
+  hourly_limit INTEGER NOT NULL DEFAULT 30 CHECK (hourly_limit BETWEEN 1 AND 60),
+  daily_limit INTEGER NOT NULL DEFAULT 150 CHECK (daily_limit BETWEEN 1 AND 300)
+);
+
+-- The WhatsApp session, one encrypted row per key. Never sent to a browser.
+CREATE TABLE IF NOT EXISTS whatsapp_auth (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, key)
+);
+
+-- Who hears about each stage. No rows means the defaults. target_id is a role id, a user id, or '' for the order's salesperson.
+CREATE TABLE IF NOT EXISTS notification_rules (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  stage TEXT NOT NULL,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('role','user','sales_owner')),
+  target_id TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+  PRIMARY KEY (tenant_id, stage, target_kind, target_id)
+);
+
+-- Outgoing WhatsApp stage notices. The phone number is looked up when sending, so it is not copied here.
+CREATE TABLE IF NOT EXISTS notifications (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  id TEXT NOT NULL,
+  seq BIGINT NOT NULL,
+  created_at TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  stage TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('queued','sent','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_at TEXT NOT NULL,
+  sent_at TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
+);
+
 -- Platform administrators manage tenants. They are not users of any tenant and have their own sessions.
 CREATE TABLE IF NOT EXISTS platform_admins (
   id TEXT PRIMARY KEY,
@@ -433,3 +488,5 @@ CREATE INDEX IF NOT EXISTS ix_audit_seq ON audit_log (tenant_id, seq);
 CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions (tenant_id, user_id);
 CREATE INDEX IF NOT EXISTS ix_reservations_order ON stock_reservations (tenant_id, order_id);
 CREATE INDEX IF NOT EXISTS ix_moves_seq ON stock_moves (tenant_id, seq);
+CREATE INDEX IF NOT EXISTS ix_notifications_queue ON notifications (tenant_id, status, next_at);
+CREATE INDEX IF NOT EXISTS ix_notifications_seq ON notifications (tenant_id, seq);
