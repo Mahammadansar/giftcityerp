@@ -371,3 +371,22 @@ a.chip { text-decoration: none; }
 .chips.sub-tabs { padding-left: 12px; border-left: 2px solid var(--line); }
 .drawer-actions { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .drawer-actions h3 { margin: 0; font-size: 15px; }
+.roles-layout { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+.role-list { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+.role-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.role-list li button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; font: inherit; cursor: pointer; }
+.role-list li button .muted { grid-column: 1; font-size: 13px; }
+.role-list li button .pill { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.role-list li button:hover { background: #fbf7f1; }
+.role-list li button.on { background: white; border-color: var(--line); }
+.role-pick { display: none; }
+.role-form .permissions { display: block; }
+.permission-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 24px; }
+.group-toggle { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+.group-toggle:disabled { cursor: default; opacity: 1; }
+.inline-check { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 860px) {
+  .roles-layout { grid-template-columns: 1fr; }
+  .role-list { display: none; }
+  .role-pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+}
