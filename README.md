@@ -4,7 +4,7 @@ An order desk that many companies can use. Each company sees only its own data, 
 
 **Gift City**, a corporate gifts company in Qatar, is the first company. **Pearl Prints** is a small made-up second company for trying out the separation.
 
-The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, **Customers**, **Quotations**, and **Access** have screens so far, plus sign-in and each person's own **Profile**. **WhatsApp stage notices** tell staff on WhatsApp when an order reaches their stage.
+The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, **Customers**, **Quotations**, and **Access** have screens so far, plus sign-in and each person's own **Profile**, and **Excel import and export** for lists. **WhatsApp stage notices** tell staff on WhatsApp when an order reaches their stage.
 
 ## Users and Access module
 
@@ -219,6 +219,10 @@ A role with nothing it may open lands on the no-access page. The one exception t
 | Change stock and bills of materials, manage purchases | CEO, admin, store manager |
 | Manage users, roles, and settings | CEO, admin |
 | Link WhatsApp and manage notices | CEO, admin |
+| Export orders or payments to Excel | CEO, admin, sales manager, accountant |
+| Export or import customers | CEO, admin, sales manager |
+| Export stock | CEO, admin, accountant, store manager |
+| Import stock items | CEO, admin, store manager |
 
 - Designers, production staff, and delivery staff start with no sight of prices, totals, discounts, or payments.
 - Customers see their prices, totals, payments, and delivery. They never see cost, profit, the activity log, or internal blocker messages.
@@ -714,6 +718,49 @@ People with `orders.cancel` (CEO, admin, and sales manager at the start) can can
 
 Gift City starts with one shortage: its mugs are 150 short on order `GC-<year>-00125`. Receiving the open purchase `PO-<year>-00014` clears it. Pearl Prints starts with no stock.
 
+## Excel import and export
+
+### Export
+
+Orders, Payments, Customers, and Stock each have an **Export to Excel** button. The file holds what the person sees on that screen: the same scope (an own-scope person gets only their own records) and the filters the screen has set. Columns with prices or costs are left out for someone who may not see them. Money is a real number in the company's currency, and dates are real dates. Text that Excel would run as a formula (starting with `=`, `+`, `-`, `@`, a tab, or a line break) is written with a leading apostrophe; a phone number such as `+974 5551 2345` is left as it is.
+
+Each export writes one entry in Access → Activity: which list, how many rows, and who. It never holds names, filters, or cell values.
+
+### Import
+
+Customers and Stock have an import drawer: download the template, fill it, choose the file, read the preview, then confirm.
+
+- **Nothing is saved before confirm.** The preview counts new, updated, unchanged, and problem rows, lists what each update changes, and gives each problem in plain words. **Download rows with problems** gives an Excel file of only those rows, with the reason.
+- **Confirm saves every good row or none.** It checks the same file again in one transaction. If the records changed since the preview, nothing is saved and the drawer shows the new preview.
+- **The screen's rules apply to every row**, with the same scope and checks as adding or editing by hand.
+- **A blank cell leaves that detail as it is.**
+- **One audit entry per import**, with the counts only, takes the place of one activity line per record.
+- **Customers** match an existing customer by company name (capitals and spacing aside) or email, never by phone. A row that matches two customers is a problem, and so are two rows that name the same customer. Owner email is read only for someone who manages all customers.
+- **Stock items** match by code, capitals aside. Quantities are never read: On hand, Reserved, and Damaged are ignored, and a new item starts with nothing on hand. Buying price is read only for someone who may see costs.
+- **Numbers Excel stored for phones and codes** are read as their digits. If Excel already dropped a leading zero or rounded digits away, that row is a problem that says so.
+- **A customers or stock export imports back unchanged**, with no new rows, updates, or problems.
+
+### Files that are refused
+
+Only `.xlsx` files up to 2 MB, at most 2,000 rows and 30 columns. Files with formulas, macros, ActiveX, embedded objects, or links to other workbooks are refused, and so is a file that unpacks to more than 20 MB. The first sheet is read, and its first row must be the headers.
+
+### Upgrading
+
+The six new permissions are offered once to companies that already exist, with the starting roles above. Nothing else in the database changes.
+
+### Excel API
+
+| Route | Notes |
+|---|---|
+| `GET /api/orders/export.xlsx` | The Orders screen's filters: `q`, `stage`, `pay`, `late`, `cancelled` |
+| `GET /api/payments/export.xlsx` | `q`, `from`, `to`, `method`, `customer` |
+| `GET /api/customers/export.xlsx` | `q`, `owner`, `status` |
+| `GET /api/stock/export.xlsx` | Materials |
+| `GET /api/{customers,stock}/import/template.xlsx` | The template, with a sheet that explains each column |
+| `POST /api/{customers,stock}/import/preview` | The `.xlsx` file as the body. Saves nothing |
+| `POST /api/{customers,stock}/import/errors.xlsx` | The same file. Answers with the rows that have problems |
+| `POST /api/{customers,stock}/import/confirm?new=&update=&error=` | The same file, with the preview's counts. `409` if they no longer match |
+
 ## API
 
 Sign in first. Passwords are stored as bcrypt hashes, and the session is an httpOnly cookie. Every route below works inside the signed-in person's company.
@@ -773,7 +820,8 @@ Money is in the company's currency in requests and responses, and stored as whol
 | `src/pages/`, `src/components/` | Screens |
 | `src/domain.ts`, `src/mutations.ts` | Business rules, used by the server |
 | `src/shared/` | Permissions, settings, and API types, used by both sides |
-| `tests/` | Vitest and Supertest tests for separation between companies, access, upgrades, totals, payments, stock, blockers, and sign-in |
+| `server/excel.ts`, `server/importer.ts` | Reading and writing Excel files safely, and the import flow shared by Customers and Stock |
+| `tests/` | Vitest and Supertest tests for separation between companies, access, upgrades, totals, payments, stock, blockers, sign-in, and Excel |
 
 ### Moving to Postgres later
 
