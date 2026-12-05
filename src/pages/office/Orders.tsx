@@ -6,8 +6,9 @@ import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
 import { can, isOwnOnly } from "../../shared/permissions.ts"
 import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
+import { orderFiltered, orderMatches, PAY_FILTERS, readOrderFilters } from "../../shared/filters.ts"
 import { Chip, CustomerName, Drawer, Field, Pill, StagePill } from "../../components/ui.tsx"
-import type { LineDraft, PayState } from "../../types.ts"
+import type { LineDraft } from "../../types.ts"
 
 /** picked is the catalog product the line started from. */
 type DraftLine = LineDraft & { key: string; picked: OrderOptions["catalog"][number] }
@@ -22,7 +23,6 @@ function noReservation(line: DraftLine) {
   return product.reserves ? "" : "No bill of materials: nothing will be reserved."
 }
 
-const PAY_FILTERS: PayState[] = ["unpaid", "partial", "paid"]
 
 /** base picks where a row opens: the office record, the floor's work order, or the customer's page. */
 export function Orders({ base }: { base: "/office" | "/production" | "/portal" }) {
@@ -36,12 +36,9 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
   const orderPath = (id: string) => (mine ? `/portal/orders/${id}` : `${base}/orders/${id}`)
 
   // Filters live in the address, so they survive opening an order and coming back.
-  const q = params.get("q") ?? ""
-  const stage = STAGES.find((key) => key === params.get("stage"))
-  const pay = showMoney ? PAY_FILTERS.find((key) => key === params.get("pay")) : undefined
-  const late = params.get("late") === "1"
-  const cancelled = params.get("cancelled") === "1"
-  const filtered = Boolean(q || stage || pay || late || cancelled)
+  const filters = readOrderFilters((key) => params.get(key), showMoney)
+  const { q, stage, pay, late, cancelled } = filters
+  const filtered = orderFiltered(filters)
 
   function setFilter(key: "q" | "stage" | "pay" | "late" | "cancelled", value: string | undefined) {
     const next = new URLSearchParams(params)
@@ -51,15 +48,7 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
   }
 
   const orders = data?.orders ?? []
-  const needle = q.trim().toLowerCase()
-  const visible = orders.filter(
-    (order) =>
-      (!needle || `${order.id} ${order.customer?.company ?? ""}`.toLowerCase().includes(needle)) &&
-      (!stage || (order.stage === stage && !order.cancelledAt)) &&
-      (!pay || order.payStatus === pay) &&
-      (!late || isOverdue(order, today)) &&
-      (!cancelled || Boolean(order.cancelledAt)),
-  )
+  const visible = orders.filter((order) => orderMatches(order, filters, today))
   const lateCount = orders.filter((order) => isOverdue(order, today)).length
 
   return (
