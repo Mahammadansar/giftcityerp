@@ -61,16 +61,16 @@ export function Users() {
         </div>
       ) : (
         <div className="table-wrap card">
-          <table className="table">
+          <table className="table stack-on-phone">
             <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>WhatsApp</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {shown.map((user) => (
                 <tr key={user.id}>
-                  <td><strong>{user.name}</strong><div className="muted">{user.title}</div></td>
-                  <td>{user.email}</td>
-                  <td>{user.roleName}{kindOf(user.role) === "customer" ? <div className="muted">{company(user.customerId) || "No company linked"}</div> : null}</td>
-                  <td><Pill tone={user.active ? "good" : "bad"}>{user.active ? "Active" : "Disabled"}</Pill></td>
-                  <td>{whatsappStatus(user, kindOf(user.role)) || <span className="muted">—</span>}</td>
+                  <td data-label="Name"><strong>{user.name}</strong><div className="muted">{user.title}</div></td>
+                  <td data-label="Email">{user.email}</td>
+                  <td data-label="Role">{user.roleName}{kindOf(user.role) === "customer" ? <div className="muted">{company(user.customerId) || "No company linked"}</div> : null}</td>
+                  <td data-label="Status"><Pill tone={user.active ? "good" : "bad"}>{user.active ? "Active" : "Disabled"}</Pill></td>
+                  <td data-label="WhatsApp">{whatsappStatus(user, kindOf(user.role)) || <span className="muted">—</span>}</td>
                   <td>
                     {user.manageable ? (
                       <button type="button" className="btn small" aria-label={`Manage ${user.name}`} onClick={() => setPanel({ kind: "edit", id: user.id })}>Manage</button>

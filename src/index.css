@@ -395,3 +395,16 @@ a.chip { text-decoration: none; }
 .save-bar.warn { background: var(--warn-bg); border-color: #ead7b4; }
 .save-bar .row-actions { margin-left: auto; }
 .table tr.same-group td { border-top-color: transparent; }
+@media (max-width: 860px) {
+  /* Tables on the Access page become one card per row, each cell with its heading. */
+  .table.stack-on-phone thead { display: none; }
+  .table.stack-on-phone, .table.stack-on-phone tbody, .table.stack-on-phone tr, .table.stack-on-phone td { display: block; width: 100%; }
+  .table.stack-on-phone tr { border-top: 1px solid var(--line); padding: 10px 4px; }
+  .table.stack-on-phone tr:first-child { border-top: 0; }
+  .table.stack-on-phone td { border: 0; padding: 3px 4px; }
+  .table.stack-on-phone td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .table.stack-on-phone tr:hover td { background: transparent; }
+  .chips.sub-tabs { padding-left: 8px; }
+  .filters .search { width: 100%; }
+  .save-bar .row-actions { margin-left: 0; }
+}

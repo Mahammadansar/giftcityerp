@@ -203,17 +203,17 @@ function Recent({ view }: { view: WhatsAppView }) {
       </div>
       {!rows.length ? <p className="muted">{failedOnly ? "No failed notices." : "No notices yet."}</p> : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table stack-on-phone">
             <thead><tr><th>When</th><th>Order</th><th>Stage</th><th>To</th><th>Status</th><th>Why</th></tr></thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td>{formatWhen(row.sentAt || row.createdAt)}</td>
-                  <td>{row.orderId}</td>
-                  <td>{stageLabel(row.stage)}</td>
-                  <td>{row.recipient}<div className="muted">{row.number}</div></td>
-                  <td><Pill tone={NOTICE_TONE[row.status]}>{row.status === "queued" ? "Queued" : row.status === "sent" ? "Sent" : "Failed"}</Pill></td>
-                  <td>{row.error || "—"}</td>
+                  <td data-label="When">{formatWhen(row.sentAt || row.createdAt)}</td>
+                  <td data-label="Order">{row.orderId}</td>
+                  <td data-label="Stage">{stageLabel(row.stage)}</td>
+                  <td data-label="To">{row.recipient}<div className="muted">{row.number}</div></td>
+                  <td data-label="Status"><Pill tone={NOTICE_TONE[row.status]}>{row.status === "queued" ? "Queued" : row.status === "sent" ? "Sent" : "Failed"}</Pill></td>
+                  <td data-label="Why">{row.error || "—"}</td>
                 </tr>
               ))}
             </tbody>
