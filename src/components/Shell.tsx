@@ -79,6 +79,7 @@ export function Shell() {
             <span>{user.title}</span>
             <span className="live">Live shared books</span>
           </Link>
+          <Link className="btn small" to={PROFILE}>Profile</Link>
           <button type="button" className="btn small" onClick={() => void desk.logout()}>Sign out</button>
         </header>
         {desk.notice ? <div className="page" style={{ paddingBottom: 0 }}><p className="banner">{desk.notice} <button type="button" className="btn small" onClick={desk.dismissNotice}>Dismiss</button></p></div> : null}
