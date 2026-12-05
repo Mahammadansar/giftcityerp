@@ -7,11 +7,14 @@
 //
 // Writing: text is always written as text, never as a formula, and text that a spreadsheet could take for
 // a formula gets a leading apostrophe. Money and counts are numbers, dates are dates.
-import type { Response } from "express"
+import type { Request, Response } from "express"
 import { unzipSync, zipSync } from "fflate"
 import { readSheet } from "read-excel-file/universal"
 import writeXlsxFile from "write-excel-file/node"
 import type { Cell, SheetData } from "write-excel-file/node"
+import { todayISO } from "../src/domain.ts"
+import { currentData, currentUser } from "./auth.ts"
+import { record } from "./data/audit.ts"
 import { fail } from "./validate.ts"
 
 export const EXCEL_LIMITS = { bytes: 2 * 1024 * 1024, unpacked: 20 * 1024 * 1024, rows: 2000, columns: 30, parts: 1000 } as const
@@ -103,6 +106,24 @@ export function sendWorkbook(res: Response, name: string, file: Buffer) {
   res.setHeader("Content-Disposition", `attachment; filename="${name.replace(/[^\w.-]/g, "-")}"`)
   res.send(file)
 }
+
+/**
+ * Writes an export, logs it, and sends it. The log says which list, how many rows, and who: never a
+ * filter, a file name, or any cell value, because those can hold customer names.
+ */
+export async function sendExport<T>(res: Response, list: string, sheet: SheetSpec<T>, timeZone: string) {
+  const file = await workbook(sheet)
+  await record(currentData(res), currentUser(res), { action: `Exported ${list}`, target: sheet.name, new: `${sheet.rows.length} rows` })
+  sendWorkbook(res, `${list}-${todayISO(new Date(), timeZone)}.xlsx`, file)
+}
+
+/** One value from the query string. Repeated or missing values read as missing. */
+export const queryValue = (req: Request) => (key: string) => {
+  const value = (req.query as Record<string, unknown>)[key]
+  return typeof value === "string" ? value : undefined
+}
+
+export const yesNo = (value: boolean) => (value ? "Yes" : "No")
 
 // ---- reading ----
 

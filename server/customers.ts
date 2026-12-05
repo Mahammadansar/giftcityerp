@@ -10,6 +10,7 @@ import type { Customer, Db, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { activityFor, fils, loadBooks } from "./data/books.ts"
+import { queryValue, sendExport, yesNo, type Column } from "./excel.ts"
 import { loadUsers } from "./data/roles.ts"
 import { bool, fail, object, oneOf, Problem, required, text } from "./validate.ts"
 
@@ -102,11 +103,35 @@ function readFields(input: Record<string, unknown>): CustomerEdit {
 
 const KEYS = [...FIELDS, "salespersonId", "allowDuplicate"]
 
+/** The list's filters, as the screen keeps them in the address. */
+function listFilters(req: express.Request) {
+  const read = queryValue(req)
+  const status = read("status") === undefined ? "active" : oneOf(read("status"), "Status", ["active", "inactive", "all"] as const)
+  return { q: read("q"), owner: read("owner"), status }
+}
+
 customerRoutes.get("/", requirePermission("customers.view", "Your role cannot open customers."), async (req, res) => {
-  const query = req.query
-  const one = (value: unknown) => (typeof value === "string" ? value : undefined)
-  const status = one(query.status) === undefined ? "active" : oneOf(query.status, "Status", ["active", "inactive", "all"] as const)
-  res.json(customersView(await loadBooks(currentData(res)), currentUser(res), { q: one(query.q), owner: one(query.owner), status }))
+  res.json(customersView(await loadBooks(currentData(res)), currentUser(res), listFilters(req)))
+})
+
+// The customer list as this person sees it, with the screen's own filters. Registered before /:id.
+customerRoutes.get("/export.xlsx", requirePermission("customers.view", "Your role cannot open customers."), requirePermission("customers.export", "Your role cannot export customers."), async (req, res) => {
+  const user = currentUser(res)
+  const db = await loadBooks(currentData(res))
+  const { customers } = customersView(db, user, listFilters(req))
+  const columns: Column<CustomerRow>[] = [
+    { header: "Company", kind: "text", value: (row) => row.company, width: 30 },
+    { header: "Contact", kind: "text", value: (row) => row.contact },
+    { header: "Phone", kind: "text", value: (row) => row.phone },
+    { header: "Email", kind: "text", value: (row) => row.email, width: 26 },
+    { header: "Address", kind: "text", value: (row) => row.address, width: 30 },
+    { header: "Sector", kind: "text", value: (row) => row.sector },
+    { header: "Owner", kind: "text", value: (row) => row.ownerName },
+    { header: "Active", kind: "text", value: (row) => yesNo(row.active) },
+    { header: "Orders", kind: "number", value: (row) => row.orders },
+    ...(can(user, "prices.view") ? [{ header: `Owed (${db.settings.currency})`, kind: "money", value: (row) => row.owed } satisfies Column<CustomerRow>] : []),
+  ]
+  await sendExport(res, "customers", { name: "Customers", columns, rows: customers }, db.settings.timezone)
 })
 
 customerRoutes.get("/:id", requirePermission("customers.view", "Your role cannot open customers."), async (req, res) => {

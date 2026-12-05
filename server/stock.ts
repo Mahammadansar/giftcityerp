@@ -12,11 +12,14 @@ import {
   saveProductDetails,
   saveSupplierDetails,
 } from "../src/mutations.ts"
+import { can } from "../src/shared/permissions.ts"
+import type { StockRow } from "../src/shared/api.ts"
 import type { Db, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { loadBooks } from "./data/books.ts"
-import { stockView } from "./stock-view.ts"
+import { sendExport, type Column } from "./excel.ts"
+import { stockRows, stockView } from "./stock-view.ts"
 import { count, date, fail, list, money, object, Problem, required, text, wholeNumber } from "./validate.ts"
 
 const LARGEST = 100_000_000
@@ -27,6 +30,24 @@ stockRoutes.use(express.json({ limit: "200kb" }))
 // Someone who only manages products sees the products and nothing else.
 stockRoutes.get("/", requirePermission(["stock.view", "settings.manage"], "Your role cannot open stock."), async (_req, res) => {
   res.json(stockView(await loadBooks(currentData(res)), currentUser(res)))
+})
+
+// Materials as this person sees them. Buying prices only for someone who may see costs.
+stockRoutes.get("/export.xlsx", requirePermission("stock.view", "Your role cannot open stock."), requirePermission("stock.export", "Your role cannot export stock."), async (_req, res) => {
+  const user = currentUser(res)
+  const db = await loadBooks(currentData(res))
+  const columns: Column<StockRow>[] = [
+    { header: "Code", kind: "text", value: (row) => row.sku },
+    { header: "Name", kind: "text", value: (row) => row.name, width: 30 },
+    { header: "Unit", kind: "text", value: (row) => row.unit },
+    { header: "On hand", kind: "number", value: (row) => row.onHand },
+    { header: "Reserved", kind: "number", value: (row) => row.reserved },
+    { header: "Damaged", kind: "number", value: (row) => row.damaged },
+    { header: "Reorder level", kind: "number", value: (row) => row.reorderLevel },
+    { header: "Supplier", kind: "text", value: (row) => row.supplier, width: 26 },
+    ...(can(user, "cost.view") ? [{ header: `Buying price (${db.settings.currency})`, kind: "money", value: (row) => row.purchasePrice } satisfies Column<StockRow>] : []),
+  ]
+  await sendExport(res, "stock", { name: "Stock", columns, rows: stockRows(db, user) }, db.settings.timezone)
 })
 
 async function change(res: Response, work: (db: Db, user: User) => Db, status = 200) {

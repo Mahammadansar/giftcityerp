@@ -3,8 +3,10 @@ import { collected, customerName, orderMoney, pendingOf, todayISO, totalReceived
 import type { BalanceRow, PaymentRow, PaymentsView } from "../src/shared/api.ts"
 import { scopeOrders, scopePayments } from "../src/shared/permissions.ts"
 import type { Db, User } from "../src/types.ts"
-import { currentData, currentUser } from "./auth.ts"
+import { paymentMatches, paymentMethods, readPaymentFilters } from "../src/shared/filters.ts"
+import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { fils, loadBooks } from "./data/books.ts"
+import { queryValue, sendExport, type Column } from "./excel.ts"
 
 export const paymentRoutes = Router()
 
@@ -42,4 +44,25 @@ export function paymentsView(db: Db, user: User): PaymentsView {
 
 paymentRoutes.get("/", async (_req, res) => {
   res.json(paymentsView(await loadBooks(currentData(res)), currentUser(res)))
+})
+
+// The payments list as this person sees it, with the screen's own filters from the address.
+paymentRoutes.get("/export.xlsx", requirePermission("payments.export", "Your role cannot export payments."), async (req, res) => {
+  const db = await loadBooks(currentData(res))
+  const { payments } = paymentsView(db, currentUser(res))
+  const filters = readPaymentFilters(queryValue(req), paymentMethods(db.settings.paymentMethods, payments))
+  const currency = db.settings.currency
+  const columns: Column<PaymentRow>[] = [
+    { header: "Date", kind: "date", value: (payment) => payment.date },
+    { header: "Order no.", kind: "text", value: (payment) => payment.orderId },
+    { header: "Customer", kind: "text", value: (payment) => payment.company, width: 30 },
+    { header: `Amount (${currency})`, kind: "money", value: (payment) => payment.amount },
+    { header: "Method", kind: "text", value: (payment) => payment.method },
+    { header: "Note", kind: "text", value: (payment) => payment.note, width: 30 },
+    { header: "Recorded by", kind: "text", value: (payment) => payment.recordedBy },
+    { header: "Status", kind: "text", value: (payment) => (payment.voidedAt ? "Voided" : "Received") },
+    { header: "Voided on", kind: "date", value: (payment) => payment.voidedAt },
+    { header: "Void reason", kind: "text", value: (payment) => payment.voidReason, width: 30 },
+  ]
+  await sendExport(res, "payments", { name: "Payments", columns, rows: payments.filter((payment) => paymentMatches(payment, filters)) }, db.settings.timezone)
 })
