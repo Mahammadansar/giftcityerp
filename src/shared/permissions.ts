@@ -80,6 +80,12 @@ export type PermissionKey = keyof typeof PERMISSIONS
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as PermissionKey[]
 export type Grants = Partial<Record<PermissionKey, Scope>>
 
+/** A permission in plain words. Moving an order on is named after the company's own wording for the stage. */
+export function permissionLabel(key: PermissionKey, stages: Partial<Record<string, { label: string }>>) {
+  const stage = key.startsWith("orders.advance.") ? stages[key.slice("orders.advance.".length)] : undefined
+  return stage ? `From “${stage.label}”` : PERMISSIONS[key].label
+}
+
 /**
  * The permissions a role really has. A customer role is held to the customer permissions whatever
  * is stored for it, so no mistake in the data can show a customer the company's own records.
