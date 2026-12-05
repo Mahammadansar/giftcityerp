@@ -74,6 +74,15 @@ export const PERMISSIONS = info({
   "reports.view": { group: "Back office", label: "See reports" },
   "tasks.create": { group: "Back office", label: "Assign tasks" },
   "tasks.update": { group: "Back office", label: "Update tasks", own: true },
+
+  // Exports hold only what the person can already see on that screen, in the same scope.
+  "orders.export": { group: "Excel import and export", label: "Export orders to Excel" },
+  "payments.export": { group: "Excel import and export", label: "Export payments to Excel" },
+  "customers.export": { group: "Excel import and export", label: "Export customers to Excel" },
+  "stock.export": { group: "Excel import and export", label: "Export stock to Excel" },
+  // Importing also needs the screen's own permissions to add and change, row by row.
+  "customers.import": { group: "Excel import and export", label: "Import customers from Excel" },
+  "stock.import": { group: "Excel import and export", label: "Import stock items from Excel" },
 })
 
 export type PermissionKey = keyof typeof PERMISSIONS
@@ -167,6 +176,12 @@ const TEMPLATE: Record<PermissionKey, { all: string[]; own?: string[] }> = {
   "reports.view": { all: [...SALES, "accountant"] },
   "tasks.create": { all: STAFF },
   "tasks.update": { all: [...DESK, "store_manager"], own: ["sales_manager", "sales_executive", "accountant", "designer", "production_staff", "delivery"] },
+  "orders.export": { all: [...SALES, "accountant"] },
+  "payments.export": { all: [...SALES, "accountant"] },
+  "customers.export": { all: SALES },
+  "stock.export": { all: [...OWNERS, "accountant", "store_manager"] },
+  "customers.import": { all: SALES },
+  "stock.import": { all: [...OWNERS, "store_manager"] },
 }
 
 /** The eleven roles. The ids are what the sample accounts use. */

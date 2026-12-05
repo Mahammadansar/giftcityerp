@@ -5,8 +5,10 @@ import {
   collected,
   customerName,
   deliveryOf,
+  isOverdue,
   ITEM_STAGES,
   orderMoney,
+  payLabel,
   payState,
   pendingOf,
   QC_ITEMS,
@@ -38,6 +40,8 @@ import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/t
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { activityFor, loadBooks } from "./data/books.ts"
+import { queryValue, sendExport, yesNo, type Column } from "./excel.ts"
+import { orderMatches, readOrderFilters } from "../src/shared/filters.ts"
 import type { TenantData } from "./data/tenant.ts"
 import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
 
@@ -336,6 +340,42 @@ orderRoutes.get("/", async (req, res) => {
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
   res.json({ orders: orders.map((order) => summary(db, user, order)) })
+})
+
+/**
+ * The order list as this person sees it, with the screen's own filters from the address. Money columns
+ * only for someone who may see prices. Registered before /:id.
+ */
+orderRoutes.get("/export.xlsx", requirePermission("orders.export", "Your role cannot export orders."), async (req, res) => {
+  const user = currentUser(res)
+  const db = await loadBooks(currentData(res))
+  const showMoney = can(user, "prices.view")
+  const today = todayISO(new Date(), db.settings.timezone)
+  const filters = readOrderFilters(queryValue(req), showMoney)
+  const rows = scopeOrders(db, user)
+    .map((order) => summary(db, user, order))
+    .filter((order) => orderMatches(order, filters, today))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+  const currency = db.settings.currency
+  const columns: Column<OrderSummary>[] = [
+    { header: "Order no.", kind: "text", value: (order) => order.id },
+    { header: "Created", kind: "date", value: (order) => order.createdAt },
+    { header: "Customer", kind: "text", value: (order) => order.customer?.company ?? "", width: 30 },
+    { header: "Salesperson", kind: "text", value: (order) => order.salesperson?.name ?? "" },
+    { header: "Stage", kind: "text", value: (order) => db.settings.stages[order.stage].label },
+    { header: "Delivery date", kind: "date", value: (order) => order.deliveryDate },
+    { header: "Late", kind: "text", value: (order) => yesNo(isOverdue(order, today)) },
+    { header: "Cancelled", kind: "text", value: (order) => yesNo(Boolean(order.cancelledAt)) },
+    ...(showMoney
+      ? ([
+          { header: `Total (${currency})`, kind: "money", value: (order) => order.money?.total },
+          { header: `Paid (${currency})`, kind: "money", value: (order) => order.money?.paid },
+          { header: `Balance (${currency})`, kind: "money", value: (order) => order.money?.pending },
+          { header: "Payment status", kind: "text", value: (order) => (order.payStatus ? payLabel(order.payStatus) : "") },
+        ] satisfies Column<OrderSummary>[])
+      : []),
+  ]
+  await sendExport(res, "orders", { name: "Orders", columns, rows }, db.settings.timezone)
 })
 
 /** What the new-order form needs. Registered before /:id. */

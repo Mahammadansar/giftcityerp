@@ -1,0 +1,77 @@
+// The filters on the Orders and Payments lists. The screens keep them in the address, and an export
+// sends the same address values, so both use these functions and cannot disagree about what is shown.
+import { isOverdue, STAGES } from "../domain.ts"
+import type { OrderStage, PayState } from "../types.ts"
+import type { OrderSummary, PaymentRow } from "./api.ts"
+
+/** Reads one value from the address, such as URLSearchParams.get. */
+type Read = (key: string) => string | null | undefined
+
+export const PAY_FILTERS: PayState[] = ["unpaid", "partial", "paid"]
+
+export interface OrderFilters {
+  q: string
+  stage?: OrderStage
+  /** Only for someone who may see prices. */
+  pay?: PayState
+  late: boolean
+  cancelled: boolean
+}
+
+export function readOrderFilters(read: Read, showMoney: boolean): OrderFilters {
+  return {
+    q: read("q") ?? "",
+    stage: STAGES.find((key) => key === read("stage")),
+    pay: showMoney ? PAY_FILTERS.find((key) => key === read("pay")) : undefined,
+    late: read("late") === "1",
+    cancelled: read("cancelled") === "1",
+  }
+}
+
+export const orderFiltered = (filters: OrderFilters) => Boolean(filters.q || filters.stage || filters.pay || filters.late || filters.cancelled)
+
+export function orderMatches(order: OrderSummary, filters: OrderFilters, today: string) {
+  const needle = filters.q.trim().toLowerCase()
+  return (
+    (!needle || `${order.id} ${order.customer?.company ?? ""}`.toLowerCase().includes(needle)) &&
+    (!filters.stage || (order.stage === filters.stage && !order.cancelledAt)) &&
+    (!filters.pay || order.payStatus === filters.pay) &&
+    (!filters.late || isOverdue(order, today)) &&
+    (!filters.cancelled || Boolean(order.cancelledAt))
+  )
+}
+
+export interface PaymentFilters {
+  q: string
+  from: string
+  to: string
+  method?: string
+  customer: string
+}
+
+/** methods: the payment methods the list offers. Any other value in the address is ignored. */
+export function readPaymentFilters(read: Read, methods: string[]): PaymentFilters {
+  return {
+    q: read("q") ?? "",
+    from: read("from") ?? "",
+    to: read("to") ?? "",
+    method: methods.find((name) => name === read("method")),
+    customer: read("customer") ?? "",
+  }
+}
+
+export const paymentFiltered = (filters: PaymentFilters) => Boolean(filters.q || filters.from || filters.to || filters.method || filters.customer)
+
+/** Earlier payments may use a method the company has since removed. */
+export const paymentMethods = (companyMethods: string[], payments: PaymentRow[]) => [...new Set([...companyMethods, ...payments.map((payment) => payment.method)])]
+
+export function paymentMatches(payment: PaymentRow, filters: PaymentFilters) {
+  const needle = filters.q.trim().toLowerCase()
+  return (
+    (!needle || payment.orderId.toLowerCase().includes(needle)) &&
+    (!filters.from || payment.date >= filters.from) &&
+    (!filters.to || payment.date <= filters.to) &&
+    (!filters.method || payment.method === filters.method) &&
+    (!filters.customer || payment.customerId === filters.customer)
+  )
+}

@@ -9,6 +9,7 @@ import type { Material, PurchaseStatus, StockMove, Supplier } from "../../types.
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource, useSave } from "../../useResource.ts"
 import { Chip, Drawer, Field, PagePending, Pill } from "../../components/ui.tsx"
+import { ExportButton, ImportDrawer } from "../../components/excel.tsx"
 
 const TABS = [
   { id: "materials", label: "Materials", allowed: ["stock.view"] },
@@ -27,6 +28,7 @@ export function Stock() {
   const { user } = useUser()
   const [params, setParams] = useSearchParams()
   const { data, loadError, replace, reload } = useResource<StockView>("/stock")
+  const [importing, setImporting] = useState(false)
   const tabs = TABS.filter((tab) => tab.allowed.some((key) => can(user, key)))
   const current = tabs.find((tab) => tab.id === params.get("tab")) ?? tabs[0]
   // The route guard only lets someone in who has at least one tab.
@@ -40,7 +42,14 @@ export function Stock() {
           <h1>Stock</h1>
           <p className="sub">What is on the shelf, what open orders are holding, and what is on its way.</p>
         </div>
+        {can(user, "stock.view") ? (
+          <div className="row-actions">
+            {can(user, "stock.export") ? <ExportButton path="/stock/export.xlsx" /> : null}
+            {can(user, "stock.edit") && can(user, "stock.import") ? <button type="button" className="btn" onClick={() => setImporting(true)}>Import stock items</button> : null}
+          </div>
+        ) : null}
       </header>
+      {importing ? <ImportDrawer list="stock" title="Import stock items" onClose={() => setImporting(false)} onDone={() => void reload()} /> : null}
       <div className="chips" role="group" aria-label="Section">
         {tabs.map((tab) => <Chip key={tab.id} on={tab.id === current.id} onClick={() => setParams({ tab: tab.id }, { replace: true })}>{tab.label}</Chip>)}
       </div>

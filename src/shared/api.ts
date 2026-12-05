@@ -237,6 +237,35 @@ export interface ProfileView {
   } | null
 }
 
+/** One row of an import preview that would change something, or cannot be imported. */
+export interface ImportRowView {
+  /** The row's number in the Excel file. */
+  line: number
+  action: "new" | "update" | "error"
+  /** The record, such as a company name or a stock code, when the row says which. */
+  label: string
+  /** For an update: what would change, in plain words. */
+  changes: string[]
+  /** For an error: why, in plain words. */
+  problem: string
+}
+
+/** POST /api/{customers,stock}/import/preview. Nothing is saved. */
+export interface ImportPreview {
+  counts: { new: number; update: number; unchanged: number; error: number }
+  rows: ImportRowView[]
+  /** Columns in the file that the import does not read. */
+  ignored: string[]
+  note: string
+}
+
+/** POST /api/{customers,stock}/import/confirm */
+export interface ImportResult {
+  added: number
+  updated: number
+  skipped: number
+}
+
 /** GET /api/access/users */
 export interface AccessUsers {
   users: ManagedUser[]

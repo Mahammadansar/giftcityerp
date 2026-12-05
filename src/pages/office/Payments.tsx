@@ -4,9 +4,11 @@ import { formatDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
 import { can } from "../../shared/permissions.ts"
 import type { PaymentRow, PaymentsView } from "../../shared/api.ts"
+import { paymentFiltered, paymentMatches, paymentMethods, readPaymentFilters } from "../../shared/filters.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
 import { Chip, CustomerName, Drawer, Field, Pill } from "../../components/ui.tsx"
+import { ExportButton } from "../../components/excel.tsx"
 import type { PayMethod } from "../../types.ts"
 
 type FilterKey = "q" | "from" | "to" | "method" | "customer"
@@ -17,6 +19,7 @@ export function Payments() {
   const [recording, setRecording] = useState(false)
   const [voiding, setVoiding] = useState("")
   const { cash } = useCompany()
+  const [params] = useSearchParams()
 
   return (
     <div className="page">
@@ -25,7 +28,10 @@ export function Payments() {
           <h1>Payments</h1>
           <p className="sub">Money received, and who still owes it.</p>
         </div>
-        {data && can(user, "payments.record") ? <button type="button" className="btn primary" onClick={() => setRecording(true)}>Record payment</button> : null}
+        <div className="row-actions">
+          {can(user, "payments.export") ? <ExportButton path={`/payments/export.xlsx?${params.toString()}`} /> : null}
+          {data && can(user, "payments.record") ? <button type="button" className="btn primary" onClick={() => setRecording(true)}>Record payment</button> : null}
+        </div>
       </header>
 
       {data && loadError ? <p className="banner" role="alert">{loadError} Showing the last saved figures.</p> : null}
@@ -60,15 +66,11 @@ function Total({ label, value, note }: { label: string; value: string; note: str
 function PaymentList({ data, onVoid }: { data: PaymentsView; onVoid?: (id: string) => void }) {
   // Filters live in the address, so they survive opening an order and coming back.
   const [params, setParams] = useSearchParams()
-  const q = params.get("q") ?? ""
-  const from = params.get("from") ?? ""
-  const to = params.get("to") ?? ""
   const { company, cash } = useCompany()
-  // Earlier payments may use a method the company has since removed.
-  const methods = [...new Set([...company.paymentMethods, ...data.payments.map((payment) => payment.method)])]
-  const method = methods.find((name) => name === params.get("method"))
-  const customer = params.get("customer") ?? ""
-  const filtered = Boolean(q || from || to || method || customer)
+  const methods = paymentMethods(company.paymentMethods, data.payments)
+  const filters = readPaymentFilters((key) => params.get(key), methods)
+  const { q, from, to, method, customer } = filters
+  const filtered = paymentFiltered(filters)
   const clear = () => setParams({}, { replace: true })
 
   function setFilter(key: FilterKey, value: string | undefined) {
@@ -78,15 +80,7 @@ function PaymentList({ data, onVoid }: { data: PaymentsView; onVoid?: (id: strin
     setParams(next, { replace: true })
   }
 
-  const needle = q.trim().toLowerCase()
-  const visible = data.payments.filter(
-    (payment) =>
-      (!needle || payment.orderId.toLowerCase().includes(needle)) &&
-      (!from || payment.date >= from) &&
-      (!to || payment.date <= to) &&
-      (!method || payment.method === method) &&
-      (!customer || payment.customerId === customer),
-  )
+  const visible = data.payments.filter((payment) => paymentMatches(payment, filters))
   const customers = [...new Map(data.payments.map((payment) => [payment.customerId, payment.company]))].sort((a, b) => a[1].localeCompare(b[1]))
 
   return (

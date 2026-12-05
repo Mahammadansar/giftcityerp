@@ -2,7 +2,7 @@
 // src/mutations.ts. A sales executive reaches only their own customers; everyone else follows the
 // scope their permission gives. Every change answers with the customer as the person now sees it.
 import express, { Router, type Response } from "express"
-import { addCustomer, editCustomer, setCustomerActive, type CustomerEdit } from "../src/mutations.ts"
+import { addCustomer, editCustomer, setCustomerActive } from "../src/mutations.ts"
 import { collected, orderMoney, pendingOf, personName } from "../src/domain.ts"
 import type { CustomerOrderRow, CustomerRow, CustomersView, CustomerView } from "../src/shared/api.ts"
 import { can, scopeCustomers, scopeOrders, scopePayments } from "../src/shared/permissions.ts"
@@ -10,8 +10,12 @@ import type { Customer, Db, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { activityFor, fils, loadBooks } from "./data/books.ts"
+import { CUSTOMER_KEYS as KEYS, LIMITS, readFields } from "./customer-fields.ts"
+import { customerImporter } from "./customer-import.ts"
+import { importRoutes } from "./importer.ts"
+import { queryValue, sendExport, yesNo, type Column } from "./excel.ts"
 import { loadUsers } from "./data/roles.ts"
-import { bool, fail, object, oneOf, Problem, required, text } from "./validate.ts"
+import { bool, fail, object, oneOf, Problem, required } from "./validate.ts"
 
 export const customerRoutes = Router()
 customerRoutes.use(express.json({ limit: "20kb" }))
@@ -84,29 +88,42 @@ export async function customerView(res: Response, db: Db, user: User, id: string
   return view
 }
 
-const FIELDS = ["company", "contact", "phone", "email", "address", "sector"] as const
-const LIMITS = { company: 200, contact: 100, phone: 50, email: 200, address: 500, sector: 100 }
+// Template, preview, problems file, and confirm. Adding and changing each row still needs
+// customers.create or customers.edit, checked row by row by the same rules as the screen.
+customerRoutes.use(
+  "/import",
+  importRoutes(customerImporter, requirePermission("customers.view", "Your role cannot open customers."), requirePermission("customers.import", "Your role cannot import customers.")),
+)
 
-function readFields(input: Record<string, unknown>): CustomerEdit {
-  const edit: CustomerEdit = {}
-  for (const field of FIELDS) {
-    if (input[field] === undefined) continue
-    const value = text(input[field], field[0]!.toUpperCase() + field.slice(1), LIMITS[field]).trim()
-    if (field === "email" && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) fail("Enter a valid email address.")
-    edit[field] = value
-  }
-  if (input.salespersonId !== undefined) edit.salespersonId = required(input.salespersonId, "Owner", 100)
-  if (input.allowDuplicate !== undefined) edit.allowDuplicate = bool(input.allowDuplicate, "Allow duplicate")
-  return edit
+/** The list's filters, as the screen keeps them in the address. */
+function listFilters(req: express.Request) {
+  const read = queryValue(req)
+  const status = read("status") === undefined ? "active" : oneOf(read("status"), "Status", ["active", "inactive", "all"] as const)
+  return { q: read("q"), owner: read("owner"), status }
 }
 
-const KEYS = [...FIELDS, "salespersonId", "allowDuplicate"]
-
 customerRoutes.get("/", requirePermission("customers.view", "Your role cannot open customers."), async (req, res) => {
-  const query = req.query
-  const one = (value: unknown) => (typeof value === "string" ? value : undefined)
-  const status = one(query.status) === undefined ? "active" : oneOf(query.status, "Status", ["active", "inactive", "all"] as const)
-  res.json(customersView(await loadBooks(currentData(res)), currentUser(res), { q: one(query.q), owner: one(query.owner), status }))
+  res.json(customersView(await loadBooks(currentData(res)), currentUser(res), listFilters(req)))
+})
+
+// The customer list as this person sees it, with the screen's own filters. Registered before /:id.
+customerRoutes.get("/export.xlsx", requirePermission("customers.view", "Your role cannot open customers."), requirePermission("customers.export", "Your role cannot export customers."), async (req, res) => {
+  const user = currentUser(res)
+  const db = await loadBooks(currentData(res))
+  const { customers } = customersView(db, user, listFilters(req))
+  const columns: Column<CustomerRow>[] = [
+    { header: "Company", kind: "text", value: (row) => row.company, width: 30 },
+    { header: "Contact", kind: "text", value: (row) => row.contact },
+    { header: "Phone", kind: "text", value: (row) => row.phone },
+    { header: "Email", kind: "text", value: (row) => row.email, width: 26 },
+    { header: "Address", kind: "text", value: (row) => row.address, width: 30 },
+    { header: "Sector", kind: "text", value: (row) => row.sector },
+    { header: "Owner", kind: "text", value: (row) => row.ownerName },
+    { header: "Active", kind: "text", value: (row) => yesNo(row.active) },
+    { header: "Orders", kind: "number", value: (row) => row.orders },
+    ...(can(user, "prices.view") ? [{ header: `Owed (${db.settings.currency})`, kind: "money", value: (row) => row.owed } satisfies Column<CustomerRow>] : []),
+  ]
+  await sendExport(res, "customers", { name: "Customers", columns, rows: customers }, db.settings.timezone)
 })
 
 customerRoutes.get("/:id", requirePermission("customers.view", "Your role cannot open customers."), async (req, res) => {
