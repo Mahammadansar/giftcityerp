@@ -23,6 +23,8 @@ export interface ImportColumn {
   required?: boolean
   /** One line for the template's notes sheet. */
   help: string
+  /** Read from a file, but left out of this person's template. */
+  notInTemplate?: boolean
 }
 
 /** One row of the file, with its cells by column key. */
@@ -132,7 +134,7 @@ export function importRoutes(importer: Importer, ...guards: RequestHandler[]) {
   const upload = express.raw({ type: [XLSX_TYPE, "application/octet-stream"], limit: EXCEL_LIMITS.bytes + 64 * 1024 })
 
   routes.get("/template.xlsx", ...guards, async (_req, res) => {
-    const columns = importer.columns(currentUser(res))
+    const columns = importer.columns(currentUser(res)).filter((column) => !column.notInTemplate)
     const notes: NotesSheet = {
       name: "How to fill",
       lines: [

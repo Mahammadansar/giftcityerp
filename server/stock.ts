@@ -19,6 +19,8 @@ import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { loadBooks } from "./data/books.ts"
 import { sendExport, type Column } from "./excel.ts"
+import { importRoutes } from "./importer.ts"
+import { stockImporter } from "./stock-import.ts"
 import { stockRows, stockView } from "./stock-view.ts"
 import { count, date, fail, list, money, object, Problem, required, text, wholeNumber } from "./validate.ts"
 
@@ -49,6 +51,18 @@ stockRoutes.get("/export.xlsx", requirePermission("stock.view", "Your role canno
   ]
   await sendExport(res, "stock", { name: "Stock", columns, rows: stockRows(db, user) }, db.settings.timezone)
 })
+
+// Template, preview, problems file, and confirm. Each row still needs stock.edit, checked by the same
+// rule as the screen. No quantity is ever read.
+stockRoutes.use(
+  "/import",
+  importRoutes(
+    stockImporter,
+    requirePermission("stock.view", "Your role cannot open stock."),
+    requirePermission("stock.edit", "Your role cannot change stock."),
+    requirePermission("stock.import", "Your role cannot import stock items."),
+  ),
+)
 
 async function change(res: Response, work: (db: Db, user: User) => Db, status = 200) {
   const user = currentUser(res)

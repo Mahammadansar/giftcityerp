@@ -224,3 +224,103 @@ describe("the problems file", () => {
     ])
   })
 })
+
+const STOCK = ["Code", "Name", "Unit", "Reorder level", "Supplier", "Buying price"]
+const stock = () => sql.prepare("SELECT sku, name, unit, on_hand, damaged, reorder_level, purchase_price_fils, supplier_id FROM stock_items WHERE tenant_id = 'giftcity' ORDER BY sku").all() as Record<string, string | number>[]
+const item = (sku: string) => stock().find((row) => row.sku === sku)
+const stockMoves = () => (sql.prepare("SELECT COUNT(*) AS n FROM stock_moves WHERE tenant_id = 'giftcity'").get() as { n: number }).n
+const reservations = () => sql.prepare("SELECT * FROM stock_reservations WHERE tenant_id = 'giftcity' ORDER BY order_id, order_item_id, stock_id").all()
+
+describe("the stock items template and who may import", () => {
+  beforeAll(seed)
+
+  it("shows the buying price column only to someone who sees costs", async () => {
+    const { readSheet } = await import("read-excel-file/universal")
+    const store = (await asFile((await signInAs("store_manager")).get("/api/stock/import/template.xlsx")).expect(200)).body as Buffer
+    expect((await readSheet(store, 1))[0]).toEqual(STOCK)
+    const noCost = await personWith("Stock importer", { "office.access": "all", "stock.view": "all", "stock.edit": "all", "stock.import": "all" })
+    const plain = (await asFile(noCost.get("/api/stock/import/template.xlsx")).expect(200)).body as Buffer
+    expect((await readSheet(plain, 1))[0]).toEqual(STOCK.slice(0, 5))
+    const view = await preview(noCost, "stock", await xlsx([STOCK, ["BLK-MUG-11", null, null, null, null, 9]]))
+    expect(view.rows[0]!.problem).toBe("Your role cannot set buying prices. Leave the Buying price column empty.")
+  })
+
+  it("is refused to anyone who cannot import stock items", async () => {
+    for (const role of ["accountant", "sales_manager", "sales_executive", "designer", "customer"] as const) {
+      await (await signInAs(role)).get("/api/stock/import/template.xlsx").expect(403)
+      await send(await signInAs(role), "/api/stock/import/preview", await xlsx([STOCK, ["X-1", "X", "pcs", null, null, null]])).expect(403)
+    }
+  })
+})
+
+describe("importing stock items", () => {
+  beforeEach(seed)
+
+  it("previews new, updated, unchanged and problem rows, and saves nothing", async () => {
+    const store = await signInAs("store_manager")
+    const before = stock()
+    const view = await preview(store, "stock", await xlsx([
+      [...STOCK, "On hand"],
+      ["NEW-CAP-01", "Cap blank", "pcs", 50, "doha print supplies", 7.5, 999],
+      ["blk-mug-11", "Ceramic mug blank 11oz", null, null, null, null, 5],
+      ["BLK-PEN-MT", null, null, 200, null, null, null],
+      ["NEW-BAG", "Bag", "pcs", null, "Nobody Ltd", null, null],
+      ["NEW-ROPE", "Rope", "m", "1,200", null, null, null],
+      [null, "No code", "pcs", null, null, null, null],
+      ["NEW-ONLY-NAME", "Only name", null, null, null, null, null],
+      ["DUP-1", "A", "pcs", null, null, null, null],
+      ["dup-1", "B", "pcs", null, null, null, null],
+    ]))
+    expect(view.counts).toEqual({ new: 1, update: 1, unchanged: 1, error: 6 })
+    const byLine = new Map(view.rows.map((row) => [row.line, row]))
+    expect(byLine.get(2)).toMatchObject({ action: "new", label: "NEW-CAP-01" })
+    expect(byLine.get(3)).toMatchObject({ action: "update", label: "BLK-MUG-11", changes: ["name"] })
+    expect(byLine.get(5)!.problem).toBe("No supplier is called “Nobody Ltd”. Add the supplier on the Stock screen first, or leave the cell empty.")
+    expect(byLine.get(6)!.problem).toBe("Reorder level must be a number, without commas or currency, such as 1200 or 12.50.")
+    expect(byLine.get(7)!.problem).toBe("Every row needs a code.")
+    expect(byLine.get(8)!.action).toBe("error")
+    expect(byLine.get(9)!.problem).toBe("The file names the same record in rows 9 and 10. Keep one of them.")
+    expect(view.ignored).toEqual(["On hand"])
+    expect(view.note).toContain("Quantities change only through purchases")
+    expect(stock()).toEqual(before)
+  })
+
+  it("never changes a quantity: a new item starts with nothing on hand", async () => {
+    const store = await signInAs("store_manager")
+    const quantities = () => stock().map((row) => [row.sku, row.on_hand, row.damaged])
+    const before = quantities()
+    const [moves, held] = [stockMoves(), reservations()]
+    const file = await xlsx([
+      [...STOCK, "On hand", "Reserved", "Damaged"],
+      ["NEW-CAP-01", "Cap blank", "pcs", 50, "Doha Print Supplies", 7.5, 999, 5, 3],
+      ["BLK-MUG-11", "Mug 11oz", null, 450, null, 8.25, 1, 1, 1],
+    ])
+    const counts = (await preview(store, "stock", file)).counts
+    expect((await confirm(store, "stock", file, counts).expect(200)).body).toEqual({ added: 1, updated: 1, skipped: 0 })
+    expect(item("NEW-CAP-01")).toMatchObject({ name: "Cap blank", unit: "pcs", on_hand: 0, damaged: 0, reorder_level: 50, purchase_price_fils: 750, supplier_id: "s-print" })
+    expect(item("BLK-MUG-11")).toMatchObject({ name: "Mug 11oz", reorder_level: 450, purchase_price_fils: 825 })
+    expect(quantities().filter(([sku]) => sku !== "NEW-CAP-01")).toEqual(before)
+    expect(stockMoves()).toBe(moves)
+    expect(reservations()).toEqual(held)
+    const entries = (await audit()).filter((entry) => entry.action === "Imported stock items")
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ target: "Stock items", newValue: "1 added, 1 updated" })
+    expect(JSON.stringify(entries[0])).not.toMatch(/NEW-CAP|Cap blank|BLK-MUG/)
+  })
+
+  it("explains leading zeros Excel dropped from a code, and does not add a second item", async () => {
+    const store = await signInAs("store_manager")
+    const text = await xlsx([STOCK, ["00123", "Ribbon", "m", null, null, null]])
+    await confirm(store, "stock", text, (await preview(store, "stock", text)).counts).expect(200)
+    const view = await preview(store, "stock", await xlsx([STOCK, [123, "Ribbon red", null, null, null, null]]))
+    expect(view.rows[0]!.problem).toBe("Code 123 looks like 00123 with its leading zeros dropped by Excel. Format the Code column as Text, type it again, and import again.")
+  })
+
+  it("brings a stock export back with nothing new, nothing to update, and no problems", async () => {
+    const store = await signInAs("store_manager")
+    const exported = (await asFile(store.get("/api/stock/export.xlsx")).expect(200)).body as Buffer
+    const view = await preview(store, "stock", exported)
+    expect(view.counts).toEqual({ new: 0, update: 0, unchanged: (await readUpload(exported)).rows.length, error: 0 })
+    expect(view.ignored).toEqual(["On hand", "Reserved", "Damaged"])
+  })
+})
