@@ -11,6 +11,7 @@ import { MockProvider } from "../server/whatsapp/mock.ts"
 import { Sender, setWhatsAppSender } from "../server/whatsapp/sender.ts"
 import { DEMO_PASSWORD } from "../src/data/demo.ts"
 import type { AccessUsers, AuditEntry, ProfileView } from "../src/shared/api.ts"
+import { canOpen, menuFor, PROFILE } from "../src/shared/navigation.ts"
 import type { User } from "../src/types.ts"
 import { app, orderId, seed, signIn, signInAs, sql } from "./server.ts"
 
@@ -66,6 +67,28 @@ describe("opening the profile", () => {
       expect(body).not.toContain("numberHint")
     }
     expect((await profile(await signIn(AISHA))).staff!.whatsapp.companyLinked).toBe(true)
+    await seed()
+  })
+})
+
+describe("reaching the profile page", () => {
+  beforeAll(seed)
+
+  it.each(["ceo", "admin", "designer", "delivery", "accountant", "customer"] as const)("%s can open it, and it is not in the side menu", async (role) => {
+    const user = await me(await signInAs(role))
+    expect(canOpen(user, PROFILE)).toBe(true)
+    expect(canOpen(user, `${PROFILE}/`)).toBe(true)
+    expect(menuFor(user).map((entry) => entry.path)).not.toContain(PROFILE)
+  })
+
+  it("opens for a role that has no screens at all", async () => {
+    const owner = await signInAs("ceo")
+    const created = await owner.post("/api/access/roles").send({ name: "Empty", permissions: {} }).expect(201)
+    const role = created.body.roles.find((entry: { name: string }) => entry.name === "Empty")
+    await owner.post("/api/access/users").send({ name: "Empty", email: "empty@giftcity.qa", role: role.id, password: DEMO_PASSWORD }).expect(201)
+    const agent = await signIn("empty@giftcity.qa")
+    expect(canOpen(await me(agent), PROFILE)).toBe(true)
+    expect((await profile(agent)).staff!.permissions).toEqual([])
     await seed()
   })
 })

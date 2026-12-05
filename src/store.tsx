@@ -20,6 +20,8 @@ interface Desk {
   /** An API call as the signed-in user. Signs this tab out if the session is gone. */
   request: <T>(method: string, path: string, body?: unknown) => Promise<T>
   resetDemo: () => Promise<void>
+  /** Loads the signed-in person again, after they change their own details. */
+  refreshUser: () => Promise<void>
   dismissNotice: () => void
 }
 
@@ -106,6 +108,15 @@ export function DeskProvider({ children }: { children: ReactNode }) {
         }
         setNotice("")
         show(null)
+      },
+      refreshUser: async () => {
+        try {
+          const id = userRef.current?.id
+          const next = await request<Session>("GET", "/auth/me")
+          if (userRef.current?.id === id) show(next)
+        } catch {
+          // The page keeps what it has. A lost session already signed this tab out.
+        }
       },
       resetDemo: async () => {
         try {
