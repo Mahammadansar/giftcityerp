@@ -56,7 +56,7 @@ The first page and the menu follow permissions, not the role's name. See [Where 
 
 ### The Access screen
 
-The CEO and admin open **Access** from the menu. **Roles** renames roles, creates them, and ticks permissions. **Users** adds, edits, disables, and enables people, and resets passwords. **Activity** shows who changed what, with the old value, new value, and time. One active person must always be able to manage users, and one to manage roles. See [Access](#access).
+The CEO and admin open **Access** from the menu. Under **People**, **Users** adds people and manages each one from one drawer, and **Roles** renames roles, creates them, and ticks permissions. The **Activity log** shows who changed what, with the old value, new value, and time. One active person must always be able to manage users, and one to manage roles. See [Access](#access).
 
 ### How companies are kept apart
 
@@ -179,14 +179,18 @@ A role with nothing it may open lands on the no-access page. The one exception t
 
 ## Access
 
-`/office/access` has four tabs.
+`/office/access` has three sections. Each shows only for the permissions below, and the server checks the same permissions on every route behind it, so a hidden part is also refused.
 
-| Tab | Needs | What you can do |
+| Section | Needs | What you can do |
 |---|---|---|
-| Roles | `roles.manage` | Rename roles, create roles, tick permissions |
-| Users | `users.manage` | Add a user, edit name, job title, and role, disable or enable, reset a password, set a WhatsApp number and record agreement (unless the employee turned messages off) |
-| Activity | `users.manage` or `roles.manage` | See who changed what, with the old value, the new value, and the time |
-| WhatsApp | `whatsapp.manage` | Link the company's number, choose who hears about each stage, set limits, see recent notices. See [WhatsApp stage notices](#whatsapp-stage-notices) |
+| People → Users | `users.manage` | Search and filter by status, role, and staff or customer logins. Add a user. **Manage** opens one drawer per person: name, job title, role, WhatsApp number and agreement (unless the employee turned messages off), then Reset password and Disable or Enable, each with its own confirmation. The list shows only each person's WhatsApp state (Agreed, Not agreed, Turned off, No number), never the number |
+| People → Roles | `roles.manage` | Pick a role from the list, which shows Staff or Customer and how many permissions are on. Rename, create, and tick permissions, with a search, a Show only what's on switch, and groups that fold away |
+| Activity log | `users.manage` or `roles.manage` | The latest 500 changes to users, roles and permissions, and Excel imports and exports, with a search and a Who filter |
+| WhatsApp | `whatsapp.manage` | Link the company's number, choose who hears about each stage, see recent notices, set limits. See [WhatsApp stage notices](#whatsapp-stage-notices) |
+
+- Someone with one section sees no section tabs, and someone with only Users or only Roles sees no sub-tabs. Old `?tab=users`, `roles`, `activity` and `whatsapp` links still open the same place.
+- While a role has unsaved changes, picking another role, another tab or section, another page, or pressing Back asks **Discard changes?** in the page first. Reloading or closing the browser tab does not ask.
+- On a phone, the role list becomes a dropdown and tables become one card per row.
 
 - A new company starts with eleven roles. Each company changes its own copy.
 - A disabled user cannot sign in, and their open sessions end.
@@ -724,7 +728,7 @@ Gift City starts with one shortage: its mugs are 150 short on order `GC-<year>-0
 
 Orders, Payments, Customers, and Stock each have an **Export to Excel** button. The file holds what the person sees on that screen: the same scope (an own-scope person gets only their own records) and the filters the screen has set. Columns with prices or costs are left out for someone who may not see them. Money is a real number in the company's currency, and dates are real dates. Text that Excel would run as a formula (starting with `=`, `+`, `-`, `@`, a tab, or a line break) is written with a leading apostrophe; a phone number such as `+974 5551 2345` is left as it is.
 
-Each export writes one entry in Access → Activity: which list, how many rows, and who. It never holds names, filters, or cell values.
+Each export writes one entry in Access → Activity log: which list, how many rows, and who. It never holds names, filters, or cell values.
 
 ### Import
 

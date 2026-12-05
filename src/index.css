@@ -366,3 +366,45 @@ a.chip { text-decoration: none; }
 /* Excel import preview */
 .import-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
 .import-rows li { background: white; border-radius: 10px; padding: 8px 10px; line-height: 1.5; }
+
+/* Access page: the Users and Roles sub-tabs sit under the section tabs. */
+.chips.sub-tabs { padding-left: 12px; border-left: 2px solid var(--line); }
+.drawer-actions { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.drawer-actions h3 { margin: 0; font-size: 15px; }
+.roles-layout { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+.role-list { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+.role-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.role-list li button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; font: inherit; cursor: pointer; }
+.role-list li button .muted { grid-column: 1; font-size: 13px; }
+.role-list li button .pill { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.role-list li button:hover { background: #fbf7f1; }
+.role-list li button.on { background: white; border-color: var(--line); }
+.role-pick { display: none; }
+.role-form .permissions { display: block; }
+.permission-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 24px; }
+.group-toggle { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+.group-toggle:disabled { cursor: default; opacity: 1; }
+.inline-check { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 860px) {
+  .roles-layout { grid-template-columns: 1fr; }
+  .role-list { display: none; }
+  .role-pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+}
+/* Stays in view at the foot of the screen while a role has unsaved changes. */
+.save-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow); }
+.save-bar.warn { background: var(--warn-bg); border-color: #ead7b4; }
+.save-bar .row-actions { margin-left: auto; }
+.table tr.same-group td { border-top-color: transparent; }
+@media (max-width: 860px) {
+  /* Tables on the Access page become one card per row, each cell with its heading. */
+  .table.stack-on-phone thead { display: none; }
+  .table.stack-on-phone, .table.stack-on-phone tbody, .table.stack-on-phone tr, .table.stack-on-phone td { display: block; width: 100%; }
+  .table.stack-on-phone tr { border-top: 1px solid var(--line); padding: 10px 4px; }
+  .table.stack-on-phone tr:first-child { border-top: 0; }
+  .table.stack-on-phone td { border: 0; padding: 3px 4px; }
+  .table.stack-on-phone td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .table.stack-on-phone tr:hover td { background: transparent; }
+  .chips.sub-tabs { padding-left: 8px; }
+  .filters .search { width: 100%; }
+  .save-bar .row-actions { margin-left: 0; }
+}

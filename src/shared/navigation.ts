@@ -104,3 +104,32 @@ export function orderPath(user: Person, id: string) {
 export function orderListPath(user: Person) {
   return ["/office/orders", "/production/orders", "/portal"].find((path) => canOpen(user, path)) ?? null
 }
+
+/** A view of the Access page. The address keeps it as ?tab=, as it always has. */
+export type AccessView = "users" | "roles" | "activity" | "whatsapp"
+
+export interface AccessSection {
+  id: "people" | "activity" | "whatsapp"
+  label: string
+  /** The views inside, in order. People holds Users and Roles; the others hold one view each. */
+  views: AccessView[]
+}
+
+/**
+ * The sections of the Access page this person may open, each with only the views they may open. The
+ * server makes the same checks on every route behind them.
+ */
+export function accessSections(user: Person): AccessSection[] {
+  const people: AccessView[] = [...(can(user, "users.manage") ? ["users" as const] : []), ...(can(user, "roles.manage") ? ["roles" as const] : [])]
+  return [
+    ...(people.length ? [{ id: "people" as const, label: "People", views: people }] : []),
+    ...(people.length ? [{ id: "activity" as const, label: "Activity log", views: ["activity" as const] }] : []),
+    ...(can(user, "whatsapp.manage") ? [{ id: "whatsapp" as const, label: "WhatsApp", views: ["whatsapp" as const] }] : []),
+  ]
+}
+
+/** The view to show for ?tab=: the one asked for when this person may open it, otherwise their first. */
+export function accessView(user: Person, tab: string | null): AccessView | undefined {
+  const views = accessSections(user).flatMap((section) => section.views)
+  return views.find((view) => view === tab) ?? views[0]
+}
