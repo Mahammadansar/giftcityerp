@@ -2,7 +2,7 @@
 // src/mutations.ts. A sales executive reaches only their own customers; everyone else follows the
 // scope their permission gives. Every change answers with the customer as the person now sees it.
 import express, { Router, type Response } from "express"
-import { addCustomer, editCustomer, setCustomerActive, type CustomerEdit } from "../src/mutations.ts"
+import { addCustomer, editCustomer, setCustomerActive } from "../src/mutations.ts"
 import { collected, orderMoney, pendingOf, personName } from "../src/domain.ts"
 import type { CustomerOrderRow, CustomerRow, CustomersView, CustomerView } from "../src/shared/api.ts"
 import { can, scopeCustomers, scopeOrders, scopePayments } from "../src/shared/permissions.ts"
@@ -10,9 +10,12 @@ import type { Customer, Db, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { activityFor, fils, loadBooks } from "./data/books.ts"
+import { CUSTOMER_KEYS as KEYS, LIMITS, readFields } from "./customer-fields.ts"
+import { customerImporter } from "./customer-import.ts"
+import { importRoutes } from "./importer.ts"
 import { queryValue, sendExport, yesNo, type Column } from "./excel.ts"
 import { loadUsers } from "./data/roles.ts"
-import { bool, fail, object, oneOf, Problem, required, text } from "./validate.ts"
+import { bool, fail, object, oneOf, Problem, required } from "./validate.ts"
 
 export const customerRoutes = Router()
 customerRoutes.use(express.json({ limit: "20kb" }))
@@ -85,23 +88,12 @@ export async function customerView(res: Response, db: Db, user: User, id: string
   return view
 }
 
-const FIELDS = ["company", "contact", "phone", "email", "address", "sector"] as const
-const LIMITS = { company: 200, contact: 100, phone: 50, email: 200, address: 500, sector: 100 }
-
-function readFields(input: Record<string, unknown>): CustomerEdit {
-  const edit: CustomerEdit = {}
-  for (const field of FIELDS) {
-    if (input[field] === undefined) continue
-    const value = text(input[field], field[0]!.toUpperCase() + field.slice(1), LIMITS[field]).trim()
-    if (field === "email" && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) fail("Enter a valid email address.")
-    edit[field] = value
-  }
-  if (input.salespersonId !== undefined) edit.salespersonId = required(input.salespersonId, "Owner", 100)
-  if (input.allowDuplicate !== undefined) edit.allowDuplicate = bool(input.allowDuplicate, "Allow duplicate")
-  return edit
-}
-
-const KEYS = [...FIELDS, "salespersonId", "allowDuplicate"]
+// Template, preview, problems file, and confirm. Adding and changing each row still needs
+// customers.create or customers.edit, checked row by row by the same rules as the screen.
+customerRoutes.use(
+  "/import",
+  importRoutes(customerImporter, requirePermission("customers.view", "Your role cannot open customers."), requirePermission("customers.import", "Your role cannot import customers.")),
+)
 
 /** The list's filters, as the screen keeps them in the address. */
 function listFilters(req: express.Request) {

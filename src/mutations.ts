@@ -246,7 +246,7 @@ function cleanLines(items: LineDraft[]): LineDraft[] | string {
 }
 
 /** Companies are the same when they differ only in capitals or spacing. */
-const sameCompany = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase()
+export const sameCompany = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase()
 
 /**
  * Another customer with this company name or email, switched off ones included, or null. Only
@@ -860,7 +860,7 @@ export interface PurchaseInput {
 }
 
 const whole = (value: number) => Number.isInteger(value) && value > 0
-const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 function move(db: Db, user: User, entry: Pick<StockMove, "stockId" | "kind" | "qty" | "note"> & { purchaseId?: string }): StockMove {
   return { orderId: "", purchaseId: "", ...entry, id: uid("mov"), date: today(db), actor: user.name }
