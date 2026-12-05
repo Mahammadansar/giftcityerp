@@ -50,6 +50,15 @@ export async function endUserSessions(data: TenantData, userId: string, keep = "
   }
 }
 
+/** The stored hash of one user's password, for checking it before they change it. */
+export async function passwordHash(data: TenantData, userId: string): Promise<string> {
+  return (await data.one("users", { id: userId }))?.password_hash ?? ""
+}
+
+export function setPasswordHash(data: TenantData, userId: string, hash: string) {
+  return data.update("users", { id: userId }, { password_hash: hash })
+}
+
 /** Emails are unique across all companies, so this answers yes or no and nothing more. */
 export async function emailInUse(email: string) {
   return (await driver.all("SELECT 1 AS found FROM users WHERE email = ?", [email.trim().toLowerCase()])).length > 0

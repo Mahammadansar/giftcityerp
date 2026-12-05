@@ -8,6 +8,7 @@ import { restoreSample } from "./data/samples.ts"
 import { orderRoutes } from "./orders.ts"
 import { paymentRoutes } from "./payments.ts"
 import { platformRoutes } from "./platform.ts"
+import { profileRoutes } from "./profile.ts"
 import { settingsRoutes } from "./settings.ts"
 import { stockRoutes } from "./stock.ts"
 import { Problem } from "./validate.ts"
@@ -30,6 +31,8 @@ app.use("/api/platform", platformRoutes, (_req, res) => {
 // Everything below needs a company session. New routes belong after this line, with a requirePermission where roles differ.
 app.use("/api", requireAuth)
 
+// Open to everyone signed in, and only ever about the person the session belongs to.
+app.use("/api/profile", profileRoutes)
 // Open to everyone signed in. The route sends each person only what their permissions allow.
 app.use("/api/orders", orderRoutes)
 app.use("/api/settings", requirePermission("settings.manage", "Only the owner or admin can manage company settings."), settingsRoutes)
