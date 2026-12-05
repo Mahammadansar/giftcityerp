@@ -8,19 +8,21 @@ import { nextSeq, type TenantData } from "./tenant.ts"
 
 export interface Contact {
   phone: string
-  /** When an admin recorded that the person agreed to WhatsApp messages, or "". */
+  /** When the person's agreement to WhatsApp messages was recorded, or "". */
   consentAt: string
-  /** The admin who recorded it. */
+  /** Who recorded it: an admin, or the person themselves. */
   consentBy: string
+  /** When the person turned messages off themselves, or "". While set, only they can turn them back on. */
+  withdrawnAt: string
 }
 
 /** Every user's WhatsApp details, by user id. Read only for the users screen and the sender. */
 export async function loadContacts(data: TenantData): Promise<Map<string, Contact>> {
-  return new Map((await data.find("users")).map((row) => [row.id as string, { phone: row.phone, consentAt: row.whatsapp_consent_at, consentBy: row.whatsapp_consent_by }]))
+  return new Map((await data.find("users")).map((row) => [row.id as string, { phone: row.phone, consentAt: row.whatsapp_consent_at, consentBy: row.whatsapp_consent_by, withdrawnAt: row.whatsapp_withdrawn_at ?? "" }]))
 }
 
 export function saveContact(data: TenantData, userId: string, contact: Contact) {
-  return data.update("users", { id: userId }, { phone: contact.phone, whatsapp_consent_at: contact.consentAt, whatsapp_consent_by: contact.consentBy })
+  return data.update("users", { id: userId }, { phone: contact.phone, whatsapp_consent_at: contact.consentAt, whatsapp_consent_by: contact.consentBy, whatsapp_withdrawn_at: contact.withdrawnAt || null })
 }
 
 // ---- the session, sealed by server/whatsapp/auth-store.ts before it gets here ----

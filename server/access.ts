@@ -84,6 +84,7 @@ async function usersView(data: TenantData, actor: User): Promise<AccessUsers> {
         ...shown, manageable, canDisable: manageable && user.active && !last(user),
         phone: contact?.phone ?? "",
         whatsappConsent: contact?.consentAt ? { at: contact.consentAt, by: contact.consentBy } : null,
+        whatsappWithdrawn: Boolean(contact?.withdrawnAt),
       }
     }),
     roles: roles.map(({ id, name, kind }) => ({ id, name, kind, assignable: reachable.has(id) })),

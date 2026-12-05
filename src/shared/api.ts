@@ -208,6 +208,8 @@ export interface ManagedUser extends Pick<User, "id" | "name" | "email" | "role"
   phone: string
   /** Who recorded that the person agreed to WhatsApp messages, and when. Null when they have not. */
   whatsappConsent: { at: string; by: string } | null
+  /** The person turned WhatsApp messages off themselves, so only they can turn them back on. */
+  whatsappWithdrawn: boolean
 }
 
 /** GET /api/access/users */

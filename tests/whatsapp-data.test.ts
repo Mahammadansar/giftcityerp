@@ -35,6 +35,25 @@ describe("WhatsApp tables", () => {
     old.close()
   })
 
+  it("give users a record of turning messages off themselves", () => {
+    expect(columns(sql, "users")).toContain("whatsapp_withdrawn_at")
+  })
+
+  it("add the withdrawal record to the previous users table, keeping every number and agreement", () => {
+    const old = new Database(":memory:")
+    old.exec(`CREATE TABLE users (tenant_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '', whatsapp_consent_at TEXT NOT NULL DEFAULT '', whatsapp_consent_by TEXT NOT NULL DEFAULT '')`)
+    old.exec("INSERT INTO users VALUES ('t', 'u-1', 'Aisha', '+97455512345', '2026-11-01T08:00:00.000Z', 'Yousef'), ('t', 'u-2', 'Omar', '', '', '')")
+    upgrade(old)
+    upgrade(old)
+    expect(old.prepare("SELECT id, name, phone, whatsapp_consent_at, whatsapp_consent_by, whatsapp_withdrawn_at FROM users ORDER BY id").all()).toEqual([
+      { id: "u-1", name: "Aisha", phone: "+97455512345", whatsapp_consent_at: "2026-11-01T08:00:00.000Z", whatsapp_consent_by: "Yousef", whatsapp_withdrawn_at: null },
+      { id: "u-2", name: "Omar", phone: "", whatsapp_consent_at: "", whatsapp_consent_by: "", whatsapp_withdrawn_at: null },
+    ])
+    expect(columns(old, "users").filter((name) => name === "whatsapp_withdrawn_at")).toHaveLength(1)
+    old.close()
+  })
+
   it("keep the link and its session when the sample is restored, and reset the rules and queue", async () => {
     const data = tenantData("giftcity")
     await data.upsert("whatsapp_links", { status: "connected", number_hint: "•••• 4567" }, [])

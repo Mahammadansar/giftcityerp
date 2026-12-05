@@ -6,16 +6,18 @@ import type { Change } from "./data/audit.ts"
 import type { TenantData } from "./data/tenant.ts"
 import { loadContacts, saveContact } from "./data/whatsapp.ts"
 import { maskPhone } from "./whatsapp/phone.ts"
-import { fail } from "./validate.ts"
+import { fail, Problem } from "./validate.ts"
 
 /**
  * A staff member's WhatsApp number, and whether they agreed to stage notices. A new number needs the
  * agreement ticked again, because it was given for the old one. Numbers are logged masked.
+ * Turning messages off yourself is a withdrawal: from then on nobody else can turn them back on for you.
  */
 export async function changeContact(data: TenantData, actor: User, log: (change: Change) => void, user: User, kind: RoleKind, phone: string | undefined, consent: boolean | undefined) {
   if (kind !== "staff") fail("WhatsApp notices are for staff accounts only.")
   const was = (await loadContacts(data)).get(user.id)!
   const target = `${user.name} (${user.email})`
+  const self = actor.id === user.id
   const next = { ...was }
   if (phone !== undefined && phone !== was.phone) {
     next.phone = phone
@@ -26,10 +28,13 @@ export async function changeContact(data: TenantData, actor: User, log: (change:
   const agreed = consent ?? Boolean(next.consentAt)
   if (agreed && !next.phone) fail("Enter a WhatsApp number before recording the agreement.")
   if (agreed && !next.consentAt) {
+    if (next.withdrawnAt && !self) throw new Problem(409, `${user.name} turned off WhatsApp messages. Only they can turn them back on, from their profile.`)
     next.consentAt = new Date().toISOString()
     next.consentBy = actor.name
   }
+  if (agreed && self) next.withdrawnAt = ""
   if (!agreed) {
+    if (was.consentAt && self) next.withdrawnAt = new Date().toISOString()
     next.consentAt = ""
     next.consentBy = ""
   }
