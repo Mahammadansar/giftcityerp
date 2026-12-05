@@ -394,3 +394,4 @@ a.chip { text-decoration: none; }
 .save-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow); }
 .save-bar.warn { background: var(--warn-bg); border-color: #ead7b4; }
 .save-bar .row-actions { margin-left: auto; }
+.table tr.same-group td { border-top-color: transparent; }

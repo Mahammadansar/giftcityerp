@@ -32,8 +32,8 @@ export function WhatsApp() {
     <section className="stack">
       <Connection view={data} onChange={replace} />
       <Rules view={data} onChange={replace} />
-      <Limits view={data} onChange={replace} />
       <Recent view={data} />
+      <Limits view={data} onChange={replace} />
     </section>
   )
 }
@@ -97,17 +97,21 @@ function Rules({ view, onChange }: SectionProps) {
   })
   const current = view.rules.map(plain)
   const [kind, targetId] = who.split(":") as [RuleTarget, string]
+  // Shown in stage order; index still points into the saved list.
+  const order = (stage: string) => view.stages.findIndex((entry) => entry.id === stage)
+  const byStage = view.rules.map((rule, index) => ({ rule, index })).sort((a, b) => order(a.rule.stage) - order(b.rule.stage) || a.index - b.index)
   return (
     <div className="card stack">
       <div className="card-head"><h2>Who hears about each stage</h2></div>
       <p className="muted">A notice goes only to active staff who have a number, have agreed, and may see the order.</p>
+      {!view.rules.length ? <p className="card state"><strong>No one hears about any stage yet.</strong> <span className="muted">Add a rule below.</span></p> : (
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>Stage</th><th>Who</th><th>Can receive</th><th>On</th><th><span className="sr-only">Remove</span></th></tr></thead>
           <tbody>
-            {view.rules.map((rule, index) => (
-              <tr key={`${rule.stage} ${rule.kind} ${rule.targetId}`}>
-                <td>{stageLabel(rule.stage)}</td>
+            {byStage.map(({ rule, index }, position) => (
+              <tr key={`${rule.stage} ${rule.kind} ${rule.targetId}`} className={position && byStage[position - 1]!.rule.stage === rule.stage ? "same-group" : undefined}>
+                <td>{position && byStage[position - 1]!.rule.stage === rule.stage ? <span className="sr-only">{stageLabel(rule.stage)}</span> : <strong>{stageLabel(rule.stage)}</strong>}</td>
                 <td>{rule.label}</td>
                 <td>{rule.kind === "sales_owner" ? "The order's salesperson, if they have agreed" : `${rule.reachable} of ${rule.people}`}</td>
                 <td><input type="checkbox" aria-label={`${stageLabel(rule.stage)}: ${rule.label}`} checked={rule.enabled} disabled={busy} onChange={(event) => send(current.map((entry, at) => (at === index ? { ...entry, enabled: event.target.checked } : entry)))} /></td>
@@ -117,6 +121,7 @@ function Rules({ view, onChange }: SectionProps) {
           </tbody>
         </table>
       </div>
+      )}
       <form
         className="row-actions"
         onSubmit={(event) => {
@@ -148,6 +153,8 @@ function Rules({ view, onChange }: SectionProps) {
 
 function Limits({ view, onChange }: SectionProps) {
   const { busy, error, save } = useSave()
+  // Rarely changed, so folded away until asked for.
+  const [open, setOpen] = useState(false)
   const [hourly, setHourly] = useState(String(view.limits.hourly))
   const [daily, setDaily] = useState(String(view.limits.daily))
   return (
@@ -160,7 +167,12 @@ function Limits({ view, onChange }: SectionProps) {
         })
       }}
     >
-      <div className="card-head"><h2>Sending limits</h2></div>
+      <div className="card-head">
+        <h2>Sending limits</h2>
+        <button type="button" className="btn small" aria-expanded={open} aria-controls="whatsapp-limits" onClick={() => setOpen(!open)}>{open ? "Hide" : "Change"}</button>
+      </div>
+      {!open ? <p className="muted">At most {view.limits.hourly} messages an hour and {view.limits.daily} a day.</p> : (
+      <div id="whatsapp-limits" className="stack">
       <p className="muted">Messages wait in the queue once a limit is reached, and are dropped if not sent within 12 hours. There is a pause of 8 to 15 seconds between messages.</p>
       <div className="fields two">
         <Field label={`Messages an hour (at most ${view.limits.maxHourly})`}><input type="number" min={1} max={view.limits.maxHourly} value={hourly} onChange={(event) => setHourly(event.target.value)} /></Field>
@@ -168,6 +180,8 @@ function Limits({ view, onChange }: SectionProps) {
       </div>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div><button type="submit" className="btn" disabled={busy}>Save limits</button></div>
+      </div>
+      )}
     </form>
   )
 }
