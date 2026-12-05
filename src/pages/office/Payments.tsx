@@ -8,6 +8,7 @@ import { paymentFiltered, paymentMatches, paymentMethods, readPaymentFilters } f
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
 import { Chip, CustomerName, Drawer, Field, Pill } from "../../components/ui.tsx"
+import { ExportButton } from "../../components/excel.tsx"
 import type { PayMethod } from "../../types.ts"
 
 type FilterKey = "q" | "from" | "to" | "method" | "customer"
@@ -18,6 +19,7 @@ export function Payments() {
   const [recording, setRecording] = useState(false)
   const [voiding, setVoiding] = useState("")
   const { cash } = useCompany()
+  const [params] = useSearchParams()
 
   return (
     <div className="page">
@@ -26,7 +28,10 @@ export function Payments() {
           <h1>Payments</h1>
           <p className="sub">Money received, and who still owes it.</p>
         </div>
-        {data && can(user, "payments.record") ? <button type="button" className="btn primary" onClick={() => setRecording(true)}>Record payment</button> : null}
+        <div className="row-actions">
+          {can(user, "payments.export") ? <ExportButton path={`/payments/export.xlsx?${params.toString()}`} /> : null}
+          {data && can(user, "payments.record") ? <button type="button" className="btn primary" onClick={() => setRecording(true)}>Record payment</button> : null}
+        </div>
       </header>
 
       {data && loadError ? <p className="banner" role="alert">{loadError} Showing the last saved figures.</p> : null}

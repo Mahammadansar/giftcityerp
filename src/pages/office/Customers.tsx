@@ -6,6 +6,9 @@ import type { CustomerLogin, CustomerRow, CustomersView, CustomerView } from "..
 import { useCompany, useDesk } from "../../store.tsx"
 import { useResource, useSave } from "../../useResource.ts"
 import { Chip, Drawer, Field, PagePending, Pill } from "../../components/ui.tsx"
+import { ExportButton, ImportDrawer } from "../../components/excel.tsx"
+import { can } from "../../shared/permissions.ts"
+import { useUser } from "../../store.tsx"
 
 const STATUSES = [["active", "Active"], ["inactive", "Switched off"], ["all", "All"]] as const
 const BLANK = { company: "", contact: "", phone: "", email: "", address: "", sector: "", salespersonId: "" }
@@ -18,6 +21,8 @@ export function Customers() {
   const query = new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(owner ? { owner } : {}), status }).toString()
   const { data, loadError, reload } = useResource<CustomersView>(`/customers?${query}`)
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const { user } = useUser()
   const navigate = useNavigate()
   // Only someone who may see prices is sent what customers owe.
   const owes = Boolean(data?.customers.some((row) => row.owed !== undefined))
@@ -37,7 +42,11 @@ export function Customers() {
           <h1>Customers</h1>
           <p className="sub">The companies you sell to, and who looks after each.</p>
         </div>
-        {data?.canAdd ? <button type="button" className="btn primary" onClick={() => setAdding(true)}>Add customer</button> : null}
+        <div className="row-actions">
+          {can(user, "customers.export") ? <ExportButton path={`/customers/export.xlsx?${query}`} /> : null}
+          {can(user, "customers.import") ? <button type="button" className="btn" onClick={() => setImporting(true)}>Import from Excel</button> : null}
+          {data?.canAdd ? <button type="button" className="btn primary" onClick={() => setAdding(true)}>Add customer</button> : null}
+        </div>
       </header>
 
       <div className="toolbar">
@@ -77,6 +86,7 @@ export function Customers() {
         </div>
       )}
 
+      {importing ? <ImportDrawer list="customers" title="Import customers" onClose={() => setImporting(false)} onDone={() => void reload()} /> : null}
       {adding && data ? <AddDrawer view={data} onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); navigate(`/office/customers/${id}`) }} /> : null}
     </div>
   )

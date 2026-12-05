@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
+import { ExportButton } from "../../components/excel.tsx"
 import { formatDate, isOverdue, payLabel, payTone, STAGES, shiftDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
 import { useCompany, useUser } from "../../store.tsx"
@@ -58,7 +59,10 @@ export function Orders({ base }: { base: "/office" | "/production" | "/portal" }
           <h1>{mine ? "Your orders" : "Orders"}</h1>
           <p className="sub">{data ? `${visible.length} of ${orders.length} orders` : " "}</p>
         </div>
-        {can(user, "orders.create") ? <button type="button" className="btn primary" onClick={() => setOpen(true)}>New order</button> : null}
+        <div className="row-actions">
+          {can(user, "orders.export") ? <ExportButton path={`/orders/export.xlsx?${params.toString()}`} /> : null}
+          {can(user, "orders.create") ? <button type="button" className="btn primary" onClick={() => setOpen(true)}>New order</button> : null}
+        </div>
       </header>
 
       <div className="toolbar">
