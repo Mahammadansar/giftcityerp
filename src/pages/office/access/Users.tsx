@@ -3,7 +3,11 @@ import { useState } from "react"
 import { formatWhen } from "../../../domain.ts"
 import type { AccessUsers, ManagedUser } from "../../../shared/api.ts"
 import { useResource, useSave } from "../../../useResource.ts"
-import { Drawer, Field, PagePending, Pill } from "../../../components/ui.tsx"
+import { NO_USER_FILTERS, userFiltered, userMatches, whatsappStatus, type UserFilters } from "../../../shared/filters.ts"
+import { Chip, Drawer, Field, PagePending, Pill } from "../../../components/ui.tsx"
+
+const STATUS_LABELS = { all: "Everyone", active: "Active", disabled: "Disabled" }
+const KIND_LABELS = { all: "Staff and customers", staff: "Staff", customer: "Customer logins" }
 
 type Panel = { kind: "add" } | { kind: "edit" | "password" | "status"; id: string } | null
 
@@ -11,7 +15,12 @@ export function Users() {
   const { data, loadError, reload } = useResource<AccessUsers>("/access/users")
   const [panel, setPanel] = useState<Panel>(null)
   const [done, setDone] = useState("")
+  const [filters, setFilters] = useState<UserFilters>(NO_USER_FILTERS)
   if (!data) return <PagePending error={loadError} retry={reload} />
+  const kindOf = (role: string) => data.roles.find((entry) => entry.id === role)?.kind ?? "staff"
+  const company = (id: string | null | undefined) => data.customers.find((entry) => entry.id === id)?.company ?? ""
+  const shown = data.users.filter((user) => userMatches(user, kindOf(user.role), filters))
+  const set = <K extends keyof UserFilters>(key: K, value: UserFilters[K]) => setFilters({ ...filters, [key]: value })
   const target = panel && panel.kind !== "add" ? data.users.find((user) => user.id === panel.id) : undefined
   const close = () => setPanel(null)
   const finished = (message: string) => {
@@ -24,32 +33,61 @@ export function Users() {
     <section className="stack">
       <div><button type="button" className="btn primary" onClick={() => setPanel({ kind: "add" })}>Add user</button></div>
       {done ? <p className="check" role="status">{done}</p> : null}
-      {!data.users.length ? <div className="card state"><strong>No users yet.</strong></div> : null}
-      <div className="table-wrap card">
-        <table className="table">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            {data.users.map((user) => (
-              <tr key={user.id}>
-                <td><strong>{user.name}</strong><div className="muted">{user.title}</div></td>
-                <td>{user.email}</td>
-                <td>{user.roleName}</td>
-                <td><Pill tone={user.active ? "good" : "bad"}>{user.active ? "Active" : "Disabled"}</Pill></td>
-                <td>
-                  {user.manageable ? (
-                    <div className="row-actions">
-                      <button type="button" className="btn small" onClick={() => setPanel({ kind: "edit", id: user.id })}>Edit</button>
-                      <button type="button" className="btn small" onClick={() => setPanel({ kind: "password", id: user.id })}>Reset password</button>
-                      {user.canDisable ? <button type="button" className="btn small danger" onClick={() => setPanel({ kind: "status", id: user.id })}>Disable</button> : null}
-                      {!user.active ? <button type="button" className="btn small" onClick={() => setPanel({ kind: "status", id: user.id })}>Enable</button> : null}
-                    </div>
-                  ) : <span className="muted">Has more access than you</span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {data.users.length ? (
+        <div className="toolbar">
+          <input type="search" className="search" placeholder="Search name or email" aria-label="Search users" value={filters.q} onChange={(event) => set("q", event.target.value)} />
+          <div className="filters">
+            <div className="chips" role="group" aria-label="Status">
+              {(["all", "active", "disabled"] as const).map((key) => <Chip key={key} on={filters.status === key} onClick={() => set("status", key)}>{STATUS_LABELS[key]}</Chip>)}
+            </div>
+            <div className="chips" role="group" aria-label="Kind">
+              {(["all", "staff", "customer"] as const).map((key) => <Chip key={key} on={filters.kind === key} onClick={() => set("kind", key)}>{KIND_LABELS[key]}</Chip>)}
+            </div>
+            <Field label="Role">
+              <select value={filters.role} onChange={(event) => set("role", event.target.value)}>
+                <option value="">Every role</option>
+                {data.roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+              </select>
+            </Field>
+          </div>
+        </div>
+      ) : null}
+      {!data.users.length ? (
+        <div className="card state"><strong>No users yet.</strong><span className="muted">Add the first person who should sign in.</span></div>
+      ) : !shown.length ? (
+        <div className="card state">
+          <strong>No one matches these filters.</strong>
+          <button type="button" className="btn" onClick={() => setFilters(NO_USER_FILTERS)}>Clear filters</button>
+        </div>
+      ) : (
+        <div className="table-wrap card">
+          <table className="table">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>WhatsApp</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {shown.map((user) => (
+                <tr key={user.id}>
+                  <td><strong>{user.name}</strong><div className="muted">{user.title}</div></td>
+                  <td>{user.email}</td>
+                  <td>{user.roleName}{kindOf(user.role) === "customer" ? <div className="muted">{company(user.customerId) || "No company linked"}</div> : null}</td>
+                  <td><Pill tone={user.active ? "good" : "bad"}>{user.active ? "Active" : "Disabled"}</Pill></td>
+                  <td>{whatsappStatus(user, kindOf(user.role)) || <span className="muted">—</span>}</td>
+                  <td>
+                    {user.manageable ? (
+                      <div className="row-actions">
+                        <button type="button" className="btn small" onClick={() => setPanel({ kind: "edit", id: user.id })}>Edit</button>
+                        <button type="button" className="btn small" onClick={() => setPanel({ kind: "password", id: user.id })}>Reset password</button>
+                        {user.canDisable ? <button type="button" className="btn small danger" onClick={() => setPanel({ kind: "status", id: user.id })}>Disable</button> : null}
+                        {!user.active ? <button type="button" className="btn small" onClick={() => setPanel({ kind: "status", id: user.id })}>Enable</button> : null}
+                      </div>
+                    ) : <span className="muted">Has more access than you</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {userFiltered(filters) && shown.length ? <p className="muted">Showing {shown.length} of {data.users.length} people.</p> : null}
       {panel?.kind === "add" ? <AddUser data={data} onClose={close} onDone={finished} /> : null}
       {target && panel?.kind === "edit" ? <EditUser data={data} user={target} onClose={close} onDone={finished} /> : null}
       {target && panel?.kind === "password" ? <ResetPassword user={target} onClose={close} onDone={finished} /> : null}

@@ -1,8 +1,9 @@
 // The filters on the Orders and Payments lists. The screens keep them in the address, and an export
 // sends the same address values, so both use these functions and cannot disagree about what is shown.
+// Also the search and filters on the Access page's Users list and activity log.
 import { isOverdue, STAGES } from "../domain.ts"
 import type { OrderStage, PayState } from "../types.ts"
-import type { OrderSummary, PaymentRow } from "./api.ts"
+import type { AuditEntry, ManagedUser, OrderSummary, PaymentRow } from "./api.ts"
 
 /** Reads one value from the address, such as URLSearchParams.get. */
 type Read = (key: string) => string | null | undefined
@@ -74,4 +75,51 @@ export function paymentMatches(payment: PaymentRow, filters: PaymentFilters) {
     (!filters.method || payment.method === filters.method) &&
     (!filters.customer || payment.customerId === filters.customer)
   )
+}
+
+// ---- Access: users ----
+
+export interface UserFilters {
+  q: string
+  status: "active" | "disabled" | "all"
+  /** A role id, or "" for every role. */
+  role: string
+  kind: "staff" | "customer" | "all"
+}
+
+export const NO_USER_FILTERS: UserFilters = { q: "", status: "all", role: "", kind: "all" }
+
+/** A staff member's WhatsApp state in a word or two. Never the number itself. Customer logins have none. */
+export function whatsappStatus(user: Pick<ManagedUser, "phone" | "whatsappConsent" | "whatsappWithdrawn">, kind: "staff" | "customer") {
+  if (kind === "customer") return ""
+  if (user.whatsappWithdrawn) return "Turned off"
+  if (!user.phone) return "No number"
+  return user.whatsappConsent ? "Agreed" : "Not agreed"
+}
+
+const has = (text: string, q: string) => text.toLowerCase().includes(q.trim().toLowerCase())
+
+/** kind is the user's role's kind: staff, or a customer login. */
+export function userMatches(user: Pick<ManagedUser, "name" | "email" | "role" | "active">, kind: "staff" | "customer", filters: UserFilters) {
+  if (filters.q.trim() && !has(user.name, filters.q) && !has(user.email, filters.q)) return false
+  if (filters.status === "active" && !user.active) return false
+  if (filters.status === "disabled" && user.active) return false
+  if (filters.role && user.role !== filters.role) return false
+  return filters.kind === "all" || filters.kind === kind
+}
+
+export const userFiltered = (filters: UserFilters) => JSON.stringify(filters) !== JSON.stringify(NO_USER_FILTERS)
+
+// ---- Access: activity log ----
+
+export interface ActivityFilters {
+  q: string
+  /** Who made the change, or "" for anyone. */
+  actor: string
+}
+
+export function activityMatches(entry: AuditEntry, filters: ActivityFilters) {
+  if (filters.actor && entry.actor !== filters.actor) return false
+  const q = filters.q.trim()
+  return !q || [entry.actor, entry.action, entry.target].some((text) => has(text, q))
 }
