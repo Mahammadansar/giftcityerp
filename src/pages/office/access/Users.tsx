@@ -1,0 +1,211 @@
+// Users: who can sign in, with which role.
+import { useState } from "react"
+import { formatWhen } from "../../../domain.ts"
+import type { AccessUsers, ManagedUser } from "../../../shared/api.ts"
+import { useResource, useSave } from "../../../useResource.ts"
+import { Drawer, Field, PagePending, Pill } from "../../../components/ui.tsx"
+
+type Panel = { kind: "add" } | { kind: "edit" | "password" | "status"; id: string } | null
+
+export function Users() {
+  const { data, loadError, reload } = useResource<AccessUsers>("/access/users")
+  const [panel, setPanel] = useState<Panel>(null)
+  const [done, setDone] = useState("")
+  if (!data) return <PagePending error={loadError} retry={reload} />
+  const target = panel && panel.kind !== "add" ? data.users.find((user) => user.id === panel.id) : undefined
+  const close = () => setPanel(null)
+  const finished = (message: string) => {
+    setDone(message)
+    close()
+    void reload()
+  }
+
+  return (
+    <section className="stack">
+      <div><button type="button" className="btn primary" onClick={() => setPanel({ kind: "add" })}>Add user</button></div>
+      {done ? <p className="check" role="status">{done}</p> : null}
+      {!data.users.length ? <div className="card state"><strong>No users yet.</strong></div> : null}
+      <div className="table-wrap card">
+        <table className="table">
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            {data.users.map((user) => (
+              <tr key={user.id}>
+                <td><strong>{user.name}</strong><div className="muted">{user.title}</div></td>
+                <td>{user.email}</td>
+                <td>{user.roleName}</td>
+                <td><Pill tone={user.active ? "good" : "bad"}>{user.active ? "Active" : "Disabled"}</Pill></td>
+                <td>
+                  {user.manageable ? (
+                    <div className="row-actions">
+                      <button type="button" className="btn small" onClick={() => setPanel({ kind: "edit", id: user.id })}>Edit</button>
+                      <button type="button" className="btn small" onClick={() => setPanel({ kind: "password", id: user.id })}>Reset password</button>
+                      {user.canDisable ? <button type="button" className="btn small danger" onClick={() => setPanel({ kind: "status", id: user.id })}>Disable</button> : null}
+                      {!user.active ? <button type="button" className="btn small" onClick={() => setPanel({ kind: "status", id: user.id })}>Enable</button> : null}
+                    </div>
+                  ) : <span className="muted">Has more access than you</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {panel?.kind === "add" ? <AddUser data={data} onClose={close} onDone={finished} /> : null}
+      {target && panel?.kind === "edit" ? <EditUser data={data} user={target} onClose={close} onDone={finished} /> : null}
+      {target && panel?.kind === "password" ? <ResetPassword user={target} onClose={close} onDone={finished} /> : null}
+      {target && panel?.kind === "status" ? <ChangeStatus user={target} onClose={close} onDone={finished} /> : null}
+    </section>
+  )
+}
+
+interface PanelProps {
+  onClose: () => void
+  onDone: (message: string) => void
+}
+
+function AddUser({ data, onClose, onDone }: PanelProps & { data: AccessUsers }) {
+  const { busy, error, save } = useSave()
+  const [name, setName] = useState("")
+  const [email, setEmail] = useState("")
+  const [role, setRole] = useState("")
+  const [customerId, setCustomerId] = useState("")
+  const [password, setPassword] = useState("")
+  const isCustomer = data.roles.find((entry) => entry.id === role)?.kind === "customer"
+  return (
+    <Drawer title="Add user" onClose={onClose}>
+      <form
+        className="fields"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save("POST", "/access/users", { name, email, role, password, customerId: isCustomer ? customerId : undefined }).then((result) => {
+            if (result) onDone(`Added ${name}. Give them their password directly.`)
+          })
+        }}
+      >
+        <Field label="Name"><input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" /></Field>
+        <Field label="Email"><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" /></Field>
+        <Field label="Role">
+          <select value={role} onChange={(event) => setRole(event.target.value)}>
+            <option value="">Choose a role</option>
+            {data.roles.filter((entry) => entry.assignable).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </select>
+        </Field>
+        {isCustomer ? (
+          <Field label="Customer">
+            <select value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
+              <option value="">Choose a customer</option>
+              {data.customers.map((entry) => <option key={entry.id} value={entry.id}>{entry.company}</option>)}
+            </select>
+          </Field>
+        ) : null}
+        <Field label="First password (at least 8 characters)"><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" /></Field>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <button type="submit" className="btn primary" disabled={busy}>Add user</button>
+      </form>
+    </Drawer>
+  )
+}
+
+function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUsers; user: ManagedUser }) {
+  const { busy, error, save } = useSave()
+  const [name, setName] = useState(user.name)
+  const [title, setTitle] = useState(user.title)
+  const [role, setRole] = useState(user.role)
+  const [phone, setPhone] = useState(user.phone)
+  const [agreed, setAgreed] = useState(Boolean(user.whatsappConsent))
+  const kind = data.roles.find((entry) => entry.id === user.role)?.kind
+  // A new number needs the agreement ticked again.
+  const numberChanged = phone.replace(/[\s\-().]/g, "") !== user.phone
+  const whatsapp = kind === "staff" ? { phone, whatsappConsent: agreed } : {}
+  return (
+    <Drawer title="Edit user" onClose={onClose}>
+      <form
+        className="fields"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save("PATCH", `/access/users/${encodeURIComponent(user.id)}`, { name, title, role, ...whatsapp }).then((result) => {
+            if (result) onDone(`Saved ${name}.`)
+          })
+        }}
+      >
+        <p className="muted">{user.email}</p>
+        <Field label="Name"><input value={name} onChange={(event) => setName(event.target.value)} /></Field>
+        <Field label="Job title"><input value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
+        <Field label="Role">
+          <select value={role} onChange={(event) => setRole(event.target.value)}>
+            {data.roles.filter((entry) => entry.kind === kind && (entry.assignable || entry.id === user.role)).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </select>
+        </Field>
+        {kind === "staff" ? (
+          <fieldset className="permissions">
+            <legend>WhatsApp stage notices</legend>
+            <Field label="WhatsApp number, with country code"><input type="tel" value={phone} placeholder="+974 5551 2345" autoComplete="off" onChange={(event) => { setPhone(event.target.value); setAgreed(false) }} /></Field>
+            {/* Only the employee can turn messages back on after turning them off. */}
+            {user.whatsappWithdrawn ? (
+              <p className="permission"><span>Employee turned off WhatsApp messages</span></p>
+            ) : (
+              <label className="permission">
+                <span>Employee has agreed to receive WhatsApp messages</span>
+                <input type="checkbox" checked={agreed} disabled={!phone.trim()} onChange={(event) => setAgreed(event.target.checked)} />
+              </label>
+            )}
+            {user.whatsappConsent && agreed && !numberChanged ? <p className="muted">Recorded by {user.whatsappConsent.by} on {formatWhen(user.whatsappConsent.at)}.</p> : null}
+            {user.whatsappConsent && numberChanged ? <p className="muted">A new number needs the agreement ticked again.</p> : null}
+          </fieldset>
+        ) : null}
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <button type="submit" className="btn primary" disabled={busy}>Save user</button>
+      </form>
+    </Drawer>
+  )
+}
+
+function ResetPassword({ user, onClose, onDone }: PanelProps & { user: ManagedUser }) {
+  const { busy, error, save } = useSave()
+  const [password, setPassword] = useState("")
+  return (
+    <Drawer title="Reset password" onClose={onClose}>
+      <form
+        className="fields"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save("POST", `/access/users/${encodeURIComponent(user.id)}/reset-password`, { password }).then((result) => {
+            if (result) onDone(`New password set for ${user.name}. Give it to them directly.`)
+          })
+        }}
+      >
+        <p>Set a new password for <strong>{user.name}</strong>. They are signed out on their other devices.</p>
+        <Field label="New password (at least 8 characters)"><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" /></Field>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <button type="submit" className="btn primary" disabled={busy}>Set password</button>
+      </form>
+    </Drawer>
+  )
+}
+
+function ChangeStatus({ user, onClose, onDone }: PanelProps & { user: ManagedUser }) {
+  const { busy, error, save } = useSave()
+  const verb = user.active ? "Disable" : "Enable"
+  return (
+    <Drawer title={`${verb} user`} onClose={onClose}>
+      <div className="fields">
+        <p className="check">{user.active ? `${user.name} is signed out at once and cannot sign in until enabled again. Their records stay.` : `${user.name} will be able to sign in again.`}</p>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <button
+          type="button"
+          className={user.active ? "btn danger" : "btn primary"}
+          disabled={busy}
+          onClick={() => void save("PATCH", `/access/users/${encodeURIComponent(user.id)}`, { active: !user.active }).then((result) => {
+            if (result) onDone(`${user.name} is now ${user.active ? "disabled" : "enabled"}.`)
+          })}
+        >
+          {verb} {user.name}
+        </button>
+      </div>
+    </Drawer>
+  )
+}
+
