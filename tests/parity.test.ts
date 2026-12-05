@@ -71,6 +71,13 @@ const BEFORE: Record<PermissionKey, (role: Role) => boolean> = {
   "reports.view": old.canReport,
   "tasks.create": staff,
   "tasks.update": staff,
+  // New with Excel import and export. Managers of each screen hold them; sales executives do not.
+  "orders.export": is("ceo", "admin", "sales_manager", "accountant"),
+  "payments.export": is("ceo", "admin", "sales_manager", "accountant"),
+  "customers.export": is("ceo", "admin", "sales_manager"),
+  "stock.export": is("ceo", "admin", "accountant", "store_manager"),
+  "customers.import": is("ceo", "admin", "sales_manager"),
+  "stock.import": is("ceo", "admin", "store_manager"),
 }
 
 /** Where access was limited to the person's own records. */
