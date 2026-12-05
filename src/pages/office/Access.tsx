@@ -298,10 +298,15 @@ function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUs
           <fieldset className="permissions">
             <legend>WhatsApp stage notices</legend>
             <Field label="WhatsApp number, with country code"><input type="tel" value={phone} placeholder="+974 5551 2345" autoComplete="off" onChange={(event) => { setPhone(event.target.value); setAgreed(false) }} /></Field>
-            <label className="permission">
-              <span>Employee has agreed to receive WhatsApp messages</span>
-              <input type="checkbox" checked={agreed} disabled={!phone.trim()} onChange={(event) => setAgreed(event.target.checked)} />
-            </label>
+            {/* Only the employee can turn messages back on after turning them off. */}
+            {user.whatsappWithdrawn ? (
+              <p className="permission"><span>Employee turned off WhatsApp messages</span></p>
+            ) : (
+              <label className="permission">
+                <span>Employee has agreed to receive WhatsApp messages</span>
+                <input type="checkbox" checked={agreed} disabled={!phone.trim()} onChange={(event) => setAgreed(event.target.checked)} />
+              </label>
+            )}
             {user.whatsappConsent && agreed && !numberChanged ? <p className="muted">Recorded by {user.whatsappConsent.by} on {formatWhen(user.whatsappConsent.at)}.</p> : null}
             {user.whatsappConsent && numberChanged ? <p className="muted">A new number needs the agreement ticked again.</p> : null}
           </fieldset>

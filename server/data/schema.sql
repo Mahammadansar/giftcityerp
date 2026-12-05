@@ -60,9 +60,11 @@ CREATE TABLE IF NOT EXISTS users (
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
   -- A WhatsApp number in international form (+97455512345), or ''. Staff only.
   phone TEXT NOT NULL DEFAULT '',
-  -- When an admin recorded that the person agreed to WhatsApp messages, and who did. '' means no.
+  -- When the person's agreement to WhatsApp messages was recorded, and who recorded it. '' means no.
   whatsapp_consent_at TEXT NOT NULL DEFAULT '',
   whatsapp_consent_by TEXT NOT NULL DEFAULT '',
+  -- When the person turned WhatsApp messages off themselves. While set, only they can turn them back on. NULL means never.
+  whatsapp_withdrawn_at TEXT,
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, role) REFERENCES roles(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
   FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) DEFERRABLE INITIALLY DEFERRED

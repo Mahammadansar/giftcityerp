@@ -4,6 +4,7 @@ import { Shell } from "./components/Shell.tsx"
 import { canOpen, landingFor } from "./shared/navigation.ts"
 import { Login } from "./pages/Login.tsx"
 import { NoAccess } from "./pages/NoAccess.tsx"
+import { Profile } from "./pages/Profile.tsx"
 import { Access } from "./pages/office/Access.tsx"
 import { CustomerPage, Customers } from "./pages/office/Customers.tsx"
 import { QuotationPage, Quotations } from "./pages/office/Quotations.tsx"
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="/production/deliveries" element={<Deliveries />} />
         <Route path="/portal" element={<Orders base="/portal" />} />
         <Route path="/portal/orders/:id" element={<PortalOrder />} />
+        <Route path="/profile" element={<Profile />} />
         <Route path="/no-access" element={<NoAccess />} />
       </Route>
       <Route path="*" element={<Navigate to={user ? landingFor(user) : "/login"} replace />} />

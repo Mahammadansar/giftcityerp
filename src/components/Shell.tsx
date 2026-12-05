@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
-import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { canOpen, menuFor } from "../shared/navigation.ts"
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
+import { canOpen, menuFor, PROFILE } from "../shared/navigation.ts"
 import { can } from "../shared/permissions.ts"
 import { useDesk } from "../store.tsx"
 import { Mark } from "./ui.tsx"
@@ -74,11 +74,12 @@ export function Shell() {
               <input className="search" placeholder="Search orders or customers" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search orders" />
             </form>
           ) : null}
-          <div className="user-chip">
+          <Link className="user-chip" to={PROFILE} title="Your profile">
             <strong>{user.name}</strong>
             <span>{user.title}</span>
             <span className="live">Live shared books</span>
-          </div>
+          </Link>
+          <Link className="btn small" to={PROFILE}>Profile</Link>
           <button type="button" className="btn small" onClick={() => void desk.logout()}>Sign out</button>
         </header>
         {desk.notice ? <div className="page" style={{ paddingBottom: 0 }}><p className="banner">{desk.notice} <button type="button" className="btn small" onClick={desk.dismissNotice}>Dismiss</button></p></div> : null}

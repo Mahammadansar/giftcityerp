@@ -1,5 +1,6 @@
 // Which staff hear about which stage. The rules are data: role ids, user ids, or the order's salesperson.
 // Whoever a rule names, a notice goes only to someone who can receive it and may see the order.
+import { STAGES } from "../../src/domain.ts"
 import type { NotificationRule } from "../../src/shared/api.ts"
 import { can, scopeOrders } from "../../src/shared/permissions.ts"
 import type { Db, Order, OrderStage, User } from "../../src/types.ts"
@@ -39,6 +40,16 @@ export function recipientsFor(db: Db, contacts: Map<string, Contact>, rules: Not
     }
   }
   return [...people.values()]
+}
+
+/**
+ * The stages this person is named for by an enabled rule, as the rules stand. A notice still reaches them
+ * only when they can receive messages and may see the order.
+ */
+export function stagesFor(user: User, rules: NotificationRule[]): OrderStage[] {
+  if (!can(user, "orders.view")) return []
+  const stages = new Set(rules.filter((rule) => rule.enabled && named([user], rule).length).map((rule) => rule.stage))
+  return STAGES.filter((stage) => stages.has(stage))
 }
 
 /** How many people a rule names, and how many of them can receive a notice now. */

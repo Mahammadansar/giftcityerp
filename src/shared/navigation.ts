@@ -21,6 +21,7 @@ const QUOTATIONS = "/office/quotations"
 const PAYMENTS = "/office/payments"
 const STOCK = "/office/stock"
 const ACCESS = "/office/access"
+export const PROFILE = "/profile"
 
 /** The pages that can appear in a menu, in the order they are listed. */
 const SCREENS: Screen[] = [
@@ -86,7 +87,8 @@ const FORWARDS: Record<string, string[]> = {
 
 export function canOpen(user: Person, path: string): boolean {
   const page = path.split(/[?#]/)[0]!.replace(/(?<=.)\/+$/, "")
-  if (page === "/no-access") return true
+  // Open to everyone signed in, and only ever about themselves. Reached from the name in the top bar, not the menu.
+  if (page === "/no-access" || page === PROFILE) return true
   if (Object.hasOwn(FORWARDS, page)) return FORWARDS[page]!.some((target) => canOpen(user, target))
   const screen = SCREENS.find((entry) => entry.path === page)
   if (screen) return screen.allowed(user)

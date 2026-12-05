@@ -208,6 +208,33 @@ export interface ManagedUser extends Pick<User, "id" | "name" | "email" | "role"
   phone: string
   /** Who recorded that the person agreed to WhatsApp messages, and when. Null when they have not. */
   whatsappConsent: { at: string; by: string } | null
+  /** The person turned WhatsApp messages off themselves, so only they can turn them back on. */
+  whatsappWithdrawn: boolean
+}
+
+/** GET /api/profile: the signed-in person, and nobody else. */
+export interface ProfileView {
+  name: string
+  /** Staff only. A customer login sees its name and password and nothing more. */
+  staff: {
+    email: string
+    title: string
+    roleName: string
+    /** What the person's role lets them do, in plain words. Read only. */
+    permissions: { group: string; label: string; own: boolean }[]
+    whatsapp: {
+      /** The person's own number, set by an admin. Read only here. */
+      phone: string
+      /** When the agreement was recorded, and who recorded it. Null when not agreed. */
+      consent: { at: string; by: string } | null
+      /** The person turned messages off themselves. */
+      withdrawn: boolean
+      /** Whether the company has linked its WhatsApp number. The number itself is never sent. */
+      companyLinked: boolean
+      /** The stages the company's rules would tell this person about, with the company's wording. */
+      stages: { stage: OrderStage; label: string }[]
+    }
+  } | null
 }
 
 /** GET /api/access/users */

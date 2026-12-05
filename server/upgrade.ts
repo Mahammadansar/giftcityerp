@@ -11,6 +11,8 @@ const ADDED: [table: string, column: string, definition: string][] = [
   ["users", "phone", "TEXT NOT NULL DEFAULT ''"],
   ["users", "whatsapp_consent_at", "TEXT NOT NULL DEFAULT ''"],
   ["users", "whatsapp_consent_by", "TEXT NOT NULL DEFAULT ''"],
+  // When the person turned WhatsApp messages off themselves. NULL means never.
+  ["users", "whatsapp_withdrawn_at", "TEXT"],
 ]
 
 /**
