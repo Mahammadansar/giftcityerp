@@ -1,6 +1,6 @@
 // Roles: what each role may do. The role being edited is kept in the address as ?role=.
-import { useState } from "react"
-import { useSearchParams } from "react-router-dom"
+import { useEffect, useRef, useState } from "react"
+import { useBlocker, useSearchParams } from "react-router-dom"
 import type { PermissionKey, Scope } from "../../../shared/permissions.ts"
 import type { AccessRoles, PermissionRow } from "../../../shared/api.ts"
 import { useResource, useSave } from "../../../useResource.ts"
@@ -80,6 +80,14 @@ function RoleForm({ role, permissions, onSaved }: { role: Role; permissions: Per
     setSaved(false)
     setEdits((current) => ({ ...current, [key]: choice }))
   }
+  // Anything that leaves this role with unsaved changes asks first: picking another role, another tab or
+  // section, another page, or the browser's back button. Reloading or closing the tab is not caught.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  const blocked = blocker.state === "blocked"
+  const keep = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (blocked) keep.current?.focus()
+  }, [blocked])
   const toggle = (group: string) => setOpen((current) => (current.includes(group) ? current.filter((entry) => entry !== group) : [...current, group]))
 
   return (
@@ -146,10 +154,24 @@ function RoleForm({ role, permissions, onSaved }: { role: Role; permissions: Per
       })}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       {saved ? <p className="check" role="status">Saved. People with this role see the change when their screen reloads.</p> : null}
-      <div className="row-actions">
-        <button type="submit" className="btn primary" disabled={busy || !dirty}>{busy ? "Saving…" : "Save role"}</button>
-        <button type="button" className="btn" disabled={busy || !dirty} onClick={() => { setEdits({}); setName(null) }}>Undo changes</button>
-      </div>
+      {blocked ? (
+        <div className="save-bar warn" role="alertdialog" aria-label="Discard changes?">
+          <strong>Discard changes to {role.name}?</strong>
+          <span className="muted">They have not been saved.</span>
+          <div className="row-actions">
+            <button type="button" className="btn danger" onClick={() => blocker.proceed?.()}>Discard changes</button>
+            <button ref={keep} type="button" className="btn primary" onClick={() => blocker.reset?.()}>Keep editing</button>
+          </div>
+        </div>
+      ) : (
+        <div className={dirty ? "save-bar" : "row-actions"} role={dirty ? "region" : undefined} aria-label={dirty ? "Unsaved changes" : undefined}>
+          {dirty ? <strong>Unsaved changes</strong> : null}
+          <div className="row-actions">
+            <button type="submit" className="btn primary" disabled={busy || !dirty}>{busy ? "Saving…" : "Save role"}</button>
+            <button type="button" className="btn" disabled={busy || !dirty} onClick={() => { setEdits({}); setName(null) }}>Undo changes</button>
+          </div>
+        </div>
+      )}
     </form>
   )
 }

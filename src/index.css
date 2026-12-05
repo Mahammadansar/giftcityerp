@@ -390,3 +390,7 @@ a.chip { text-decoration: none; }
   .role-list { display: none; }
   .role-pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 }
+/* Stays in view at the foot of the screen while a role has unsaved changes. */
+.save-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow); }
+.save-bar.warn { background: var(--warn-bg); border-color: #ead7b4; }
+.save-bar .row-actions { margin-left: auto; }
