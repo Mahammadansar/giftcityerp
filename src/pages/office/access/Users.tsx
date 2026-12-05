@@ -73,12 +73,7 @@ export function Users() {
                   <td>{whatsappStatus(user, kindOf(user.role)) || <span className="muted">—</span>}</td>
                   <td>
                     {user.manageable ? (
-                      <div className="row-actions">
-                        <button type="button" className="btn small" onClick={() => setPanel({ kind: "edit", id: user.id })}>Edit</button>
-                        <button type="button" className="btn small" onClick={() => setPanel({ kind: "password", id: user.id })}>Reset password</button>
-                        {user.canDisable ? <button type="button" className="btn small danger" onClick={() => setPanel({ kind: "status", id: user.id })}>Disable</button> : null}
-                        {!user.active ? <button type="button" className="btn small" onClick={() => setPanel({ kind: "status", id: user.id })}>Enable</button> : null}
-                      </div>
+                      <button type="button" className="btn small" aria-label={`Manage ${user.name}`} onClick={() => setPanel({ kind: "edit", id: user.id })}>Manage</button>
                     ) : <span className="muted">Has more access than you</span>}
                   </td>
                 </tr>
@@ -89,7 +84,9 @@ export function Users() {
       )}
       {userFiltered(filters) && shown.length ? <p className="muted">Showing {shown.length} of {data.users.length} people.</p> : null}
       {panel?.kind === "add" ? <AddUser data={data} onClose={close} onDone={finished} /> : null}
-      {target && panel?.kind === "edit" ? <EditUser data={data} user={target} onClose={close} onDone={finished} /> : null}
+      {target && panel?.kind === "edit" ? (
+        <EditUser data={data} user={target} onClose={close} onDone={finished} onPassword={() => setPanel({ kind: "password", id: target.id })} onStatus={() => setPanel({ kind: "status", id: target.id })} />
+      ) : null}
       {target && panel?.kind === "password" ? <ResetPassword user={target} onClose={close} onDone={finished} /> : null}
       {target && panel?.kind === "status" ? <ChangeStatus user={target} onClose={close} onDone={finished} /> : null}
     </section>
@@ -126,7 +123,14 @@ function AddUser({ data, onClose, onDone }: PanelProps & { data: AccessUsers }) 
         <Field label="Role">
           <select value={role} onChange={(event) => setRole(event.target.value)}>
             <option value="">Choose a role</option>
-            {data.roles.filter((entry) => entry.assignable).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            {(["staff", "customer"] as const).map((group) => {
+              const roles = data.roles.filter((entry) => entry.assignable && entry.kind === group)
+              return roles.length ? (
+                <optgroup key={group} label={group === "staff" ? "Staff roles" : "Customer roles"}>
+                  {roles.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                </optgroup>
+              ) : null
+            })}
           </select>
         </Field>
         {isCustomer ? (
@@ -145,7 +149,7 @@ function AddUser({ data, onClose, onDone }: PanelProps & { data: AccessUsers }) 
   )
 }
 
-function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUsers; user: ManagedUser }) {
+function EditUser({ data, user, onClose, onDone, onPassword, onStatus }: PanelProps & { data: AccessUsers; user: ManagedUser; onPassword: () => void; onStatus: () => void }) {
   const { busy, error, save } = useSave()
   const [name, setName] = useState(user.name)
   const [title, setTitle] = useState(user.title)
@@ -157,7 +161,7 @@ function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUs
   const numberChanged = phone.replace(/[\s\-().]/g, "") !== user.phone
   const whatsapp = kind === "staff" ? { phone, whatsappConsent: agreed } : {}
   return (
-    <Drawer title="Edit user" onClose={onClose}>
+    <Drawer title={`Manage ${user.name}`} onClose={onClose}>
       <form
         className="fields"
         noValidate
@@ -196,6 +200,16 @@ function EditUser({ data, user, onClose, onDone }: PanelProps & { data: AccessUs
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button type="submit" className="btn primary" disabled={busy}>Save user</button>
       </form>
+      {/* Each opens the same confirmation step as before. */}
+      <section className="drawer-actions" aria-label="Sign-in">
+        <h3>Sign-in</h3>
+        <div className="row-actions">
+          <button type="button" className="btn" disabled={busy} onClick={onPassword}>Reset password</button>
+          {user.canDisable ? <button type="button" className="btn danger" disabled={busy} onClick={onStatus}>Disable</button> : null}
+          {!user.active ? <button type="button" className="btn" disabled={busy} onClick={onStatus}>Enable</button> : null}
+        </div>
+        {user.active && !user.canDisable ? <p className="muted">This person is the last one who can manage users or roles, so they cannot be disabled.</p> : null}
+      </section>
     </Drawer>
   )
 }
