@@ -3,13 +3,15 @@ import { useDesk } from "../store.tsx"
 import { Mark } from "../components/ui.tsx"
 import { DEMO_PASSWORD, DEMO_USERS, PEARL_USERS } from "../data/demo.ts"
 
-/** One-click sign-in for the sample accounts. Development builds, or a demo host that builds with VITE_DEMO_LOGINS=true. */
-const DEMO_GROUPS = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGINS === "true"
+/** One-click sign-in for the sample accounts. Development builds show both companies. A demo host that builds with VITE_DEMO_LOGINS=true shows Gift City only. */
+const DEMO_GROUPS = import.meta.env.DEV
   ? [
       { title: "Gift City", users: DEMO_USERS },
       { title: "Pearl Prints", users: PEARL_USERS },
     ]
-  : []
+  : import.meta.env.VITE_DEMO_LOGINS === "true"
+    ? [{ title: "Gift City", users: DEMO_USERS }]
+    : []
 
 export function Login() {
   const { login, notice } = useDesk()
