@@ -1,3 +1,6 @@
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import express from "express"
 import { app } from "./app.ts"
 import { addNewPermissions } from "./data/roles.ts"
 import { tenantData } from "./data/tenant.ts"
@@ -5,6 +8,16 @@ import { listTenants } from "./data/tenants.ts"
 import { startWhatsApp } from "./whatsapp/start.ts"
 
 const port = Number(process.env.PORT) || 3001
+// Locally the API stays on this machine. A host sets HOST=0.0.0.0 so the world can reach it.
+const host = process.env.HOST || "127.0.0.1"
+
+// In production this one server also serves the built web app (npm run build). Locally Vite does that.
+if (process.env.NODE_ENV === "production") {
+  const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist")
+  app.use(express.static(dist))
+  // Any other address is a screen of the app, which the browser's router then opens.
+  app.get("/{*screen}", (_req, res) => res.sendFile(path.join(dist, "index.html")))
+}
 
 const companies = await listTenants()
 if (!companies.length) console.warn("No companies yet. Run: npm run db:seed")
@@ -18,7 +31,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   })
 }
 
-app.listen(port, "127.0.0.1", (error) => {
+app.listen(port, host, (error) => {
   if (error) throw error
-  console.log(`API listening on http://127.0.0.1:${port}`)
+  console.log(`Listening on http://${host}:${port}`)
 })

@@ -1,0 +1,29 @@
+# Render Blueprint: one web service that serves the API and the web app, with a disk for the database
+# and the WhatsApp login. A disk needs a paid instance (Starter or above) and limits the service to one instance.
+# NODE_ENV=production makes npm skip dev dependencies, and the build needs them (TypeScript, Vite), hence --include=dev.
+services:
+  - type: web
+    name: giftcity-erp
+    runtime: node
+    plan: starter
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:api
+    healthCheckPath: /
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.18.0
+      - key: HOST
+        value: 0.0.0.0
+      - key: GIFTCITY_DATA_DIR
+        value: /var/data
+      - key: WHATSAPP_PROVIDER
+        value: baileys
+      # 32 random bytes in base64. Set it in the dashboard; see the README.
+      - key: WHATSAPP_AUTH_KEY
+        sync: false
