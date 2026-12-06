@@ -22,7 +22,7 @@ To add Pearl Prints beside records you want to keep, use `npm run db:seed -- pea
 
 ### Demo logins and where each person lands
 
-Every sample account uses the password `giftcity`. In development the sign-in page also has a one-click card for each person. A production build shows no sample accounts.
+Every sample account uses the password `giftcity`. In development the sign-in page also has a one-click card for each person. A production build shows no sample accounts, unless it is built with `VITE_DEMO_LOGINS=true`. Use that only on a demo host that holds sample data and nothing real.
 
 **Gift City**
 
