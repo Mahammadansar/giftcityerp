@@ -4,10 +4,10 @@ import { formatWhen } from "../../../domain.ts"
 import type { AccessUsers, ManagedUser } from "../../../shared/api.ts"
 import { useResource, useSave } from "../../../useResource.ts"
 import { NO_USER_FILTERS, userFiltered, userMatches, whatsappStatus, type UserFilters } from "../../../shared/filters.ts"
-import { Chip, Drawer, Field, PagePending, Pill } from "../../../components/ui.tsx"
+import { Drawer, Field, PagePending, Pill } from "../../../components/ui.tsx"
 
-const STATUS_LABELS = { all: "Everyone", active: "Active", disabled: "Disabled" }
-const KIND_LABELS = { all: "Staff and customers", staff: "Staff", customer: "Customer logins" }
+const STATUS_LABELS = { all: "Everyone", active: "Active only", disabled: "Disabled only" }
+const KIND_LABELS = { all: "Staff and customers", staff: "Staff only", customer: "Customer logins only" }
 
 type Panel = { kind: "add" } | { kind: "edit" | "password" | "status"; id: string } | null
 
@@ -31,18 +31,24 @@ export function Users() {
 
   return (
     <section className="stack">
-      <div><button type="button" className="btn primary" onClick={() => setPanel({ kind: "add" })}>Add user</button></div>
       {done ? <p className="check" role="status">{done}</p> : null}
-      {data.users.length ? (
-        <div className="toolbar">
-          <input type="search" className="search" placeholder="Search name or email" aria-label="Search users" value={filters.q} onChange={(event) => set("q", event.target.value)} />
+      <div className="toolbar">
+        <div className="filters">
+          {data.users.length ? <input type="search" className="search" placeholder="Search name or email" aria-label="Search users" value={filters.q} onChange={(event) => set("q", event.target.value)} /> : null}
+          <button type="button" className="btn primary" onClick={() => setPanel({ kind: "add" })}>Add user</button>
+        </div>
+        {data.users.length ? (
           <div className="filters">
-            <div className="chips" role="group" aria-label="Status">
-              {(["all", "active", "disabled"] as const).map((key) => <Chip key={key} on={filters.status === key} onClick={() => set("status", key)}>{STATUS_LABELS[key]}</Chip>)}
-            </div>
-            <div className="chips" role="group" aria-label="Kind">
-              {(["all", "staff", "customer"] as const).map((key) => <Chip key={key} on={filters.kind === key} onClick={() => set("kind", key)}>{KIND_LABELS[key]}</Chip>)}
-            </div>
+            <Field label="Status">
+              <select value={filters.status} onChange={(event) => set("status", event.target.value as UserFilters["status"])}>
+                {(["all", "active", "disabled"] as const).map((key) => <option key={key} value={key}>{STATUS_LABELS[key]}</option>)}
+              </select>
+            </Field>
+            <Field label="Type">
+              <select value={filters.kind} onChange={(event) => set("kind", event.target.value as UserFilters["kind"])}>
+                {(["all", "staff", "customer"] as const).map((key) => <option key={key} value={key}>{KIND_LABELS[key]}</option>)}
+              </select>
+            </Field>
             <Field label="Role">
               <select value={filters.role} onChange={(event) => set("role", event.target.value)}>
                 <option value="">Every role</option>
@@ -50,8 +56,8 @@ export function Users() {
               </select>
             </Field>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       {!data.users.length ? (
         <div className="card state"><strong>No users yet.</strong><span className="muted">Add the first person who should sign in.</span></div>
       ) : !shown.length ? (
