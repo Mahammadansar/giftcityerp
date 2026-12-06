@@ -512,6 +512,23 @@ Each linked company keeps one long-lived connection to WhatsApp inside the API p
 
 
 
+### Host it on Render
+
+One Render web service runs the API and serves the web app. `render.yaml` describes it. Vercel is not suitable: it has no disk that persists and cannot keep the WhatsApp connection open.
+
+1. Merge to `main`, then in Render choose **New**, **Blueprint**, and pick this repository. A disk needs a paid instance (Starter or above), and a service with a disk runs one instance only, which is what WhatsApp needs.
+2. When asked for `WHATSAPP_AUTH_KEY`, paste a key made with the command above. Keep a copy in your password manager.
+3. After the first deploy, open the service's **Shell** and create a platform administrator: `npm run platform:admin -- you@example.com "Your Name"`. The password is shown once. Do not run `npm run db:seed` on a live service, which loads the sample companies.
+4. There is no platform screen yet, so create the company through the API from your own computer. Replace the address, the platform password and the company details:
+
+   ```bash
+   curl -c jar -H "Content-Type: application/json" -d '{"email":"you@example.com","password":"<platform password>"}' https://<your-service>.onrender.com/api/platform/login
+   curl -b jar -H "Content-Type: application/json" -d '{"name":"Gift City","slug":"giftcity","owner":{"name":"Owner Name","email":"owner@example.com","password":"<a strong password>"}}' https://<your-service>.onrender.com/api/platform/tenants
+   ```
+5. Sign in as the company's CEO, open **Access**, then **WhatsApp**, and link the number.
+
+The database and the WhatsApp login live on the disk at `/var/data` (`GIFTCITY_DATA_DIR`). That disk is the only copy: use Render's disk snapshots, and download a copy of the data before big changes. Setting `HOST=0.0.0.0` lets Render reach the server. Locally it stays on `127.0.0.1`.
+
 ### Link the company's number
 
 
