@@ -24,8 +24,25 @@ function table(value: TenantTable) {
   return value
 }
 
+const versions = new Map<string, number>()
+
+/**
+ * A number that rises whenever anything is written for this tenant. Something worked out from the
+ * records can be kept for a short while, and is thrown away as soon as this number has moved.
+ */
+export const dataVersion = (tenantId: string) => versions.get(tenantId) ?? 0
+
 export function tenantData(tenantId: string) {
   if (!tenantId) throw new Error("A tenant handle needs a tenant.")
+  const touch = () => void versions.set(tenantId, dataVersion(tenantId) + 1)
+  /** Runs a write, and counts it whether it worked or not. */
+  const written = async <T>(write: () => Promise<T>) => {
+    try {
+      return await write()
+    } finally {
+      touch()
+    }
+  }
 
   function filter(where: Fields) {
     const columns = Object.keys(where).filter((column) => column !== "tenant_id")
@@ -66,7 +83,7 @@ export function tenantData(tenantId: string) {
 
     insert(into: TenantTable, row: Fields) {
       const statement = insertion(into, row)
-      return driver.run(statement.text, statement.params)
+      return written(() => driver.run(statement.text, statement.params))
     },
 
     /** Inserts a row, or replaces the other columns of this tenant's row with the same key. */
@@ -74,21 +91,22 @@ export function tenantData(tenantId: string) {
       const statement = insertion(into, row)
       const conflict = ["tenant_id", ...keys.map(name)]
       const updates = statement.columns.filter((column) => !conflict.includes(column)).map((column) => `${column} = excluded.${column}`)
-      return driver.run(`${statement.text} ON CONFLICT (${conflict.join(",")}) DO UPDATE SET ${updates.join(",")}`, statement.params)
+      return written(() => driver.run(`${statement.text} ON CONFLICT (${conflict.join(",")}) DO UPDATE SET ${updates.join(",")}`, statement.params))
     },
 
     update(target: TenantTable, where: Fields, changes: Fields) {
       const columns = Object.keys(changes).filter((column) => column !== "tenant_id")
       const match = filter(where)
-      return driver.run(`UPDATE ${table(target)} SET ${columns.map((column) => `${name(column)} = ?`).join(", ")} WHERE ${match.text}`, [...columns.map((column) => changes[column]!), ...match.params])
+      return written(() => driver.run(`UPDATE ${table(target)} SET ${columns.map((column) => `${name(column)} = ?`).join(", ")} WHERE ${match.text}`, [...columns.map((column) => changes[column]!), ...match.params]))
     },
 
     remove(from: TenantTable, where: Fields = {}) {
       const match = filter(where)
-      return driver.run(`DELETE FROM ${table(from)} WHERE ${match.text}`, match.params)
+      return written(() => driver.run(`DELETE FROM ${table(from)} WHERE ${match.text}`, match.params))
     },
 
-    transaction: <T>(work: () => Promise<T>) => driver.transaction(work),
+    // Counted again when it ends, so nothing worked out from a half-written state is kept.
+    transaction: <T>(work: () => Promise<T>) => written(() => driver.transaction(work)),
   }
 }
 
