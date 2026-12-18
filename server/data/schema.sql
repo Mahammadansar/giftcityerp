@@ -295,6 +295,10 @@ CREATE TABLE IF NOT EXISTS stock_items (
   damaged INTEGER NOT NULL CHECK (damaged >= 0),
   reorder_level INTEGER NOT NULL CHECK (reorder_level >= 0),
   purchase_price_fils BIGINT NOT NULL CHECK (purchase_price_fils >= 0),
+  -- A reference price for the material. NULL means none is set. Orders use the product's price, not this.
+  selling_price_fils BIGINT CHECK (selling_price_fils >= 0),
+  -- 1 while on_hand is an estimate. A stock count clears it.
+  on_hand_estimated INTEGER NOT NULL DEFAULT 0 CHECK (on_hand_estimated IN (0,1)),
   supplier_id TEXT,
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, sku),
