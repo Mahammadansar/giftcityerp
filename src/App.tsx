@@ -14,6 +14,7 @@ import { Payments } from "./pages/office/Payments.tsx"
 import { Stock } from "./pages/office/Stock.tsx"
 import { PortalOrder } from "./pages/portal/Order.tsx"
 import { Deliveries } from "./pages/production/Deliveries.tsx"
+import { RequiredMaterials } from "./pages/production/RequiredMaterials.tsx"
 import { WorkOrder } from "./pages/production/WorkOrder.tsx"
 import { useDesk } from "./store.tsx"
 
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/production" element={<ProductionIndex />} />
         <Route path="/production/orders" element={<Orders base="/production" />} />
         <Route path="/production/orders/:id" element={<WorkOrder />} />
+        <Route path="/production/materials" element={<RequiredMaterials />} />
         <Route path="/production/deliveries" element={<Deliveries />} />
         <Route path="/portal" element={<Orders base="/portal" />} />
         <Route path="/portal/orders/:id" element={<PortalOrder />} />

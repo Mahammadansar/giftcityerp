@@ -1,0 +1,177 @@
+// What the open orders need of each material, against what is on the shelf. Read only, and it never
+// shows a price. The server works out every number; this page only lists them.
+import { Fragment, useEffect, useRef, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
+import { formatDate, STAGES } from "../../domain.ts"
+import { orderPath } from "../../shared/navigation.ts"
+import type { RequiredMaterial, RequiredMaterialsView, UnplannedLine } from "../../shared/api.ts"
+import { useCompany, useUser } from "../../store.tsx"
+import { useResource } from "../../useResource.ts"
+import { Chip, Field, PagePending, Pill } from "../../components/ui.tsx"
+
+/** Open orders only, so a delivered order is not offered. */
+const OPEN_STAGES = STAGES.filter((stage) => stage !== "delivered")
+const KEYS = ["q", "stage", "from", "to", "short"] as const
+
+export function RequiredMaterials() {
+  const { user } = useUser()
+  const { company } = useCompany()
+  const [params, setParams] = useSearchParams()
+  const q = params.get("q") ?? ""
+  const stage = OPEN_STAGES.find((key) => key === params.get("stage"))
+  const from = params.get("from") ?? ""
+  const to = params.get("to") ?? ""
+  const shortOnly = params.get("short") === "1"
+  const filtered = Boolean(q || stage || from || to || shortOnly)
+
+  const query = new URLSearchParams()
+  if (q) query.set("q", q)
+  if (stage) query.set("stage", stage)
+  if (from) query.set("from", from)
+  if (to) query.set("to", to)
+  if (shortOnly) query.set("short", "1")
+  const { data, loadError, reload } = useResource<RequiredMaterialsView>(`/required-materials${query.size ? `?${query}` : ""}`)
+  // Keep the last answer on screen while a changed filter loads, so the page does not blink.
+  const last = useRef<RequiredMaterialsView | undefined>(undefined)
+  if (data) last.current = data
+  const view = data ?? last.current
+
+  function setFilter(key: (typeof KEYS)[number], value: string | undefined) {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+
+  // Typing waits a moment before asking the server.
+  const [text, setText] = useState(q)
+  useEffect(() => setText(q), [q])
+  useEffect(() => {
+    if (text === q) return
+    const timer = window.setTimeout(() => setFilter("q", text.trim() || undefined), 300)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text])
+
+  const [open, setOpen] = useState<string[]>([])
+  const toggle = (id: string) => setOpen((now) => (now.includes(id) ? now.filter((entry) => entry !== id) : [...now, id]))
+  const orderLink = (id: string) => {
+    const path = orderPath(user, id)
+    return path ? <Link to={path}>{id}</Link> : <span>{id}</span>
+  }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1>Required materials</h1>
+          <p className="sub">{view ? `${view.orders} open ${view.orders === 1 ? "order" : "orders"} · ${view.materials.length} ${view.materials.length === 1 ? "material" : "materials"}` : " "}</p>
+        </div>
+      </header>
+
+      <div className="toolbar">
+        <input type="search" className="search" placeholder="Search by order number" aria-label="Search orders" value={text} onChange={(event) => setText(event.target.value)} />
+        <div className="chips" role="group" aria-label="Stage">
+          <Chip on={!stage} onClick={() => setFilter("stage", undefined)}>All stages</Chip>
+          {OPEN_STAGES.map((key) => (
+            <Chip key={key} on={stage === key} onClick={() => setFilter("stage", stage === key ? undefined : key)}>{company.stages[key].label}</Chip>
+          ))}
+        </div>
+        <div className="filter-fields">
+          <Field label="Delivery from"><input type="date" value={from} max={to || undefined} onChange={(event) => setFilter("from", event.target.value)} /></Field>
+          <Field label="Delivery to"><input type="date" value={to} min={from || undefined} onChange={(event) => setFilter("to", event.target.value)} /></Field>
+        </div>
+        <div className="chips" role="group" aria-label="Shortage">
+          <Chip on={shortOnly} tone="bad" onClick={() => setFilter("short", shortOnly ? undefined : "1")}>Short only</Chip>
+          {filtered ? <button type="button" className="link" onClick={() => setParams({}, { replace: true })}>Clear filters</button> : null}
+        </div>
+      </div>
+
+      {view && loadError ? <p className="banner" role="alert">{loadError} Showing the last saved list.</p> : null}
+
+      {!view ? <PagePending error={loadError} retry={reload} /> : (
+        <>
+          {view.unplanned.length ? <Unplanned lines={view.unplanned} orderLink={orderLink} stageLabel={(key) => company.stages[key].label} /> : null}
+          {!view.materials.length ? (
+            <div className="card state">
+              <strong>{filtered ? "No material matches these filters." : "No open order needs a material."}</strong>
+              {filtered ? <button type="button" className="btn" onClick={() => setParams({}, { replace: true })}>Clear filters</button> : null}
+            </div>
+          ) : (
+            <div className="table-wrap card">
+              <table className="table cards-on-phone">
+                <thead>
+                  <tr>{["Material", "Required", "On hand", "Reserved", "Available", "Short by", ""].map((head) => <th key={head}>{head || <span className="sr-only">Orders</span>}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {view.materials.map((row) => (
+                    <Row key={row.id} row={row} open={open.includes(row.id)} toggle={() => toggle(row.id)} orderLink={orderLink} stageLabel={(key) => company.stages[key].label} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="muted">Required counts only the orders shown. Short by is what those orders need beyond what is on hand. Reserved and available count every open order.</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+const Cell = ({ label, children }: { label: string; children: React.ReactNode }) => <td data-label={label}><div>{children}</div></td>
+
+function Row({ row, open, toggle, orderLink, stageLabel }: { row: RequiredMaterial; open: boolean; toggle: () => void; orderLink: (id: string) => React.ReactNode; stageLabel: (stage: RequiredMaterial["needs"][number]["stage"]) => string }) {
+  return (
+    <Fragment>
+      <tr>
+        <Cell label=""><strong>{row.name}</strong><div className="muted">{row.sku}</div></Cell>
+        <Cell label="Required">{row.required} {row.unit}</Cell>
+        <Cell label="On hand">{row.onHand} {row.unit}{row.onHandEstimated ? <div><Pill tone="warn">Estimate</Pill></div> : null}</Cell>
+        <Cell label="Reserved">{row.reserved}</Cell>
+        <Cell label="Available">{row.available < 0 ? <Pill tone="bad">{row.available}</Pill> : row.available}</Cell>
+        <Cell label="Short by">
+          {row.short > 0 ? <Pill tone="bad">{row.short} {row.unit}{row.onHandEstimated ? " (estimated stock)" : ""}</Pill> : "—"}
+        </Cell>
+        <td data-label="">
+          <button type="button" className="btn small" aria-expanded={open} onClick={toggle}>
+            {open ? "Hide orders" : `Orders (${new Set(row.needs.map((line) => line.orderId)).size})`}
+          </button>
+        </td>
+      </tr>
+      {open ? (
+        <tr>
+          <td data-label="" colSpan={7}>
+            <ul className="mini-lines">
+              {row.needs.map((line) => (
+                <li key={line.itemId}>
+                  {orderLink(line.orderId)} · {line.line} · {line.ordered} ordered, needs {line.need} {row.unit} · {stageLabel(line.stage)} · due {formatDate(line.deliveryDate)}
+                </li>
+              ))}
+            </ul>
+          </td>
+        </tr>
+      ) : null}
+    </Fragment>
+  )
+}
+
+const WHY: Record<UnplannedLine["reason"], string> = {
+  typed: "typed over the product, so it has no bill of materials",
+  no_bill: "the product has no bill of materials",
+}
+
+function Unplanned({ lines, orderLink, stageLabel }: { lines: UnplannedLine[]; orderLink: (id: string) => React.ReactNode; stageLabel: (stage: UnplannedLine["stage"]) => string }) {
+  return (
+    <section className="card stack" aria-labelledby="unplanned-title">
+      <h2 id="unplanned-title">Lines with no materials counted</h2>
+      <p className="muted">These order lines reserve nothing, so they are not in the numbers below. Check what they need by hand.</p>
+      <ul className="mini-lines">
+        {lines.map((line) => (
+          <li key={line.itemId}>
+            {orderLink(line.orderId)} · <strong>{line.line}</strong> · {line.ordered} ordered · {stageLabel(line.stage)} · due {formatDate(line.deliveryDate)} <Pill tone="warn">{WHY[line.reason]}</Pill>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
