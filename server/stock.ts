@@ -87,7 +87,7 @@ const needsCost = requirePermission("cost.view", "Raising a purchase needs permi
 // ---- materials ----
 
 function readMaterial(body: unknown, isNew: boolean) {
-  const input = object(body, "The material", ["sku", "name", "unit", "reorderLevel", "supplierId", "purchasePrice", ...(isNew ? ["openingCount"] : [])])
+  const input = object(body, "The material", ["sku", "name", "unit", "reorderLevel", "supplierId", "purchasePrice", "sellingPrice", ...(isNew ? ["openingCount"] : [])])
   return {
     sku: required(input.sku, "Code", 40),
     name: required(input.name, "Name", 200),
@@ -95,6 +95,7 @@ function readMaterial(body: unknown, isNew: boolean) {
     reorderLevel: count(input.reorderLevel ?? 0, "Reorder level"),
     supplierId: text(input.supplierId ?? "", "Supplier", 100),
     purchasePrice: optional(input.purchasePrice, (value) => money(value, "Buying price")),
+    sellingPrice: input.sellingPrice === null ? null : optional(input.sellingPrice, (value) => money(value, "Selling price")),
     openingCount: optional(input.openingCount, (value) => count(value, "Opening count")),
   }
 }

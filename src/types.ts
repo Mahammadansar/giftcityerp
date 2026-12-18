@@ -213,6 +213,8 @@ export interface StockItem {
   damaged: number
   reorderLevel: number
   purchasePrice: number
+  /** A reference price for the material. Null when none is set. Orders use the product's price, not this. */
+  sellingPrice: number | null
   supplierId: string
 }
 

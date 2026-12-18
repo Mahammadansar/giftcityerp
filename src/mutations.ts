@@ -836,6 +836,8 @@ export interface MaterialInput {
   supplierId: string
   /** Kept as it was when the person may not see costs. */
   purchasePrice?: number
+  /** Left as it was when the person may not see prices. Null clears it. */
+  sellingPrice?: number | null
   /** Only for a new material. Later changes are made by counting. */
   openingCount?: number
 }
@@ -880,10 +882,12 @@ export function saveMaterial(db: Db, user: User, input: MaterialInput, id?: stri
   if (input.supplierId && !db.suppliers.some((supplier) => supplier.id === input.supplierId)) return { error: "Choose a supplier from the list." }
   const price = can(user, "cost.view") && input.purchasePrice !== undefined ? input.purchasePrice : (current?.purchasePrice ?? 0)
   if (!Number.isFinite(price) || price < 0) return { error: "Enter the buying price." }
+  const selling = can(user, "prices.view") && input.sellingPrice !== undefined ? input.sellingPrice : (current?.sellingPrice ?? null)
+  if (selling !== null && (!Number.isFinite(selling) || selling < 0)) return { error: "Enter the selling price, or leave it empty." }
   const opening = current ? 0 : (input.openingCount ?? 0)
   if (!Number.isInteger(opening) || opening < 0) return { error: "The opening count must be a whole number." }
   const item: StockItem = {
-    id: current?.id ?? uid("stk"), sku, name, unit, reorderLevel: input.reorderLevel, supplierId: input.supplierId, purchasePrice: price,
+    id: current?.id ?? uid("stk"), sku, name, unit, reorderLevel: input.reorderLevel, supplierId: input.supplierId, purchasePrice: price, sellingPrice: selling,
     onHand: current?.onHand ?? opening, damaged: current?.damaged ?? 0,
   }
   const stocks = current ? db.stocks.map((row) => (row.id === item.id ? item : row)) : [...db.stocks, item]

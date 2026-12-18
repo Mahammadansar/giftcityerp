@@ -302,7 +302,18 @@ export interface AuditEntry {
   newValue: string
 }
 
-export type StockRow = Omit<StockItem, "purchasePrice"> & { reserved: number; supplier: string; purchasePrice?: number }
+/**
+ * purchasePrice needs cost.view. sellingPrice needs prices.view. margin is selling minus buying price, with its
+ * percent of the selling price, and needs both. A margin is null while either price is missing.
+ */
+export type StockRow = Omit<StockItem, "purchasePrice" | "sellingPrice"> & {
+  reserved: number
+  supplier: string
+  purchasePrice?: number
+  sellingPrice?: number | null
+  margin?: number | null
+  marginPercent?: number | null
+}
 
 /** What a material is called, sent along wherever only its id is stored. */
 interface MaterialName {
