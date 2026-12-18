@@ -237,7 +237,7 @@ describe("the stock items template and who may import", () => {
   it("shows the buying price column only to someone who sees costs", async () => {
     const { readSheet } = await import("read-excel-file/universal")
     const store = (await asFile((await signInAs("store_manager")).get("/api/stock/import/template.xlsx")).expect(200)).body as Buffer
-    expect((await readSheet(store, 1))[0]).toEqual(STOCK)
+    expect((await readSheet(store, 1))[0]).toEqual([...STOCK, "Selling price"])
     const noCost = await personWith("Stock importer", { "office.access": "all", "stock.view": "all", "stock.edit": "all", "stock.import": "all" })
     const plain = (await asFile(noCost.get("/api/stock/import/template.xlsx")).expect(200)).body as Buffer
     expect((await readSheet(plain, 1))[0]).toEqual(STOCK.slice(0, 5))
@@ -321,6 +321,6 @@ describe("importing stock items", () => {
     const exported = (await asFile(store.get("/api/stock/export.xlsx")).expect(200)).body as Buffer
     const view = await preview(store, "stock", exported)
     expect(view.counts).toEqual({ new: 0, update: 0, unchanged: (await readUpload(exported)).rows.length, error: 0 })
-    expect(view.ignored).toEqual(["On hand", "Reserved", "Damaged"])
+    expect(view.ignored).toEqual(["On hand", "Estimate", "Reserved", "Damaged"])
   })
 })
