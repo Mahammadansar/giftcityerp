@@ -97,10 +97,10 @@ function SaveDrawer({ title, label, method = "POST", path, body, saved, onClose,
 const amount = (value: string) => (value.trim() === "" ? undefined : Number(value))
 const address = (value: string) => encodeURIComponent(value)
 
-function Table({ heads, children }: { heads: (string | false)[]; children: ReactNode }) {
+function Table({ heads, children, cards }: { heads: (string | false)[]; children: ReactNode; cards?: boolean }) {
   return (
     <div className="table-wrap card">
-      <table className="table">
+      <table className={cards ? "table cards-on-phone" : "table"}>
         <thead>
           <tr>{heads.filter((head) => head !== false).map((head) => <th key={head}>{head || <span className="sr-only">Actions</span>}</th>)}</tr>
         </thead>
@@ -109,6 +109,9 @@ function Table({ heads, children }: { heads: (string | false)[]; children: React
     </div>
   )
 }
+
+/** One cell. On a phone the table becomes one card per row, and the label heads each value. */
+const Cell = ({ label, children }: { label: string; children: ReactNode }) => <td data-label={label}><div>{children}</div></td>
 
 const Nothing = ({ children }: { children: ReactNode }) => <div className="card state"><strong>{children}</strong></div>
 
@@ -125,6 +128,7 @@ function Materials({ data, saved }: TabProps) {
   const materials = data.materials ?? []
   const edits = can(user, "stock.edit")
   const cost = can(user, "cost.view")
+  const prices = can(user, "prices.view")
   const target = panel && panel.kind !== "add" ? materials.find((row) => row.id === panel.id) : undefined
   const close = () => setPanel(null)
   const props = { data, saved, onClose: close }
@@ -133,21 +137,23 @@ function Materials({ data, saved }: TabProps) {
     <section className="stack">
       {edits ? <div><button type="button" className="btn primary" onClick={() => setPanel({ kind: "add" })}>Add material</button></div> : null}
       {!materials.length ? <Nothing>No materials have been recorded yet.</Nothing> : (
-        <Table heads={["Material", "On hand", "Reserved", "Available", "Damaged", "Reorder at", "Supplier", cost && "Buying price", edits && ""]}>
+        <Table cards heads={["Material", "On hand", "Reserved", "Available", "Damaged", "Reorder at", "Supplier", cost && "Buying price", prices && "Selling price", cost && prices && "Margin", edits && ""]}>
           {materials.map((row) => {
             const free = row.onHand - row.reserved
             return (
               <tr key={row.id}>
-                <td><strong>{row.name}</strong><div className="muted">{row.sku}</div></td>
-                <td>{row.onHand} {row.unit}{row.onHand < 0 ? <div><Pill tone="bad">Count needed</Pill></div> : null}</td>
-                <td>{row.reserved}</td>
-                <td>{free < 0 ? <Pill tone="bad">{free}</Pill> : free}</td>
-                <td>{row.damaged}</td>
-                <td>{row.onHand <= row.reorderLevel ? <Pill tone="warn">{row.reorderLevel}</Pill> : row.reorderLevel}</td>
-                <td>{row.supplier || "—"}</td>
-                {cost ? <td>{row.purchasePrice === undefined ? "—" : cash(row.purchasePrice)}</td> : null}
+                <Cell label=""><strong>{row.name}</strong><div className="muted">{row.sku}</div></Cell>
+                <Cell label="On hand">{row.onHand} {row.unit}{row.onHand < 0 ? <div><Pill tone="bad">Count needed</Pill></div> : null}</Cell>
+                <Cell label="Reserved">{row.reserved}</Cell>
+                <Cell label="Available">{free < 0 ? <Pill tone="bad">{free}</Pill> : free}</Cell>
+                <Cell label="Damaged">{row.damaged}</Cell>
+                <Cell label="Reorder at">{row.onHand <= row.reorderLevel ? <Pill tone="warn">{row.reorderLevel}</Pill> : row.reorderLevel}</Cell>
+                <Cell label="Supplier">{row.supplier || "—"}</Cell>
+                {cost ? <Cell label="Buying price">{row.purchasePrice === undefined ? "—" : cash(row.purchasePrice)}</Cell> : null}
+                {prices ? <Cell label="Selling price">{row.sellingPrice == null ? "—" : cash(row.sellingPrice)}</Cell> : null}
+                {cost && prices ? <Cell label="Margin">{row.margin == null ? "—" : <><span>{cash(row.margin)}{row.marginPercent == null ? "" : ` · ${row.marginPercent}%`}</span>{row.margin < 0 ? <div><Pill tone="warn">Below cost</Pill></div> : null}</>}</Cell> : null}
                 {edits ? (
-                  <td>
+                  <td data-label="">
                     <div className="row-actions nowrap">
                       <button type="button" className="btn small" onClick={() => setPanel({ kind: "edit", id: row.id })}>Edit</button>
                       <button type="button" className="btn small" onClick={() => setPanel({ kind: "count", id: row.id })}>Count</button>
@@ -185,13 +191,16 @@ type PanelProps = TabProps & { onClose: () => void }
 
 function MaterialForm({ data, saved, onClose, material }: PanelProps & { material?: StockRow }) {
   const { user, company } = useUser()
+  const { cash } = useCompany()
   const [sku, setSku] = useState(material?.sku ?? "")
   const [name, setName] = useState(material?.name ?? "")
   const [unit, setUnit] = useState(material?.unit ?? "pcs")
   const [reorder, setReorder] = useState(String(material?.reorderLevel ?? 0))
   const [supplierId, setSupplierId] = useState(material?.supplierId ?? "")
   const [price, setPrice] = useState(String(material?.purchasePrice ?? ""))
+  const [selling, setSelling] = useState(String(material?.sellingPrice ?? ""))
   const [opening, setOpening] = useState("0")
+  const usedIn = material ? data.products.filter((product) => product.materials.some((row) => row.stockId === material.id)) : []
   return (
     <SaveDrawer
       title={material ? "Edit material" : "Add material"}
@@ -202,6 +211,8 @@ function MaterialForm({ data, saved, onClose, material }: PanelProps & { materia
         sku, name, unit, supplierId,
         reorderLevel: Number(reorder),
         purchasePrice: can(user, "cost.view") ? amount(price) : undefined,
+        // Empty clears it.
+        sellingPrice: can(user, "prices.view") ? (selling.trim() === "" ? null : Number(selling)) : undefined,
         openingCount: material ? undefined : Number(opening),
       })}
       saved={saved}
@@ -223,6 +234,13 @@ function MaterialForm({ data, saved, onClose, material }: PanelProps & { materia
         </select>
       </Field>
       {can(user, "cost.view") ? <Field label={`Buying price (${company.currency})`}><input type="number" min={0} step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} /></Field> : null}
+      {can(user, "prices.view") ? (
+        <>
+          <Field label={`Selling price (${company.currency})`}><input type="number" min={0} step="0.01" value={selling} onChange={(event) => setSelling(event.target.value)} /></Field>
+          <p className="muted">A reference price for this material. Orders and quotations use the order price of the product.</p>
+          {usedIn.length ? <p className="muted">Used in: {usedIn.map((product) => (product.unitPrice === undefined ? product.name : `${product.name} (order price ${cash(product.unitPrice)})`)).join(", ")}.</p> : null}
+        </>
+      ) : null}
     </SaveDrawer>
   )
 }
@@ -300,7 +318,7 @@ function Bills({ data, saved }: TabProps) {
           ? <div><button type="button" className="btn primary" onClick={() => setPanel({ kind: "new-product" })}>Add product</button></div>
           : <p className="muted">Only someone who manages company settings can change products.</p>}
         {!data.products.length ? <Nothing>No products yet.</Nothing> : (
-          <Table heads={["Product", "Category", "Technique", "Usual quantity", prices && "Price", cost && "Cost", manages && ""]}>
+          <Table heads={["Product", "Category", "Technique", "Usual quantity", prices && "Order price", cost && "Cost", manages && ""]}>
             {data.products.map((product) => (
               <tr key={product.id}>
                 <td><strong>{product.name}</strong></td>
@@ -352,7 +370,7 @@ function ProductForm({ saved, onClose, product }: PanelProps & { product?: Produ
       </div>
       <Field label="Usual quantity on a new order line"><input type="number" min={1} step={1} value={qty} onChange={(event) => setQty(event.target.value)} /></Field>
       <div className="fields two">
-        {can(user, "prices.view") ? <Field label={`Selling price (${company.currency})`}><input type="number" min={0} step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} /></Field> : null}
+        {can(user, "prices.view") ? <Field label={`Order price (${company.currency})`}><input type="number" min={0} step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} /></Field> : null}
         {can(user, "cost.view") ? <Field label={`Unit cost (${company.currency})`}><input type="number" min={0} step="0.01" value={cost} onChange={(event) => setCost(event.target.value)} /></Field> : null}
       </div>
       {product ? <p className="muted">Orders already opened keep the name and prices they were opened with.</p> : null}
