@@ -21,11 +21,14 @@ const QUOTATIONS = "/office/quotations"
 const PAYMENTS = "/office/payments"
 const STOCK = "/office/stock"
 const ACCESS = "/office/access"
+const DASHBOARD = "/dashboard"
 const MATERIALS = "/production/materials"
 export const PROFILE = "/profile"
 
 /** The pages that can appear in a menu, in the order they are listed. */
 const SCREENS: Screen[] = [
+  // First in the menu, but nobody lands on it unless it is all their role gives them: see landingFor.
+  { path: DASHBOARD, label: "Dashboard", allowed: (user) => can(user, "dashboard.view") },
   { path: ORDERS, label: "Orders", allowed: (user) => office(user) && can(user, "orders.view") },
   { path: CUSTOMERS, label: "Customers", allowed: (user) => office(user) && can(user, "customers.view") },
   { path: QUOTATIONS, label: "Quotations", allowed: (user) => office(user) && can(user, "quotations.view") && can(user, "prices.view") },

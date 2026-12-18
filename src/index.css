@@ -419,3 +419,37 @@ a.chip { text-decoration: none; }
   .filters .search { width: 100%; }
   .save-bar .row-actions { margin-left: 0; }
 }
+
+/* The dashboard */
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.dash-tile { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.dash-tile span { color: var(--muted); font-size: 13px; }
+.dash-tile strong { font-family: var(--serif); font-size: 26px; font-weight: 520; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.dash-tile.bad strong { color: var(--bad); }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.chart { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.chart figcaption { display: flex; flex-direction: column; gap: 4px; }
+.chart .chips { margin-left: 4px; }
+.chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-svg .axis { stroke: var(--line); stroke-width: 1; }
+.chart-svg .col { fill: var(--forest); }
+.chart-svg .col-last { fill: var(--gold); }
+.chart-svg .area { fill: color-mix(in srgb, var(--forest) 12%, transparent); }
+.chart-svg .trace { fill: none; stroke: var(--forest); stroke-width: 2; stroke-linejoin: round; }
+.chart-svg .dot { fill: var(--forest); }
+.chart-value { font-size: 9px; fill: var(--ink); font-weight: 600; }
+.chart-label { font-size: 9px; fill: var(--muted); }
+.hbars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hbar-head { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.hbar-head span { min-width: 0; overflow-wrap: anywhere; }
+.hbar-head strong { white-space: nowrap; }
+.hbar-track { display: block; width: 100%; height: 8px; margin-top: 4px; }
+.hbar-back { fill: #efe7da; }
+.hbar-fill { fill: var(--forest); }
+.big-rate { margin: 4px 0 !important; }
+.big-rate strong { font-family: var(--serif); font-size: 38px; font-weight: 520; }
+@media (max-width: 560px) {
+  .dash-tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dash-tile { padding: 10px 12px; }
+  .dash-tile strong { font-size: 20px; }
+}

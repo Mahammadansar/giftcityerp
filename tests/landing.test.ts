@@ -25,18 +25,19 @@ const QUOTATIONS = "/office/quotations"
 const PAYMENTS = "/office/payments"
 const STOCK = "/office/stock"
 const ACCESS = "/office/access"
+const DASHBOARD = "/dashboard"
 const FLOOR = "/production/orders"
 const VANS = "/production/deliveries"
 const MATERIALS = "/production/materials"
 const PORTAL = "/portal"
-const SCREENS = [ORDERS, CUSTOMERS, QUOTATIONS, PAYMENTS, STOCK, FLOOR, MATERIALS, VANS, ACCESS, PORTAL]
+const SCREENS = [DASHBOARD, ORDERS, CUSTOMERS, QUOTATIONS, PAYMENTS, STOCK, FLOOR, MATERIALS, VANS, ACCESS, PORTAL]
 // Pages that no longer exist for anyone.
 const REMOVED = ["/home", "/overview", "/office/expenses", "/office/tasks", "/office/reports", "/office/alerts"]
 
 /** What each of the eleven roles gets: the page it lands on, then its menu. */
 const EXPECTED: Record<string, { landing: string; menu: [string, string][] }> = {
-  ceo: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
-  admin: { landing: ACCESS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  ceo: { landing: ORDERS, menu: [[DASHBOARD, "Dashboard"], [ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  admin: { landing: ACCESS, menu: [[DASHBOARD, "Dashboard"], [ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
   sales_manager: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"]] },
   sales_executive: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"]] },
   accountant: { landing: PAYMENTS, menu: [[ORDERS, "Orders"], [PAYMENTS, "Payments"], [STOCK, "Stock"]] },

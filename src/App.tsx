@@ -4,6 +4,7 @@ import { Shell } from "./components/Shell.tsx"
 import { canOpen, landingFor } from "./shared/navigation.ts"
 import { Login } from "./pages/Login.tsx"
 import { NoAccess } from "./pages/NoAccess.tsx"
+import { Dashboard } from "./pages/Dashboard.tsx"
 import { Profile } from "./pages/Profile.tsx"
 import { Access } from "./pages/office/Access.tsx"
 import { CustomerPage, Customers } from "./pages/office/Customers.tsx"
@@ -34,6 +35,7 @@ export default function App() {
       <Route path="/login" element={user ? <Navigate to={landingFor(user)} replace /> : <Login />} />
       {/* The shell checks the permission for every page inside it. */}
       <Route element={user ? <Shell /> : <Navigate to="/login" replace />}>
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/office" element={<Navigate to="/office/orders" replace />} />
         <Route path="/office/orders" element={<Orders base="/office" />} />
         <Route path="/office/orders/:id" element={<OrderDetail />} />
