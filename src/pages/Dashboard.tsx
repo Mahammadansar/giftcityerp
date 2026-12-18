@@ -20,14 +20,24 @@ const FUNNEL: Record<NonNullable<DashboardView["quotations"]>["funnel"][number][
   expired: "Expired",
 }
 
+/** How often the figures are asked for again. The server keeps its answer for 10 seconds, so this is cheap. */
+const REFRESH_MS = 30_000
+
 export function Dashboard() {
-  const { data, loadError, reload } = useResource<DashboardView>("/dashboard")
+  const { company } = useCompany()
+  const [paused, setPaused] = useState(false)
+  const { data, loadError, reload } = useResource<DashboardView>("/dashboard", { every: REFRESH_MS, paused, pauseWhenHidden: true })
+  const updated = data ? new Date(data.generatedAt).toLocaleTimeString("en-GB", { timeZone: company.timezone || undefined, hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <h1>Dashboard</h1>
-          <p className="sub">Live figures from the company's records.</p>
+          <p className="sub">{paused ? "Paused. The figures are not refreshing." : "Live figures from the company's records, refreshed every 30 seconds."}</p>
+        </div>
+        <div className="row-actions">
+          {data ? <span className="muted" role="status">Updated at {updated}</span> : null}
+          <button type="button" className="btn" aria-pressed={paused} onClick={() => setPaused((now) => !now)}>{paused ? "Resume updates" : "Pause updates"}</button>
         </div>
       </header>
       {data && loadError ? <p className="banner" role="alert">{loadError} Showing the last numbers.</p> : null}
