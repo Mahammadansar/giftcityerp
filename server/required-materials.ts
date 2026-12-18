@@ -20,15 +20,24 @@ export interface MaterialFilters {
 
 export function requiredMaterials(db: Db, user: User, filters: MaterialFilters): RequiredMaterialsView {
   const needle = filters.q.trim().toLowerCase()
-  const orders = scopeOrders(db, user).filter(
+  const open = scopeOrders(db, user).filter(isOpen)
+  const orders = open.filter(
     (order) =>
-      isOpen(order) &&
       (!needle || order.id.toLowerCase().includes(needle)) &&
       (!filters.stage || order.stage === filters.stage) &&
       (!filters.from || order.deliveryDate >= filters.from) &&
       (!filters.to || order.deliveryDate <= filters.to),
   )
   const products = new Map(db.products.map((product) => [product.id, product]))
+  // The shortage is measured against every open order, whatever the filters leave on the page.
+  const wanted = new Map<string, number>()
+  for (const order of open) {
+    for (const item of order.items) {
+      for (const material of (item.productId ? products.get(item.productId)?.materials : undefined) ?? []) {
+        wanted.set(material.stockId, (wanted.get(material.stockId) ?? 0) + item.qty * material.qty)
+      }
+    }
+  }
   const needs = new Map<string, MaterialNeed[]>()
   const unplanned: UnplannedLine[] = []
   for (const order of orders) {
@@ -54,7 +63,7 @@ export function requiredMaterials(db: Db, user: User, filters: MaterialFilters):
       return {
         id: stock.id, sku: stock.sku, name: stock.name, unit: stock.unit, required,
         onHand: stock.onHand, onHandEstimated: stock.onHandEstimated, reserved: held, available: stock.onHand - held,
-        short: Math.max(0, required - stock.onHand),
+        short: Math.max(0, (wanted.get(stock.id) ?? 0) - stock.onHand),
         needs: lines,
       }
     })

@@ -101,7 +101,7 @@ export function RequiredMaterials() {
             <div className="table-wrap card">
               <table className="table cards-on-phone">
                 <thead>
-                  <tr>{["Material", "Required", "On hand", "Reserved", "Available", "Short by", ""].map((head) => <th key={head}>{head || <span className="sr-only">Orders</span>}</th>)}</tr>
+                  <tr>{["Material", "Required", "On hand", "Reserved", "Available", "Short by (all open orders)", ""].map((head) => <th key={head}>{head || <span className="sr-only">Orders</span>}</th>)}</tr>
                 </thead>
                 <tbody>
                   {view.materials.map((row) => (
@@ -111,7 +111,7 @@ export function RequiredMaterials() {
               </table>
             </div>
           )}
-          <p className="muted">Required counts only the orders shown. Short by is what those orders need beyond what is on hand. Reserved and available count every open order.</p>
+          <p className="muted">Required counts only the orders shown. Reserved, available and short by count every open order, so they do not change with the filters.</p>
         </>
       )}
     </div>
@@ -129,7 +129,7 @@ function Row({ row, open, toggle, orderLink, stageLabel }: { row: RequiredMateri
         <Cell label="On hand">{row.onHand} {row.unit}{row.onHandEstimated ? <div><Pill tone="warn">Estimate</Pill></div> : null}</Cell>
         <Cell label="Reserved">{row.reserved}</Cell>
         <Cell label="Available">{row.available < 0 ? <Pill tone="bad">{row.available}</Pill> : row.available}</Cell>
-        <Cell label="Short by">
+        <Cell label="Short by (all open orders)">
           {row.short > 0 ? <Pill tone="bad">{row.short} {row.unit}{row.onHandEstimated ? " (estimated stock)" : ""}</Pill> : "—"}
         </Cell>
         <td data-label="">

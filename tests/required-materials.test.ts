@@ -130,11 +130,30 @@ describe("the filters", () => {
     expect(view.unplanned).toHaveLength(3)
   })
 
-  it("measures the shortfall only against the orders shown", async () => {
-    const mug = row(await get(manager), "stk-mug")
-    const one = mug.needs[0]!
-    const view = await get(manager, `?q=${one.orderId.slice(-5)}`)
-    expect(row(view, "stk-mug")).toMatchObject({ required: mug.needs.filter((line) => line.orderId === one.orderId).reduce((sum, line) => sum + line.need, 0), short: 0 })
+  it("measures the shortage against every open order, so a filter does not change it", async () => {
+    const all = row(await get(manager), "stk-mug")
+    expect(all).toMatchObject({ required: 950, onHand: 800, short: 150 })
+    // The mugs are needed by orders at three stages. Show only one of them.
+    const stages = new Set(all.needs.map((line) => line.stage))
+    expect(stages.size).toBe(3)
+    const [stage] = [...stages]
+    const filtered = row(await get(manager, `?stage=${stage}`), "stk-mug")
+    const shown = all.needs.filter((line) => line.stage === stage).reduce((sum, line) => sum + line.need, 0)
+    expect(filtered.required).toBe(shown)
+    expect(filtered.required).toBeLessThan(800)
+    // The orders shown alone would not run the shelf out, but the other open orders take the rest.
+    expect(filtered.short).toBe(150)
+    expect(filtered.short).toBe(all.short)
+    // The same holds for a search, a date range, and the Short only switch.
+    const one = all.needs[0]!
+    expect(row(await get(manager, `?q=${one.orderId.slice(-5)}`), "stk-mug").short).toBe(150)
+    expect(row(await get(manager, `?from=${one.deliveryDate}&to=${one.deliveryDate}`), "stk-mug").short).toBe(150)
+    expect(row(await get(manager, `?stage=${stage}&short=1`), "stk-mug").short).toBe(150)
+  })
+
+  it("shows every listed material with the same shortage as the unfiltered page", async () => {
+    const view = await get(manager, "?stage=design")
+    for (const material of view.materials) expect(material.short).toBe(row(await get(manager), material.id).short)
   })
 
   it("refuses a stage that does not exist, a bad date, and dates the wrong way round", async () => {

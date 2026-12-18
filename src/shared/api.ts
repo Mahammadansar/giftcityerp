@@ -426,7 +426,7 @@ export interface RequiredMaterial {
   /** Held for all open orders. */
   reserved: number
   available: number
-  /** How much the orders shown need beyond what is on hand. Zero when covered. */
+  /** How much all open orders together need beyond what is on hand, whatever the filters. Zero when covered. */
   short: number
   needs: MaterialNeed[]
 }
