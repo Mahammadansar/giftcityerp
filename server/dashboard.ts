@@ -1,7 +1,7 @@
 // The numbers on the dashboard, worked out here and nowhere else. Each part is built only when the
 // person's permissions allow it, so a part they may not see is missing from the answer and carries
 // no figure. Money is added up in whole hundredths.
-import { customerName, isOpen, isOverdue, orderMoney, pendingOf, personName, quoteState, STAGES, todayISO } from "../src/domain.ts"
+import { customerName, isOpen, isOverdue, orderMoney, personName, quoteState, STAGES, todayISO } from "../src/domain.ts"
 import { can, scopeOrders, scopePayments, scopeQuotes } from "../src/shared/permissions.ts"
 import type { DashboardView } from "../src/shared/api.ts"
 import type { Db, Order, User } from "../src/types.ts"
@@ -88,7 +88,16 @@ export function dashboardFor(db: Db, user: User, now = new Date()): DashboardVie
       byMethod: ranked(received.map((payment) => [payment.method as string, hundredths(payment.amount)])).map(([method, fils]) => ({ method, amount: money(fils) })),
     }
 
-    const owing = live.map((order) => ({ order, owed: hundredths(pendingOf(db, order)) })).filter((entry) => entry.owed > 0)
+    // What was received on each order, added up once. Asking for each order in turn would search every
+    // payment again for every order, and is slow when there are many. A voided payment counts for nothing.
+    const receivedOn = new Map<string, number>()
+    for (const payment of db.payments) {
+      if (!payment.voidedAt) receivedOn.set(payment.orderId, (receivedOn.get(payment.orderId) ?? 0) + hundredths(payment.amount))
+    }
+    // The same rule as pendingOf in the domain: the total less what was received, and never below nothing.
+    const owing = live
+      .map((order) => ({ order, owed: Math.max(0, hundredths(orderMoney(order).total) - (receivedOn.get(order.id) ?? 0)) }))
+      .filter((entry) => entry.owed > 0)
     const buckets = AGEING.map(() => ({ amount: 0, orders: 0 }))
     for (const { order, owed } of owing) {
       const age = dayNumber(today) - dayNumber(order.createdAt)

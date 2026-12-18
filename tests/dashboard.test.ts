@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest"
 import { dashboardFor } from "../server/dashboard.ts"
 import { seedDb } from "../src/data/seed.ts"
+import { pendingOf } from "../src/domain.ts"
 import { PERMISSION_KEYS, type PermissionKey } from "../src/shared/permissions.ts"
 import type { Db, Order, OrderStage, Payment, Quotation, StockItem, User } from "../src/types.ts"
 
@@ -171,5 +172,63 @@ describe("what each permission lets the answer carry", () => {
   it("carries no amount anywhere without prices.view", () => {
     const text = JSON.stringify(view([...ORDERS, "payments.view", "quotations.view", "stock.view"]))
     expect(text).not.toMatch(/amount|owed|value|collected|dues|sales/i)
+  })
+})
+
+describe("what is owed, worked out from the payments grouped by order", () => {
+  // The rule for one order, kept in the domain: the total, less what was received, never below nothing.
+  const byTheRule = (books: Db) => {
+    const owing = books.orders.filter((entry) => !entry.cancelledAt).map((entry) => ({ entry, fils: Math.round(pendingOf(books, entry) * 100) })).filter((row) => row.fils > 0)
+    return { owed: owing.reduce((sum, row) => sum + row.fils, 0) / 100, orders: owing.length }
+  }
+  const asked = (books: Db) => dashboardFor(books, person(), NOW).dues!
+
+  it("gives the same total and the same count of orders as the rule for one order, on the hand built company", () => {
+    const rule = byTheRule(db)
+    expect(rule).toEqual({ owed: 1300, orders: 3 })
+    expect(asked(db).owed).toBe(rule.owed)
+    expect(asked(db).ageing.reduce((sum, row) => sum + row.orders, 0)).toBe(rule.orders)
+    expect(asked(db).ageing.reduce((sum, row) => sum + row.amount, 0)).toBe(rule.owed)
+  })
+
+  // G: 1,000 with three payments and one voided.   H: paid 150 on 100, so nothing is owed.
+  // I: 3 x 33.33 = 99.99 with two payments of 33.33 and a voided one, so 33.33 is owed.
+  const more: Db = {
+    ...db,
+    orders: [
+      ...db.orders,
+      order("G", { customerId: "c-af", salespersonId: "u-sales", createdAt: "2026-12-12", deliveryDate: "2026-12-28", stage: "packing", items: [line(10, 100)] }),
+      order("H", { customerId: "c-af", salespersonId: "u-sales", createdAt: "2026-12-12", deliveryDate: "2026-12-28", stage: "packing", items: [line(1, 100)] }),
+      order("I", { customerId: "c-qe", salespersonId: "u-sales", createdAt: "2026-12-12", deliveryDate: "2026-12-28", stage: "packing", items: [line(3, 33.33)] }),
+    ],
+    payments: [
+      ...db.payments,
+      payment("g1", "G", 300, "2026-12-13", "Cash"),
+      payment("g2", "G", 250.5, "2026-12-14", "Card"),
+      payment("g3", "G", 100, "2026-12-15", "Cash", true),
+      payment("g4", "G", 199.99, "2026-12-16", "Cash"),
+      payment("h1", "H", 150, "2026-12-13", "Cash"),
+      payment("i1", "I", 33.33, "2026-12-13", "Cash"),
+      payment("i2", "I", 33.33, "2026-12-14", "Cash"),
+      payment("i3", "I", 33.33, "2026-12-15", "Cash", true),
+    ],
+  }
+
+  it("gives the same numbers as the rule for one order when several payments, a voided one, an overpayment and cents are in play", () => {
+    const rule = byTheRule(more)
+    // G owes 1,000 - 750.49 = 249.51.  H owes nothing.  I owes 33.33.  The earlier 1,300 is unchanged.
+    expect(rule.owed).toBe(1300 + 249.51 + 33.33)
+    expect(rule.orders).toBe(5)
+    const dues = asked(more)
+    expect(dues.owed).toBe(rule.owed)
+    expect(dues.ageing.reduce((sum, row) => sum + row.orders, 0)).toBe(rule.orders)
+    expect(dues.ageing.reduce((sum, row) => sum + row.amount, 0)).toBeCloseTo(rule.owed, 2)
+    expect(dues.whoOwesMost.find((row) => row.customerId === "c-af")).toMatchObject({ owed: 249.51 })
+    expect(dues.whoOwesMost.find((row) => row.customerId === "c-qe")).toMatchObject({ owed: 33.33 })
+  })
+
+  it("leaves a payment on a cancelled order out, as the rule does", () => {
+    const cancelled: Db = { ...more, payments: [...more.payments, payment("f1", "F", 50, "2026-12-13", "Cash")] }
+    expect(asked(cancelled).owed).toBe(byTheRule(cancelled).owed)
   })
 })
