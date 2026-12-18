@@ -117,7 +117,7 @@ const Nothing = ({ children }: { children: ReactNode }) => <div className="card 
 
 // ---- materials ----
 
-type MaterialPanel = { kind: "add" } | { kind: "edit" | "count" | "damage"; id: string } | null
+type MaterialPanel = { kind: "add" } | { kind: "edit" | "count" | "estimate" | "damage"; id: string } | null
 
 const MOVE_LABEL: Record<StockMove["kind"], string> = { in: "Received", damage: "Damaged", used: "Used", returned: "Returned", count: "Count" }
 
@@ -143,7 +143,7 @@ function Materials({ data, saved }: TabProps) {
             return (
               <tr key={row.id}>
                 <Cell label=""><strong>{row.name}</strong><div className="muted">{row.sku}</div></Cell>
-                <Cell label="On hand">{row.onHand} {row.unit}{row.onHand < 0 ? <div><Pill tone="bad">Count needed</Pill></div> : null}</Cell>
+                <Cell label="On hand">{row.onHand} {row.unit}{row.onHandEstimated ? <div><Pill tone="warn">Estimate</Pill></div> : null}{row.onHand < 0 ? <div><Pill tone="bad">Count needed</Pill></div> : null}</Cell>
                 <Cell label="Reserved">{row.reserved}</Cell>
                 <Cell label="Available">{free < 0 ? <Pill tone="bad">{free}</Pill> : free}</Cell>
                 <Cell label="Damaged">{row.damaged}</Cell>
@@ -157,6 +157,7 @@ function Materials({ data, saved }: TabProps) {
                     <div className="row-actions nowrap">
                       <button type="button" className="btn small" onClick={() => setPanel({ kind: "edit", id: row.id })}>Edit</button>
                       <button type="button" className="btn small" onClick={() => setPanel({ kind: "count", id: row.id })}>Count</button>
+                      <button type="button" className="btn small" onClick={() => setPanel({ kind: "estimate", id: row.id })}>Estimate</button>
                       <button type="button" className="btn small danger" onClick={() => setPanel({ kind: "damage", id: row.id })}>Damage</button>
                     </div>
                   </td>
@@ -182,6 +183,7 @@ function Materials({ data, saved }: TabProps) {
       {panel?.kind === "add" ? <MaterialForm {...props} /> : null}
       {target && panel?.kind === "edit" ? <MaterialForm {...props} material={target} /> : null}
       {target && panel?.kind === "count" ? <CountForm {...props} material={target} /> : null}
+      {target && panel?.kind === "estimate" ? <EstimateForm {...props} material={target} /> : null}
       {target && panel?.kind === "damage" ? <DamageForm {...props} material={target} /> : null}
     </section>
   )
@@ -200,6 +202,7 @@ function MaterialForm({ data, saved, onClose, material }: PanelProps & { materia
   const [price, setPrice] = useState(String(material?.purchasePrice ?? ""))
   const [selling, setSelling] = useState(String(material?.sellingPrice ?? ""))
   const [opening, setOpening] = useState("0")
+  const [estimate, setEstimate] = useState(false)
   const usedIn = material ? data.products.filter((product) => product.materials.some((row) => row.stockId === material.id)) : []
   return (
     <SaveDrawer
@@ -214,6 +217,7 @@ function MaterialForm({ data, saved, onClose, material }: PanelProps & { materia
         // Empty clears it.
         sellingPrice: can(user, "prices.view") ? (selling.trim() === "" ? null : Number(selling)) : undefined,
         openingCount: material ? undefined : Number(opening),
+        openingEstimate: material ? undefined : estimate,
       })}
       saved={saved}
       onClose={onClose}
@@ -227,6 +231,11 @@ function MaterialForm({ data, saved, onClose, material }: PanelProps & { materia
         <Field label="Reorder at"><input type="number" min={0} step={1} value={reorder} onChange={(event) => setReorder(event.target.value)} /></Field>
         {material ? null : <Field label="On the shelf now"><input type="number" min={0} step={1} value={opening} onChange={(event) => setOpening(event.target.value)} /></Field>}
       </div>
+      {material ? null : (
+        <label className="checks">
+          <span><input type="checkbox" checked={estimate} onChange={(event) => setEstimate(event.target.checked)} /> This quantity is an estimate. A stock count will confirm it.</span>
+        </label>
+      )}
       <Field label="Supplier">
         <select value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
           <option value="">No supplier</option>
@@ -252,8 +261,24 @@ function CountForm({ saved, onClose, material }: PanelProps & { material: StockR
   const [note, setNote] = useState("")
   return (
     <SaveDrawer title="Stock count" label="Save count" path={`/stock/materials/${address(material.id)}/count`} body={() => ({ counted: amount(counted), from, note })} saved={saved} onClose={onClose}>
-      <p><strong>{material.name}</strong>. The record says {from} {material.unit}.</p>
+      <p><strong>{material.name}</strong>. The record says {from} {material.unit}{material.onHandEstimated ? ", which is an estimate" : ""}.</p>
+      {material.onHandEstimated ? <p className="muted">Saving a count confirms the quantity and takes the Estimate mark off.</p> : null}
       <Field label="Counted on the shelf"><input type="number" min={0} step={1} value={counted} onChange={(event) => setCounted(event.target.value)} autoFocus /></Field>
+      <Field label="Note"><input value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+    </SaveDrawer>
+  )
+}
+
+function EstimateForm({ saved, onClose, material }: PanelProps & { material: StockRow }) {
+  // The record as it was when the estimate began. The server refuses if it has moved since.
+  const [from] = useState(material.onHand)
+  const [qty, setQty] = useState(String(material.onHand))
+  const [note, setNote] = useState("")
+  return (
+    <SaveDrawer title="Estimated quantity" label="Save estimate" path={`/stock/materials/${address(material.id)}/estimate`} body={() => ({ qty: amount(qty), from, note })} saved={saved} onClose={onClose}>
+      <p><strong>{material.name}</strong>. The record says {from} {material.unit}.</p>
+      <p className="muted">Use this when the exact quantity is not known. The item is marked Estimate until a stock count confirms it.</p>
+      <Field label="Estimated quantity"><input type="number" min={0} step={1} value={qty} onChange={(event) => setQty(event.target.value)} autoFocus /></Field>
       <Field label="Note"><input value={note} onChange={(event) => setNote(event.target.value)} /></Field>
     </SaveDrawer>
   )
