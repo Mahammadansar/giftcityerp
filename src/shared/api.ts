@@ -449,3 +449,58 @@ export interface RequiredMaterialsView {
   materials: RequiredMaterial[]
   unplanned: UnplannedLine[]
 }
+
+// ---- dashboard ----
+
+
+/** Each part is present only if the person's permissions allow it. A part that is left out carries no figure at all. */
+export interface DashboardView {
+  /** When the server worked these numbers out, as an instant. */
+  generatedAt: string
+  /** Today in the company's time zone. */
+  today: string
+  /** Needs orders.view. */
+  orders?: {
+    open: number
+    late: number
+    deliveredThisMonth: number
+    /** Open orders at each stage, every open stage listed. */
+    byStage: { stage: OrderStage; count: number }[]
+    /** Orders created in each of the last 12 months, cancelled orders left out. */
+    created: { month: string; count: number }[]
+    /** Delivered orders with a delivery date recorded, in the last 12 months, against the date promised. */
+    onTime: { onTime: number; late: number; rate: number | null; leftOut: number }
+    lateOrders: { id: string; customer: string; deliveryDate: string; daysLate: number; stage: OrderStage }[]
+  }
+  /** Needs payments.view and prices.view. */
+  collected?: {
+    today: number
+    month: number
+    last30: { date: string; amount: number }[]
+    months: { month: string; amount: number }[]
+    byMethod: { method: string; amount: number }[]
+  }
+  /** Needs payments.view and prices.view. */
+  dues?: {
+    owed: number
+    whoOwesMost: { customerId: string; name: string; owed: number }[]
+    ageing: { label: string; amount: number; orders: number }[]
+  }
+  /** Needs prices.view. The last 12 months, cancelled orders left out. */
+  sales?: {
+    topCustomers: { customerId: string; name: string; value: number; orders: number }[]
+    salespeople: { userId: string; name: string; value: number; orders: number }[]
+  }
+  /** Needs quotations.view. A snapshot of today, not a trend: quotations keep no history of their status. */
+  quotations?: {
+    waiting: number
+    funnel: { status: "draft" | "sent" | "approved" | "converted" | "rejected" | "expired"; count: number }[]
+    /** Converted, out of those no longer a draft. */
+    conversionRate: number | null
+  }
+  /** Needs stock.view. */
+  stock?: {
+    short: { id: string; name: string; unit: string; short: number; onHand: number; onHandEstimated: boolean }[]
+    low: { id: string; name: string; unit: string; onHand: number; reorderLevel: number; onHandEstimated: boolean }[]
+  }
+}
