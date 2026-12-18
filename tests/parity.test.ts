@@ -78,6 +78,7 @@ const BEFORE: Record<PermissionKey, (role: Role) => boolean> = {
   "stock.export": is("ceo", "admin", "accountant", "store_manager"),
   "customers.import": is("ceo", "admin", "sales_manager"),
   "stock.import": is("ceo", "admin", "store_manager"),
+  "production.materials": is("ceo", "admin", "production_manager", "store_manager"),
 }
 
 /** Where access was limited to the person's own records. */

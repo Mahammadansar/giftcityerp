@@ -21,6 +21,7 @@ const QUOTATIONS = "/office/quotations"
 const PAYMENTS = "/office/payments"
 const STOCK = "/office/stock"
 const ACCESS = "/office/access"
+const MATERIALS = "/production/materials"
 export const PROFILE = "/profile"
 
 /** The pages that can appear in a menu, in the order they are listed. */
@@ -31,6 +32,8 @@ const SCREENS: Screen[] = [
   { path: PAYMENTS, label: "Payments", allowed: (user) => office(user) && can(user, "payments.view") },
   { path: STOCK, label: "Stock", allowed: (user) => office(user) && (can(user, "stock.view") || can(user, "settings.manage")) },
   { path: "/production/orders", label: "Production orders", allowed: (user) => production(user) && can(user, "production.orders") && can(user, "orders.view") },
+  // The store manager has no production screens, so this one asks for its own permission and not production.access.
+  { path: MATERIALS, label: "Required materials", allowed: (user) => can(user, "production.materials") && can(user, "orders.view") },
   { path: "/production/deliveries", label: "Deliveries", allowed: (user) => production(user) && can(user, "delivery.manage") },
   { path: ACCESS, label: "Access", allowed: (user) => office(user) && (can(user, "users.manage") || can(user, "roles.manage") || can(user, "whatsapp.manage")) },
   { path: "/portal", label: "All orders", allowed: customer },

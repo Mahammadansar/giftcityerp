@@ -27,23 +27,24 @@ const STOCK = "/office/stock"
 const ACCESS = "/office/access"
 const FLOOR = "/production/orders"
 const VANS = "/production/deliveries"
+const MATERIALS = "/production/materials"
 const PORTAL = "/portal"
-const SCREENS = [ORDERS, CUSTOMERS, QUOTATIONS, PAYMENTS, STOCK, FLOOR, VANS, ACCESS, PORTAL]
+const SCREENS = [ORDERS, CUSTOMERS, QUOTATIONS, PAYMENTS, STOCK, FLOOR, MATERIALS, VANS, ACCESS, PORTAL]
 // Pages that no longer exist for anyone.
 const REMOVED = ["/home", "/overview", "/office/expenses", "/office/tasks", "/office/reports", "/office/alerts"]
 
 /** What each of the eleven roles gets: the page it lands on, then its menu. */
 const EXPECTED: Record<string, { landing: string; menu: [string, string][] }> = {
-  ceo: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
-  admin: { landing: ACCESS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  ceo: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  admin: { landing: ACCESS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
   sales_manager: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"]] },
   sales_executive: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"]] },
   accountant: { landing: PAYMENTS, menu: [[ORDERS, "Orders"], [PAYMENTS, "Payments"], [STOCK, "Stock"]] },
-  production_manager: { landing: FLOOR, menu: [[FLOOR, "Orders"], [VANS, "Deliveries"]] },
+  production_manager: { landing: FLOOR, menu: [[FLOOR, "Orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"]] },
   designer: { landing: FLOOR, menu: [[FLOOR, "Orders"]] },
   production_staff: { landing: FLOOR, menu: [[FLOOR, "Orders"]] },
   delivery: { landing: VANS, menu: [[VANS, "Deliveries"]] },
-  store_manager: { landing: STOCK, menu: [[ORDERS, "Orders"], [STOCK, "Stock"]] },
+  store_manager: { landing: STOCK, menu: [[ORDERS, "Orders"], [STOCK, "Stock"], [MATERIALS, "Required materials"]] },
   customer: { landing: PORTAL, menu: [[PORTAL, "All orders"]] },
 }
 
