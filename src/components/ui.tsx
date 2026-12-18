@@ -1,10 +1,10 @@
 import { useEffect, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { formatDate, ITEM_LABEL, itemTone, payLabel, payTone, stageTone } from "../domain.ts"
+import { ITEM_LABEL, itemTone, payLabel, payTone, stageTone } from "../domain.ts"
 import { canOpen } from "../shared/navigation.ts"
 import { useCompany, useDesk } from "../store.tsx"
 import type { OrderDetailView, OrderItemView } from "../shared/api.ts"
-import type { LineDraft, Order } from "../types.ts"
+import type { Order } from "../types.ts"
 
 /** The company's logo, or the plain mark before sign-in and for a company without one. */
 export function Mark() {
@@ -121,61 +121,5 @@ export function ProductTrack({ items }: { items: OrderItemView[] }) {
         </li>
       ))}
     </ol>
-  )
-}
-
-export function DocumentSheet({
-  kind,
-  number,
-  date,
-  party,
-  address,
-  lines,
-  discount,
-  vatRate,
-  paid,
-  notes,
-}: {
-  kind: "Invoice" | "Quotation"
-  number: string
-  date: string
-  party: string
-  address: string
-  lines: Pick<LineDraft, "name" | "qty" | "unitPrice" | "technique">[]
-  discount: number
-  vatRate: number
-  paid?: number
-  notes: string
-}) {
-  const { company, cash } = useCompany()
-  const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0)
-  const net = Math.max(0, gross - discount)
-  const vat = net * (vatRate / 100)
-  const total = net + vat
-  return (
-    <article className="print-sheet">
-      <p className="eyebrow">{company.legalName}</p>
-      <h2 className="doc-title">{kind} {number}</h2>
-      <p className="muted">{company.address}<br />{[company.phone, company.registrationNo].filter(Boolean).join(" · ")}<br />{formatDate(date)}</p>
-      <p><strong>{party}</strong><br />{address}</p>
-      <table className="doc-table">
-        <tbody>
-          {lines.map((line) => (
-            <tr key={`${line.name}-${line.qty}`}>
-              <td>{line.qty} × {line.name}<br /><span className="muted">{line.technique}</span></td>
-              <td style={{ textAlign: "right" }}>{cash(line.qty * line.unitPrice)}</td>
-            </tr>
-          ))}
-          <tr><td>Discount</td><td style={{ textAlign: "right" }}>{cash(discount)}</td></tr>
-          <tr><td>VAT {vatRate}%</td><td style={{ textAlign: "right" }}>{cash(vat)}</td></tr>
-          <tr><td><strong>Total</strong></td><td style={{ textAlign: "right" }}><strong>{cash(total)}</strong></td></tr>
-          {paid !== undefined ? (
-            <tr><td>Pending</td><td style={{ textAlign: "right" }}>{cash(Math.max(0, total - paid))}</td></tr>
-          ) : null}
-        </tbody>
-      </table>
-      {notes ? <p>{notes}</p> : null}
-      {company.invoiceNote ? <p className="muted">{company.invoiceNote}</p> : null}
-    </article>
   )
 }

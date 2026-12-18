@@ -4,7 +4,8 @@ import { can, covers } from "../../shared/permissions.ts"
 import { canOpen } from "../../shared/navigation.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useOrder } from "../../useResource.ts"
-import { CustomerName, DocumentSheet, MoneyCard, Pill, StagePill } from "../../components/ui.tsx"
+import { CustomerName, MoneyCard, Pill, StagePill } from "../../components/ui.tsx"
+import { InvoiceSheet } from "../../components/InvoiceSheet.tsx"
 import { ActivityCard, CancelOrder, DeliveryCard, ItemsCard, NextStep, OrderPending, PaymentsCard, StageOverride, StageTimeline } from "../../components/order.tsx"
 
 export function OrderDetail() {
@@ -66,17 +67,14 @@ function OrderRecord({ id }: { id: string }) {
 
       {order.money && !order.cancelledAt ? (
         <div className="print-only">
-          <DocumentSheet
-            kind="Invoice"
+          <InvoiceSheet
             number={order.id.replace(/^[^-]+/, company.invoicePrefix)}
             date={order.createdAt}
+            reference={order.quotationId}
             party={order.customer?.company ?? ""}
-            address={order.address}
             lines={order.items.map((item) => ({ ...item, unitPrice: item.unitPrice ?? 0 }))}
-            discount={order.discount ?? 0}
+            money={order.money}
             vatRate={order.vatRate ?? 0}
-            paid={order.money.paid}
-            notes={order.instructions}
           />
         </div>
       ) : null}

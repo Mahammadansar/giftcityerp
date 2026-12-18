@@ -67,7 +67,7 @@ a { color: inherit; }
 }
 .login-brand, .login-panel { padding: 48px 56px; }
 .login-brand { display: flex; flex-direction: column; justify-content: space-between; }
-.login-brand h1, .page-head h1, .money-card strong, .answer strong, .kpi strong, .doc-title {
+.login-brand h1, .page-head h1, .money-card strong, .answer strong, .kpi strong {
   font-family: var(--serif);
   font-weight: 520;
   letter-spacing: -0.03em;
@@ -263,12 +263,58 @@ a.user-chip:hover strong { text-decoration: underline; }
 .drawer { width: min(460px, 100%); height: 100%; background: var(--cream); padding: 22px; overflow: auto; box-shadow: var(--shadow); }
 .drawer header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .photo-proof { width: 100%; border-radius: 12px; margin-top: 8px; }
-.print-sheet { padding: 8px 4px 18px; }
-.doc-title { font-size: 28px; margin: 0; }
-.doc-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-.doc-table td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+/* The printed invoice, as in the client's invoice format: A4, maroon and gold. Sizes are in pixels on a page of 794 x 1122. */
+@page { size: A4; margin: 0; }
+.invoice-sheet { --maroon: #5a1420; --gold: #b8913f; --rule: #ece3d3; position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: 210mm; min-height: 297mm; background: white; color: #1a1a1a; font-family: Caladea, Cambria, "Noto Serif", Georgia, serif; font-size: 13px; line-height: 1; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.invoice-sheet p, .invoice-sheet h2 { margin: 0; font-family: inherit; font-weight: 400; letter-spacing: 0; }
+.invoice-sheet strong { font-weight: 700; }
+.inv-bar { position: absolute; left: 0; right: 0; }
+.inv-bar-top { top: 0; height: 4px; background: var(--maroon); }
+.inv-bar-gold { top: 7px; height: 2px; background: var(--gold); }
+.inv-bar-bottom { bottom: 0; height: 4px; background: var(--maroon); }
+.inv-head { position: relative; flex: none; height: 313px; }
+.inv-head > * { position: absolute; }
+.inv-logo { left: 56px; top: 43px; width: 156px; height: 74px; object-fit: contain; object-position: left top; }
+.invoice-sheet .inv-title { right: 56px; top: 49.7px; font-size: 42px; font-weight: 700; letter-spacing: 0.3em; color: var(--maroon); }
+.inv-arabic { right: 56px; top: 96.2px; font-family: "DejaVu Sans", "Segoe UI", Tahoma, Arial, sans-serif !important; font-size: 14px; color: var(--gold); }
+.invoice-sheet .inv-company { left: 56px; top: 141.9px; font-size: 14px; font-weight: 700; letter-spacing: 0.2em; color: var(--maroon); text-transform: uppercase; }
+.inv-address { left: 56px; top: 160.8px; width: 480px; font-size: 11.5px; line-height: 18px !important; color: #555; white-space: pre-line; }
+.inv-meta { right: 56px; font-size: 11.5px; color: #555; white-space: nowrap; }
+.inv-meta strong { color: #1a1a1a; }
+.inv-meta-no { top: 142px; }
+.inv-meta-no strong { font-size: 15px; color: var(--maroon); }
+.inv-meta-date { top: 166.1px; }
+.inv-meta-ref { top: 184.1px; }
+.inv-rule { left: 56px; right: 56px; top: 221px; height: 1px; background: var(--gold); }
+.invoice-sheet .inv-billed-label, .invoice-sheet .inv-label { font-size: 10px; letter-spacing: 0.3em; color: var(--gold); text-transform: uppercase; }
+.inv-billed-label { left: 56px; top: 248.4px; }
+.invoice-sheet .inv-billed { left: 56px; right: 56px; top: 263.9px; max-height: 42px; overflow: hidden; font-size: 21px; font-weight: 700; text-transform: uppercase; }
+.inv-body { flex: none; padding: 0 56px 24px; }
+.inv-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.inv-table thead { display: table-header-group; }
+.inv-table tr { break-inside: avoid; }
+.inv-table th { box-sizing: border-box; height: 34px; padding: 0; border-top: 1px solid var(--maroon); border-bottom: 1px solid var(--maroon); font-size: 10px; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gold); text-align: center; vertical-align: middle; }
+.inv-table td { box-sizing: border-box; height: 40px; padding: 0; border-bottom: 1px solid var(--rule); font-size: 13px; text-align: center; vertical-align: middle; }
+.inv-table .inv-left { text-align: left; }
+.inv-table .inv-right { text-align: right; }
+.inv-table td.inv-desc { padding-left: 6px; text-align: left; font-weight: 700; line-height: 1.3; text-transform: uppercase; overflow-wrap: anywhere; }
+.inv-table td.inv-amount { font-weight: 700; }
+.inv-table tr.inv-blank td { height: 25px; }
+.inv-summary { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 21px; break-inside: avoid; }
+.inv-words { flex: 1; padding: 5.4px 24px 0 0; }
+.inv-words-text { margin-top: 6.95px !important; font-size: 11.5px; font-weight: 700 !important; line-height: 1.3 !important; }
+.inv-totals { flex: none; width: 260px; }
+.inv-row { display: flex; justify-content: space-between; height: 30px; line-height: 30px !important; border-bottom: 1px solid var(--rule); }
+.inv-row:last-child { border-bottom: 0; }
+.inv-total-box { display: flex; justify-content: space-between; align-items: center; margin-top: 8px !important; padding: 14px 16px; border: 1px solid var(--maroon); border-left-width: 4px; line-height: normal !important; }
+.inv-total-box span { font-size: 12px; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gold); }
+.inv-total-box strong { font-size: 20px; color: var(--maroon); }
+.inv-sign { width: 220px; margin: 59.2px 0 0 auto; text-align: center; break-inside: avoid; }
+.inv-sign-for { font-size: 12px; font-weight: 700 !important; color: var(--maroon); margin-bottom: 47.4px !important; }
+.inv-sign-label { padding-top: 6.6px; border-top: 1px solid var(--gold); font-size: 12px; color: #777; }
+.inv-foot { box-sizing: border-box; flex: none; display: flex; justify-content: space-between; height: 52px; margin: auto 56px 0; padding-top: 9.5px; border-top: 1px solid var(--gold); font-size: 11px; color: var(--maroon); }
 .line-editor { display: flex; flex-direction: column; gap: 8px; }
-.page .eyebrow, .print-sheet .eyebrow { color: var(--gold); }
+.page .eyebrow { color: var(--gold); }
 .back { font-size: 13px; color: var(--muted); text-decoration: none; display: inline-block; margin-bottom: 6px; }
 .back:hover { color: var(--ink); }
 .card h3 { font-size: 15px; margin: 0; }
