@@ -33,9 +33,10 @@ async function person(name: string, permissions: Record<string, string>) {
   return signIn(email)
 }
 
-describe("every item before anything is estimated", () => {
-  it("is not an estimate", async () => {
-    expect((await view(store)).materials!.every((row) => row.onHandEstimated === false)).toBe(true)
+describe("the sample stock", () => {
+  it("has one estimated item, the polo blanks, and the rest are counted", async () => {
+    const estimated = (await view(store)).materials!.filter((row) => row.onHandEstimated).map((row) => row.id)
+    expect(estimated).toEqual(["stk-polo"])
   })
 })
 

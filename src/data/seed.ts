@@ -245,11 +245,11 @@ export function seedDb(): Db {
   ]
 
   const stocks: StockItem[] = [
-    { id: "stk-mug", sku: "BLK-MUG-11", name: "Ceramic mug blank", unit: "pcs", onHand: 800, onHandEstimated: false, damaged: 12, reorderLevel: 400, purchasePrice: 8, sellingPrice: null, supplierId: "s-print" },
-    { id: "stk-pen", sku: "BLK-PEN-MT", name: "Metal pen barrel", unit: "pcs", onHand: 900, onHandEstimated: false, damaged: 0, reorderLevel: 200, purchasePrice: 4, sellingPrice: null, supplierId: "s-print" },
+    { id: "stk-mug", sku: "BLK-MUG-11", name: "Ceramic mug blank", unit: "pcs", onHand: 800, onHandEstimated: false, damaged: 12, reorderLevel: 400, purchasePrice: 8, sellingPrice: 14, supplierId: "s-print" },
+    { id: "stk-pen", sku: "BLK-PEN-MT", name: "Metal pen barrel", unit: "pcs", onHand: 900, onHandEstimated: false, damaged: 0, reorderLevel: 200, purchasePrice: 4, sellingPrice: 9, supplierId: "s-print" },
     { id: "stk-box", sku: "PKG-BOX-MD", name: "Gift box board", unit: "pcs", onHand: 360, onHandEstimated: false, damaged: 4, reorderLevel: 80, purchasePrice: 6, sellingPrice: null, supplierId: "s-pack" },
-    { id: "stk-note", sku: "STN-NB-A5", name: "Notebook cover", unit: "pcs", onHand: 600, onHandEstimated: false, damaged: 0, reorderLevel: 80, purchasePrice: 9, sellingPrice: null, supplierId: "s-pack" },
-    { id: "stk-polo", sku: "APP-POLO", name: "Polo shirt blank", unit: "pcs", onHand: 180, onHandEstimated: false, damaged: 2, reorderLevel: 60, purchasePrice: 28, sellingPrice: null, supplierId: "s-tex" },
+    { id: "stk-note", sku: "STN-NB-A5", name: "Notebook cover", unit: "pcs", onHand: 600, onHandEstimated: false, damaged: 0, reorderLevel: 80, purchasePrice: 9, sellingPrice: 18, supplierId: "s-pack" },
+    { id: "stk-polo", sku: "APP-POLO", name: "Polo shirt blank", unit: "pcs", onHand: 180, onHandEstimated: true, damaged: 2, reorderLevel: 60, purchasePrice: 28, sellingPrice: 45, supplierId: "s-tex" },
   ]
 
   const moves: StockMove[] = [

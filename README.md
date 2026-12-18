@@ -70,6 +70,17 @@ npm run lint
 npm run build     # type-checks, then builds
 ```
 
+### Selling price and estimated stock: try it
+
+Sign in as the store manager on a computer, then on a phone (or a narrow window, where the materials list becomes one card per item).
+
+1. **Stock**, **Materials**: the mug, pen, notebook, and polo rows show a Selling price and a Margin. The gift box shows a dash. The polo shirt blanks show **Estimate** under the quantity.
+2. **Edit** the gift box, type a selling price, save. The Margin appears. Clear the price and save: it goes back to a dash. The form lists the products that use the box, with their order prices.
+3. **Add material** with "This quantity is an estimate" ticked: the row is marked Estimate, and Movements says "Opening estimate of N".
+4. **Estimate** on the notebook: enter 500. Movements says "Set estimated quantity to 500". Count it as 480: the mark goes and Movements says "Counted 480, estimate cleared".
+5. In **Access**, make a role with **See stock**, **Change stock**, and **See selling prices, totals, and receipts** but not **See cost and profit**, give it to a test person, and sign in as them. Selling price shows. Buying price and Margin do not, and saving a material leaves its buying price alone. The product form calls its price **Order price**.
+6. **Export to Excel**: Estimate and Selling price columns are there, and no Margin. Import the file back: nothing is new, updated, or a problem.
+
 ## Run it
 
 You need Node 22.18 or later.
@@ -107,6 +118,10 @@ Just start the app. On first start the API:
 4. Turns the old material-to-product names into bills of materials, and reserves stock for open orders.
 
 The start log lists any material that matched no product, and any expense link cleared because its supplier or purchase was never recorded. Typed stock figures (reserved, and shortage notes) are replaced by calculated ones. A database with no stock records has nothing reserved until materials and bills of materials are entered.
+
+## Upgrading to selling prices and estimated stock
+
+Just start the app. On first start the API saves a copy of the database to `data/backups/giftcity-before-stock-prices-<time>.sqlite`, then adds two columns to the stock items table: `selling_price_fils` and `on_hand_estimated`. No record is rewritten. After the upgrade every existing item has **no selling price** and is **not an estimate**. Starting again finds the columns and does nothing, and saves no second copy. On Render the copy is on the disk, in `/var/data/backups`.
 
 ## Upgrading from the single-company version
 
@@ -686,13 +701,31 @@ All need `whatsapp.manage`, except the user change, which needs `users.manage`.
 
 | Tab | What it shows | Who can change it |
 |---|---|---|
-| Materials | On hand, reserved, available, damaged, reorder level, and the latest movements | `stock.edit`: add and edit materials, count, record damage |
+| Materials | On hand (with an **Estimate** mark when it is a guess), reserved, available, damaged, reorder level, buying price, selling price, margin, and the latest movements | `stock.edit`: add and edit materials, count, set an estimate, record damage |
 | Bills of materials | What one unit of each product takes | `stock.edit` |
 | Bills of materials, Products section | The catalog offered on a new order | `settings.manage`: add and edit products. Read only to others |
 | Purchases | Each purchase and how much has arrived | `purchases.manage`: receive and cancel. Raising one also needs `cost.view` |
 | Suppliers | Contact details | `purchases.manage` |
 
 The tabs need `stock.view`. Someone with `settings.manage` alone sees the products only. Costs and buying prices are sent only to people with `cost.view`. At the start the CEO, admin, and store manager can change stock and purchases, and the accountant can look.
+
+### Selling price and margin
+
+Each material can have a **Selling price**, shown beside its buying price. It is a **reference price only**: orders and quotations take their price from the product's **Order price** (the Products section), never from the material. A material's edit form lists the products that use it, with their order prices, so the two can be compared. An empty selling price means none is set.
+
+- The selling price is sent and changed only for someone with `prices.view` (and `stock.edit` to change it). The buying price stays behind `cost.view`. No new permission exists. Someone who cannot see prices leaves the selling price as it was when they save.
+- **Margin** is the selling price minus the buying price, with its percent of the selling price. It is worked out on the server and sent only to someone with both `cost.view` and `prices.view`. It is empty while there is no selling price, and a negative margin is marked **Below cost**. It is not in the Excel export.
+- Both prices are stored in whole hundredths, like all money.
+
+### Estimated stock
+
+A company that does not know its stock yet can enter a guess. It is the same one **On hand** number, marked **Estimate** on the Stock page and in the export, until a count confirms it.
+
+- **Who:** anyone with `stock.edit`. A new material can be added with "This quantity is an estimate" ticked, and any material has an **Estimate** button next to Count.
+- **While it is an estimate,** reservations and shortages work as for any quantity: open orders still hold material, and a shortage note on the order adds "(estimated stock)". Receipts, damage, and deliveries change the number and leave the mark on.
+- **A count** takes the mark off, even when the count agrees with the record.
+- **History:** the movement and the activity log say it in plain words: "Set estimated quantity to 200", "Counted 180, estimate cleared", and for a new item "Opening estimate of 400". They use the same `count` movement kind as other counts, so nothing treats an estimate as a real count: "Count needed" depends only on a negative quantity.
+- Import never sets a quantity or the Estimate mark.
 
 ### How orders use stock
 
@@ -716,13 +749,13 @@ People with `orders.cancel` (CEO, admin, and sales manager at the start) can can
 
 ### Sample data
 
-Gift City starts with one shortage: its mugs are 150 short on order `GC-<year>-00125`. Receiving the open purchase `PO-<year>-00014` clears it. Pearl Prints starts with no stock.
+Gift City starts with one shortage: its mugs are 150 short on order `GC-<year>-00125`. Receiving the open purchase `PO-<year>-00014` clears it. Four of its five materials have a selling price (the gift box board has none), and the polo shirt blanks are an estimate. Pearl Prints starts with no stock.
 
 ## Excel import and export
 
 ### Export
 
-Orders, Payments, Customers, and Stock each have an **Export to Excel** button. The file holds what the person sees on that screen: the same scope (an own-scope person gets only their own records) and the filters the screen has set. Columns with prices or costs are left out for someone who may not see them. Money is a real number in the company's currency, and dates are real dates. Text that Excel would run as a formula (starting with `=`, `+`, `-`, `@`, a tab, or a line break) is written with a leading apostrophe; a phone number such as `+974 5551 2345` is left as it is.
+Orders, Payments, Customers, and Stock each have an **Export to Excel** button. The file holds what the person sees on that screen: the same scope (an own-scope person gets only their own records) and the filters the screen has set. Columns with prices or costs are left out for someone who may not see them: the stock export has Buying price for `cost.view` and Selling price for `prices.view`, and an **Estimate** column (Yes or No) for everyone who may export. Margin is not exported. Money is a real number in the company's currency, and dates are real dates. Text that Excel would run as a formula (starting with `=`, `+`, `-`, `@`, a tab, or a line break) is written with a leading apostrophe; a phone number such as `+974 5551 2345` is left as it is.
 
 Each export writes one entry in Access → Activity: which list, how many rows, and who. It never holds names, filters, or cell values.
 
@@ -736,7 +769,7 @@ Customers and Stock have an import drawer: download the template, fill it, choos
 - **A blank cell leaves that detail as it is.**
 - **One audit entry per import**, with the counts only, takes the place of one activity line per record.
 - **Customers** match an existing customer by company name (capitals and spacing aside) or email, never by phone. A row that matches two customers is a problem, and so are two rows that name the same customer. Owner email is read only for someone who manages all customers.
-- **Stock items** match by code, capitals aside. Quantities are never read: On hand, Reserved, and Damaged are ignored, and a new item starts with nothing on hand. Buying price is read only for someone who may see costs.
+- **Stock items** match by code, capitals aside. Quantities are never read: On hand, Estimate, Reserved, and Damaged are ignored, and a new item starts with nothing on hand and is not an estimate. Buying price is read only for someone who may see costs, and Selling price only for someone who may see prices. A blank cell leaves a price as it is, so import cannot clear one.
 - **Numbers Excel stored for phones and codes** are read as their digits. If Excel already dropped a leading zero or rounded digits away, that row is a problem that says so.
 - **A customers or stock export imports back unchanged**, with no new rows, updates, or problems.
 
@@ -784,8 +817,9 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `GET /api/payments` | Totals, orders with a balance, and every payment |
 | `POST /api/orders/:id/payments/:paymentId/void` | `reason` |
 | `GET /api/stock` | Products, and for those who may see stock: materials, movements, purchases, and suppliers. Every change below answers with the same |
-| `POST /api/stock/materials`, `PATCH .../:id` | `sku`, `name`, `unit`, optional `reorderLevel`, `supplierId`, `purchasePrice`, and for a new one `openingCount` |
+| `POST /api/stock/materials`, `PATCH .../:id` | `sku`, `name`, `unit`, optional `reorderLevel`, `supplierId`, `purchasePrice`, `sellingPrice` (a number, or `null` to clear it), and for a new one `openingCount` and `openingEstimate` |
 | `POST /api/stock/materials/:id/count` | `counted`, `from` (the quantity on record when counting), optional `note` |
+| `POST /api/stock/materials/:id/estimate` | `qty`, `from` (the quantity on record), optional `note`. Marks the quantity as an estimate |
 | `POST /api/stock/materials/:id/damage` | `qty`, optional `note` |
 | `POST /api/stock/products`, `PATCH .../:id` | `name`, `qty`, optional `category`, `technique`, `unitPrice`, `unitCost` |
 | `PUT /api/stock/products/:id/materials` | `materials[]` (`stockId`, `qty`) |

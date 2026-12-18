@@ -50,6 +50,7 @@ describe("the stock export", () => {
     expect(data.headers).toContain("Estimate")
     expect(data.headers.some((header) => /margin/i.test(header))).toBe(false)
     expect(cell(data, "BLK-MUG-11", "Estimate")).toBe("No")
+    expect(cell(data, "APP-POLO", "Estimate")).toBe("Yes")
     await store.post("/api/stock/materials/stk-mug/estimate").send({ qty: 800, from: 800 }).expect(200)
     expect(cell(await readUpload(await exported(store)), "BLK-MUG-11", "Estimate")).toBe("Yes")
   })
@@ -58,7 +59,7 @@ describe("the stock export", () => {
     await store.patch("/api/stock/materials/stk-mug").send({ sku: "BLK-MUG-11", name: "Ceramic mug blank", unit: "pcs", reorderLevel: 400, supplierId: "s-print", sellingPrice: 12.5 }).expect(200)
     const data = await readUpload(await exported(store))
     expect(cell(data, "BLK-MUG-11", "Selling price (QAR)")).toEqual({ number: "12.5" })
-    expect(cell(data, "BLK-PEN-MT", "Selling price (QAR)")).toBeNull()
+    expect(cell(data, "PKG-BOX-MD", "Selling price (QAR)")).toBeNull()
 
     const costOnly = await personWith("Cost lister", { "office.access": "all", "stock.view": "all", "stock.export": "all", "cost.view": "all" })
     const noPrices = await readUpload(await exported(costOnly))
@@ -94,7 +95,7 @@ describe("importing selling prices", () => {
     await confirm(store, file, view.counts).expect(200)
     expect(item("BLK-MUG-11")).toMatchObject({ selling: 1250, buying: 800, on_hand: 800 })
     expect(item("NEW-CAP-01")).toMatchObject({ selling: 1500, buying: 750, on_hand: 0, estimated: 0 })
-    expect(item("BLK-PEN-MT")).toMatchObject({ selling: null })
+    expect(item("BLK-PEN-MT")).toMatchObject({ selling: 900 })
   })
 
   it("is refused for a bad number, and for someone who may not see prices", async () => {
@@ -108,7 +109,7 @@ describe("importing selling prices", () => {
     const noPrices = await personWith("Cost importer", { "office.access": "all", "stock.view": "all", "stock.edit": "all", "stock.import": "all", "cost.view": "all" })
     const refused = await preview(noPrices, await xlsx([HEAD, ["BLK-MUG-11", null, null, null, null, null, 9]]))
     expect(refused.rows[0]!.problem).toBe("Your role cannot set selling prices. Leave the Selling price column empty.")
-    expect(item("BLK-MUG-11")).toMatchObject({ selling: null })
+    expect(item("BLK-MUG-11")).toMatchObject({ selling: 1400 })
   })
 
   it("never reads a quantity or the Estimate mark", async () => {

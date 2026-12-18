@@ -42,9 +42,11 @@ describe("the margin", () => {
 })
 
 describe("the selling price on a material", () => {
-  it("is empty for every material to begin with", async () => {
+  it("is set on some sample materials and empty on the rest, which show no margin", async () => {
     const stock = await view(store)
-    expect(stock.materials!.every((row) => row.sellingPrice === null)).toBe(true)
+    expect(stock.materials!.map((row) => [row.id, row.sellingPrice])).toEqual(expect.arrayContaining([["stk-mug", 14], ["stk-box", null]]))
+    expect(material(stock, "stk-mug")).toMatchObject({ margin: 6, marginPercent: 42.9 })
+    expect(material(stock, "stk-box")).toMatchObject({ margin: null, marginPercent: null })
   })
 
   it("is saved in whole minor units, shown with its margin, and logged", async () => {
@@ -68,7 +70,7 @@ describe("the selling price on a material", () => {
     for (const sellingPrice of [-1, 1.234, "12", 2_000_000_000]) {
       await store.patch("/api/stock/materials/stk-mug").send({ ...MUG, sellingPrice }).expect(400)
     }
-    expect(stored("stk-mug")).toEqual({ price: null })
+    expect(stored("stk-mug")).toEqual({ price: 1400 })
   })
 
   it("is sent only to someone who may see prices, and its margin only with the buying price too", async () => {
@@ -99,7 +101,7 @@ describe("the selling price on a material", () => {
   it("cannot be changed by someone who may not change stock", async () => {
     const viewer = await person("Price looker", { "stock.view": "all", "prices.view": "all" })
     await viewer.patch("/api/stock/materials/stk-mug").send({ ...MUG, sellingPrice: 1 }).expect(403)
-    expect(stored("stk-mug")).toEqual({ price: null })
+    expect(stored("stk-mug")).toEqual({ price: 1400 })
   })
 
   it("leaves the order price of products alone", async () => {
