@@ -1,6 +1,6 @@
 // Importing stock items (materials) from Excel. A row matches an existing item by its code, capitals aside,
 // as the Stock screen does, and updates its details; a blank cell leaves that detail as it is. Anything
-// else is added with nothing on hand. Quantities are never read: they change only through purchases,
+// else is added with nothing on hand. Quantities and the Estimate mark are never read: they change only through purchases,
 // receipts, counts, and damage. Each row goes through saveMaterial, the screen's own rule.
 import { saveMaterial, sameText } from "../src/mutations.ts"
 import { can } from "../src/shared/permissions.ts"
@@ -30,6 +30,7 @@ const DETAILS = [
   ["reorderLevel", "reorder level"],
   ["supplierId", "supplier"],
   ["purchasePrice", "buying price"],
+  ["sellingPrice", "selling price"],
 ] as const satisfies readonly [keyof StockItem, string][]
 
 function importRow(db: Db, user: User, row: FileRow): { db: Db; result: RowResult } {
@@ -54,6 +55,12 @@ function importRow(db: Db, user: User, row: FileRow): { db: Db; result: RowResul
   if (priceCell.value !== undefined && !can(user, "cost.view")) return refuse("Your role cannot set buying prices. Leave the Buying price column empty.")
   const price = priceCell.value === undefined ? undefined : check(() => money(priceCell.value, "Buying price"))
   if (price && "problem" in price) return refuse(price.problem)
+
+  const sellingCell = readNumber(row.cells.sellingPrice ?? null, "Selling price")
+  if ("problem" in sellingCell) return refuse(sellingCell.problem)
+  if (sellingCell.value !== undefined && !can(user, "prices.view")) return refuse("Your role cannot set selling prices. Leave the Selling price column empty.")
+  const selling = sellingCell.value === undefined ? undefined : check(() => money(sellingCell.value, "Selling price"))
+  if (selling && "problem" in selling) return refuse(selling.problem)
 
   const supplierName = readText(row.cells.supplier ?? null, "Supplier")
   if ("problem" in supplierName) return refuse(supplierName.problem)
@@ -80,6 +87,7 @@ function importRow(db: Db, user: User, row: FileRow): { db: Db; result: RowResul
     reorderLevel: reorder ? reorder.value : (current?.reorderLevel ?? 0),
     supplierId: supplierId ?? current?.supplierId ?? "",
     purchasePrice: price?.value,
+    sellingPrice: selling?.value,
   }
   // Never an opening count: a new item starts with nothing on hand.
   const saved = saveMaterial(db, user, input, current?.id)
@@ -101,10 +109,11 @@ export const stockImporter: Importer = {
     { key: "reorderLevel", header: "Reorder level", help: "Optional. A whole number. A new item without one has 0." },
     { key: "supplier", header: "Supplier", help: "Optional. The name of a supplier already on the Stock screen." },
     { key: "purchasePrice", header: "Buying price", notInTemplate: !can(user, "cost.view"), help: "Optional. A number, such as 12.50, without commas or currency." },
+    { key: "sellingPrice", header: "Selling price", notInTemplate: !can(user, "prices.view"), help: "Optional. A reference price for the item, a number such as 15.00. Orders use the product's order price, not this. A blank cell leaves it as it is." },
   ],
   notRead: {
-    headers: ["On hand", "Reserved", "Damaged"],
-    note: "Quantities change only through purchases, receipts and counts, so the On hand, Reserved and Damaged columns are not read. New items start with nothing on hand.",
+    headers: ["On hand", "Estimate", "Reserved", "Damaged"],
+    note: "Quantities change only through purchases, receipts and counts, so the On hand, Estimate, Reserved and Damaged columns are not read. New items start with nothing on hand and are not estimates.",
   },
   identity: (_db, row) => {
     const code = loose(row, "code")

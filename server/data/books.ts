@@ -80,7 +80,7 @@ export function saveSupplier(data: TenantData, s: Supplier) {
 }
 
 export function saveStockItem(data: TenantData, s: StockItem) {
-  return data.upsert("stock_items", { id: s.id, sku: s.sku, name: s.name, unit: s.unit, on_hand: s.onHand, damaged: s.damaged, reorder_level: s.reorderLevel, purchase_price_fils: fils(s.purchasePrice), supplier_id: orNull(s.supplierId) })
+  return data.upsert("stock_items", { id: s.id, sku: s.sku, name: s.name, unit: s.unit, on_hand: s.onHand, on_hand_estimated: Number(s.onHandEstimated), damaged: s.damaged, reorder_level: s.reorderLevel, purchase_price_fils: fils(s.purchasePrice), selling_price_fils: s.sellingPrice === null ? null : fils(s.sellingPrice), supplier_id: orNull(s.supplierId) })
 }
 
 /** The product's place in the catalog is kept when it is edited. */
@@ -166,8 +166,8 @@ async function loadProducts(data: TenantData): Promise<Product[]> {
 async function loadStock(data: TenantData) {
   const suppliers: Supplier[] = (await data.find("suppliers", {}, ["name"])).map((row) => ({ id: row.id, name: row.name, contact: row.contact, phone: row.phone, email: row.email, category: row.category }))
   const stocks: StockItem[] = (await data.find("stock_items", {}, ["name"])).map((row) => ({
-    id: row.id, sku: row.sku, name: row.name, unit: row.unit, onHand: row.on_hand, damaged: row.damaged, reorderLevel: row.reorder_level,
-    purchasePrice: amount(row.purchase_price_fils), supplierId: text(row.supplier_id),
+    id: row.id, sku: row.sku, name: row.name, unit: row.unit, onHand: row.on_hand, onHandEstimated: row.on_hand_estimated === 1, damaged: row.damaged, reorderLevel: row.reorder_level,
+    purchasePrice: amount(row.purchase_price_fils), sellingPrice: row.selling_price_fils === null ? null : amount(row.selling_price_fils), supplierId: text(row.supplier_id),
   }))
   const reservations: Reservation[] = (await data.find("stock_reservations", {}, ["order_id", "order_item_id", "stock_id"])).map((row) => ({
     orderId: row.order_id, itemId: row.order_item_id, stockId: row.stock_id, qty: row.qty, status: row.status,

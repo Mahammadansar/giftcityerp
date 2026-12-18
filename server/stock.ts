@@ -5,6 +5,7 @@ import {
   addPurchase,
   cancelPurchase,
   countStock,
+  estimateStock,
   receivePurchase,
   recordDamage,
   saveBillOfMaterials,
@@ -18,11 +19,11 @@ import type { Db, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { loadBooks } from "./data/books.ts"
-import { sendExport, type Column } from "./excel.ts"
+import { sendExport, yesNo, type Column } from "./excel.ts"
 import { importRoutes } from "./importer.ts"
 import { stockImporter } from "./stock-import.ts"
 import { stockRows, stockView } from "./stock-view.ts"
-import { count, date, fail, list, money, object, Problem, required, text, wholeNumber } from "./validate.ts"
+import { bool, count, date, fail, list, money, object, Problem, required, text, wholeNumber } from "./validate.ts"
 
 const LARGEST = 100_000_000
 
@@ -34,7 +35,7 @@ stockRoutes.get("/", requirePermission(["stock.view", "settings.manage"], "Your 
   res.json(stockView(await loadBooks(currentData(res)), currentUser(res)))
 })
 
-// Materials as this person sees them. Buying prices only for someone who may see costs.
+// Materials as this person sees them. Buying prices only for someone who may see costs, selling prices only for someone who may see prices.
 stockRoutes.get("/export.xlsx", requirePermission("stock.view", "Your role cannot open stock."), requirePermission("stock.export", "Your role cannot export stock."), async (_req, res) => {
   const user = currentUser(res)
   const db = await loadBooks(currentData(res))
@@ -43,11 +44,13 @@ stockRoutes.get("/export.xlsx", requirePermission("stock.view", "Your role canno
     { header: "Name", kind: "text", value: (row) => row.name, width: 30 },
     { header: "Unit", kind: "text", value: (row) => row.unit },
     { header: "On hand", kind: "number", value: (row) => row.onHand },
+    { header: "Estimate", kind: "text", value: (row) => yesNo(row.onHandEstimated) },
     { header: "Reserved", kind: "number", value: (row) => row.reserved },
     { header: "Damaged", kind: "number", value: (row) => row.damaged },
     { header: "Reorder level", kind: "number", value: (row) => row.reorderLevel },
     { header: "Supplier", kind: "text", value: (row) => row.supplier, width: 26 },
     ...(can(user, "cost.view") ? [{ header: `Buying price (${db.settings.currency})`, kind: "money", value: (row) => row.purchasePrice } satisfies Column<StockRow>] : []),
+    ...(can(user, "prices.view") ? [{ header: `Selling price (${db.settings.currency})`, kind: "money", value: (row) => row.sellingPrice } satisfies Column<StockRow>] : []),
   ]
   await sendExport(res, "stock", { name: "Stock", columns, rows: stockRows(db, user) }, db.settings.timezone)
 })
@@ -87,7 +90,7 @@ const needsCost = requirePermission("cost.view", "Raising a purchase needs permi
 // ---- materials ----
 
 function readMaterial(body: unknown, isNew: boolean) {
-  const input = object(body, "The material", ["sku", "name", "unit", "reorderLevel", "supplierId", "purchasePrice", ...(isNew ? ["openingCount"] : [])])
+  const input = object(body, "The material", ["sku", "name", "unit", "reorderLevel", "supplierId", "purchasePrice", "sellingPrice", ...(isNew ? ["openingCount", "openingEstimate"] : [])])
   return {
     sku: required(input.sku, "Code", 40),
     name: required(input.name, "Name", 200),
@@ -95,7 +98,9 @@ function readMaterial(body: unknown, isNew: boolean) {
     reorderLevel: count(input.reorderLevel ?? 0, "Reorder level"),
     supplierId: text(input.supplierId ?? "", "Supplier", 100),
     purchasePrice: optional(input.purchasePrice, (value) => money(value, "Buying price")),
+    sellingPrice: input.sellingPrice === null ? null : optional(input.sellingPrice, (value) => money(value, "Selling price")),
     openingCount: optional(input.openingCount, (value) => count(value, "Opening count")),
+    openingEstimate: optional(input.openingEstimate, (value) => bool(value, "Opening estimate")),
   }
 }
 
@@ -120,6 +125,17 @@ stockRoutes.post("/materials/:id/count", needsStock, async (req, res) => {
     // "from" is what the person saw on record, so stock that moved meanwhile is not overwritten unseen.
     if (input.from !== stock.onHand) throw new Problem(409, `The record now says ${stock.onHand} ${stock.unit}. Check the count and try again.`)
     return apply(countStock(db, user, id, count(input.counted, "Counted quantity"), text(input.note ?? "", "Note", 500)))
+  })
+})
+
+// A quantity that is a guess. Only a count takes the Estimate flag off.
+stockRoutes.post("/materials/:id/estimate", needsStock, async (req, res) => {
+  const id = String(req.params.id)
+  await change(res, (db, user) => {
+    const stock = known(db.stocks, id, "Material")
+    const input = object(req.body, "The estimate", ["qty", "from", "note"])
+    if (input.from !== stock.onHand) throw new Problem(409, `The record now says ${stock.onHand} ${stock.unit}. Check the estimate and try again.`)
+    return apply(estimateStock(db, user, id, count(input.qty, "Estimated quantity"), text(input.note ?? "", "Note", 500)))
   })
 })
 

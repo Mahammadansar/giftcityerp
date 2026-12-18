@@ -210,9 +210,13 @@ export interface StockItem {
   name: string
   unit: string
   onHand: number
+  /** True while onHand is an estimate. A stock count clears it. Nothing else does. */
+  onHandEstimated: boolean
   damaged: number
   reorderLevel: number
   purchasePrice: number
+  /** A reference price for the material. Null when none is set. Orders use the product's price, not this. */
+  sellingPrice: number | null
   supplierId: string
 }
 
