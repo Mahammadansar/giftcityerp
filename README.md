@@ -772,6 +772,20 @@ People with `orders.cancel` (CEO, admin, and sales manager at the start) can can
 
 Gift City starts with one shortage: its mugs are 150 short on order `GC-<year>-00125`. Receiving the open purchase `PO-<year>-00014` clears it. Four of its five materials have a selling price (the gift box board has none), and the polo shirt blanks are an estimate. Pearl Prints starts with no stock.
 
+## Required materials
+
+The **Required materials** page (`/production/materials`) tells the production manager and the store manager what the open orders need of each material. It is read only. Open orders are those not delivered and not cancelled.
+
+- **Permission.** `production.materials`. At the start it goes to the CEO, admin, production manager, and store manager. The page also needs `orders.view`, and it never shows a price, a cost, or a margin, whatever else the person may see. The server refuses the route without the permission, and the menu entry is hidden.
+- **Existing companies** are given the permission once, for those template roles they still have, when the server starts. A role the company created itself does not get it; grant it on the Access screen. A choice a company makes afterwards is not undone.
+- **Each material** shows Required (the orders shown), On hand, Reserved and Available (all open orders, as on the Stock page), and Short by (all open orders). An estimated item shows the Estimate mark, and its shortage says "(estimated stock)", as in the shortage notes. "Orders" opens the orders and lines that need it, and how much each needs.
+- **Required** is worked out from each line's quantity and its product's bill of materials, so it counts orders that have not reserved anything yet. **Short by (all open orders)** is what every open order together needs beyond what is on hand. It is the true shortage and does not change with the filters, which only choose which orders and materials are listed. Short only keeps the materials with a true shortage.
+- **Lines with no materials counted** are listed in a warning. They are lines typed over a product, or whose product has no bill of materials. They reserve nothing and are not in the numbers.
+- **Filters:** search by order number, stage, delivery date range, and Short only. Short materials come first. They live in the address, so a filtered page can be shared.
+- Not included yet: Excel export, and requests to the store for materials.
+
+API: `GET /api/required-materials?q=&stage=&from=&to=&short=1`.
+
 ## Excel import and export
 
 ### Export

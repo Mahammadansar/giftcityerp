@@ -398,3 +398,54 @@ export interface WhatsAppView {
   /** Notices that failed in the last seven days. */
   failed: number
 }
+
+// ---- required materials ----
+
+/** One order line that takes some of a material. need is the whole line: the quantity ordered times what one unit takes. */
+export interface MaterialNeed {
+  orderId: string
+  itemId: string
+  line: string
+  deliveryDate: string
+  stage: OrderStage
+  /** How many units of the product the line orders. */
+  ordered: number
+  need: number
+}
+
+/** What the orders shown need of one material, against what is on the shelf. Never carries a price. */
+export interface RequiredMaterial {
+  id: string
+  sku: string
+  name: string
+  unit: string
+  /** What the orders shown need. */
+  required: number
+  onHand: number
+  onHandEstimated: boolean
+  /** Held for all open orders. */
+  reserved: number
+  available: number
+  /** How much all open orders together need beyond what is on hand, whatever the filters. Zero when covered. */
+  short: number
+  needs: MaterialNeed[]
+}
+
+/** A line that reserves nothing, so no material is counted for it. */
+export interface UnplannedLine {
+  orderId: string
+  itemId: string
+  line: string
+  ordered: number
+  deliveryDate: string
+  stage: OrderStage
+  /** typed: the name was typed over the product. no_bill: the product lists no materials. */
+  reason: "typed" | "no_bill"
+}
+
+export interface RequiredMaterialsView {
+  /** The open orders that match the filters. */
+  orders: number
+  materials: RequiredMaterial[]
+  unplanned: UnplannedLine[]
+}
