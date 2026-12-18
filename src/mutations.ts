@@ -840,6 +840,8 @@ export interface MaterialInput {
   sellingPrice?: number | null
   /** Only for a new material. Later changes are made by counting. */
   openingCount?: number
+  /** Only for a new material: the opening quantity is a guess, until a count confirms it. */
+  openingEstimate?: boolean
 }
 
 export type SupplierInput = Omit<Supplier, "id">
@@ -886,13 +888,14 @@ export function saveMaterial(db: Db, user: User, input: MaterialInput, id?: stri
   if (selling !== null && (!Number.isFinite(selling) || selling < 0)) return { error: "Enter the selling price, or leave it empty." }
   const opening = current ? 0 : (input.openingCount ?? 0)
   if (!Number.isInteger(opening) || opening < 0) return { error: "The opening count must be a whole number." }
+  const estimated = current ? current.onHandEstimated : Boolean(input.openingEstimate)
   const item: StockItem = {
     id: current?.id ?? uid("stk"), sku, name, unit, reorderLevel: input.reorderLevel, supplierId: input.supplierId, purchasePrice: price, sellingPrice: selling,
-    onHand: current?.onHand ?? opening, damaged: current?.damaged ?? 0,
+    onHand: current?.onHand ?? opening, onHandEstimated: estimated, damaged: current?.damaged ?? 0,
   }
   const stocks = current ? db.stocks.map((row) => (row.id === item.id ? item : row)) : [...db.stocks, item]
-  const moves = opening ? [move(db, user, { stockId: item.id, kind: "count", qty: opening, note: "Opening count" }), ...db.moves] : db.moves
-  const message = current ? `Changed the material ${name} (${sku}).` : `Added the material ${name} (${sku}) with ${opening} ${unit} on hand.`
+  const moves = opening ? [move(db, user, { stockId: item.id, kind: "count", qty: opening, note: estimated ? `Opening estimate of ${opening}` : "Opening count" }), ...db.moves] : db.moves
+  const message = current ? `Changed the material ${name} (${sku}).` : `Added the material ${name} (${sku}) with ${opening} ${unit} on hand${estimated ? " (an estimate)" : ""}.`
   return { db: act({ ...db, stocks, moves }, user, item.id, message) }
 }
 
@@ -904,11 +907,31 @@ export function countStock(db: Db, user: User, stockId: string, counted: number,
   if (!Number.isInteger(counted) || counted < 0) return { error: "Enter the quantity counted, as a whole number." }
   const difference = counted - stock.onHand
   const why = note.trim()
-  const message = `Counted ${counted} ${stock.unit} of ${stock.name}. The record said ${stock.onHand}.${why ? ` ${why}` : ""}`
-  // A count that agrees with the record is still worth logging, but moves nothing.
-  if (!difference) return { db: act(db, user, stock.id, message) }
-  const stocks = db.stocks.map((item) => (item.id === stock.id ? { ...item, onHand: counted } : item))
-  const moves = [move(db, user, { stockId, kind: "count", qty: difference, note: why || "Stock count" }), ...db.moves]
+  const estimated = stock.onHandEstimated
+  const message = `Counted ${counted} ${stock.unit} of ${stock.name}. The record said ${stock.onHand}${estimated ? " (an estimate). Estimate cleared." : "."}${why ? ` ${why}` : ""}`
+  // A count that agrees with the record is still worth logging, but moves nothing. It still ends an estimate.
+  if (!difference && !estimated) return { db: act(db, user, stock.id, message) }
+  const stocks = db.stocks.map((item) => (item.id === stock.id ? { ...item, onHand: counted, onHandEstimated: false } : item))
+  const text = estimated ? `Counted ${counted}, estimate cleared${why ? `. ${why}` : ""}` : why || "Stock count"
+  const moves = difference ? [move(db, user, { stockId, kind: "count", qty: difference, note: text }), ...db.moves] : db.moves
+  return { db: act({ ...db, stocks, moves }, user, stock.id, message) }
+}
+
+/**
+ * Records a quantity that is a guess, for a company that does not know its stock yet. It is the same
+ * on-hand number, marked as an estimate until a stock count confirms it. Reservations and shortages
+ * work from it as from any quantity.
+ */
+export function estimateStock(db: Db, user: User, stockId: string, qty: number, note: string): Mutation {
+  if (!can(user, "stock.edit")) return { error: "Your role cannot change stock." }
+  const stock = db.stocks.find((item) => item.id === stockId)
+  if (!stock) return { error: "Material not found." }
+  if (!Number.isInteger(qty) || qty < 0) return { error: "Enter the estimated quantity, as a whole number." }
+  const why = note.trim()
+  const difference = qty - stock.onHand
+  const message = `Set the estimated quantity of ${stock.name} to ${qty} ${stock.unit}. The record said ${stock.onHand}.${why ? ` ${why}` : ""}`
+  const stocks = db.stocks.map((item) => (item.id === stock.id ? { ...item, onHand: qty, onHandEstimated: true } : item))
+  const moves = difference ? [move(db, user, { stockId, kind: "count", qty: difference, note: `Set estimated quantity to ${qty}${why ? `. ${why}` : ""}` }), ...db.moves] : db.moves
   return { db: act({ ...db, stocks, moves }, user, stock.id, message) }
 }
 

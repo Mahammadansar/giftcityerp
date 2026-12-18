@@ -20,8 +20,8 @@ export function stockRows(db: Db, user: User): StockRow[] {
   const reserved = reservedByStock(db)
   const cost = can(user, "cost.view")
   const prices = can(user, "prices.view")
-  return db.stocks.map(({ id, sku, name, unit, onHand, damaged, reorderLevel, supplierId, purchasePrice, sellingPrice }) => ({
-    id, sku, name, unit, onHand, damaged, reorderLevel, supplierId, reserved: reserved.get(id) ?? 0,
+  return db.stocks.map(({ id, sku, name, unit, onHand, onHandEstimated, damaged, reorderLevel, supplierId, purchasePrice, sellingPrice }) => ({
+    id, sku, name, unit, onHand, onHandEstimated, damaged, reorderLevel, supplierId, reserved: reserved.get(id) ?? 0,
     supplier: supplierId ? supplierName(db, supplierId) : "",
     ...(cost ? { purchasePrice } : {}),
     ...(prices ? { sellingPrice } : {}),

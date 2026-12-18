@@ -424,7 +424,7 @@ export function shortagesByLine(db: Pick<Db, "orders" | "stocks" | "reservations
     const taken = Math.min(left.get(row.stockId)!, row.qty)
     left.set(row.stockId, left.get(row.stockId)! - taken)
     if (taken === row.qty) continue
-    const note = `Short ${row.qty - taken} ${stock.unit} of ${stock.name}.`
+    const note = `Short ${row.qty - taken} ${stock.unit} of ${stock.name}${stock.onHandEstimated ? " (estimated stock)" : ""}.`
     short.set(row.itemId, short.has(row.itemId) ? `${short.get(row.itemId)} ${note}` : note)
   }
   return short

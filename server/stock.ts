@@ -5,6 +5,7 @@ import {
   addPurchase,
   cancelPurchase,
   countStock,
+  estimateStock,
   receivePurchase,
   recordDamage,
   saveBillOfMaterials,
@@ -22,7 +23,7 @@ import { sendExport, type Column } from "./excel.ts"
 import { importRoutes } from "./importer.ts"
 import { stockImporter } from "./stock-import.ts"
 import { stockRows, stockView } from "./stock-view.ts"
-import { count, date, fail, list, money, object, Problem, required, text, wholeNumber } from "./validate.ts"
+import { bool, count, date, fail, list, money, object, Problem, required, text, wholeNumber } from "./validate.ts"
 
 const LARGEST = 100_000_000
 
@@ -87,7 +88,7 @@ const needsCost = requirePermission("cost.view", "Raising a purchase needs permi
 // ---- materials ----
 
 function readMaterial(body: unknown, isNew: boolean) {
-  const input = object(body, "The material", ["sku", "name", "unit", "reorderLevel", "supplierId", "purchasePrice", "sellingPrice", ...(isNew ? ["openingCount"] : [])])
+  const input = object(body, "The material", ["sku", "name", "unit", "reorderLevel", "supplierId", "purchasePrice", "sellingPrice", ...(isNew ? ["openingCount", "openingEstimate"] : [])])
   return {
     sku: required(input.sku, "Code", 40),
     name: required(input.name, "Name", 200),
@@ -97,6 +98,7 @@ function readMaterial(body: unknown, isNew: boolean) {
     purchasePrice: optional(input.purchasePrice, (value) => money(value, "Buying price")),
     sellingPrice: input.sellingPrice === null ? null : optional(input.sellingPrice, (value) => money(value, "Selling price")),
     openingCount: optional(input.openingCount, (value) => count(value, "Opening count")),
+    openingEstimate: optional(input.openingEstimate, (value) => bool(value, "Opening estimate")),
   }
 }
 
@@ -121,6 +123,17 @@ stockRoutes.post("/materials/:id/count", needsStock, async (req, res) => {
     // "from" is what the person saw on record, so stock that moved meanwhile is not overwritten unseen.
     if (input.from !== stock.onHand) throw new Problem(409, `The record now says ${stock.onHand} ${stock.unit}. Check the count and try again.`)
     return apply(countStock(db, user, id, count(input.counted, "Counted quantity"), text(input.note ?? "", "Note", 500)))
+  })
+})
+
+// A quantity that is a guess. Only a count takes the Estimate flag off.
+stockRoutes.post("/materials/:id/estimate", needsStock, async (req, res) => {
+  const id = String(req.params.id)
+  await change(res, (db, user) => {
+    const stock = known(db.stocks, id, "Material")
+    const input = object(req.body, "The estimate", ["qty", "from", "note"])
+    if (input.from !== stock.onHand) throw new Problem(409, `The record now says ${stock.onHand} ${stock.unit}. Check the estimate and try again.`)
+    return apply(estimateStock(db, user, id, count(input.qty, "Estimated quantity"), text(input.note ?? "", "Note", 500)))
   })
 })
 
