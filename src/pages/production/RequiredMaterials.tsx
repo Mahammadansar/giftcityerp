@@ -1,5 +1,5 @@
 // What the open orders need of each material, against what is on the shelf. Read only, and it never
-// shows a price. The server works out every number; this page only lists them.
+// shows a price. The server works out every number; this page only lists them, and lets a request be made.
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { formatDate, STAGES } from "../../domain.ts"
@@ -40,7 +40,8 @@ export function RequiredMaterials() {
   // What the store has already been asked for, so a material is not asked for twice.
   const asked = useResource<MaterialRequestsView>("/material-requests")
   const openAsk = (stockId: string) => asked.data?.requests.find((entry) => entry.stockId === stockId && (entry.status === "requested" || entry.status === "ordered"))
-  const [asking, setAsking] = useState<RequiredMaterial | null>(null)
+  // A row asks for its own material; the page's button asks for any material.
+  const [asking, setAsking] = useState<RequiredMaterial | "any" | null>(null)
 
   function setFilter(key: (typeof KEYS)[number], value: string | undefined) {
     const next = new URLSearchParams(params)
@@ -73,6 +74,7 @@ export function RequiredMaterials() {
           <h1>Required materials</h1>
           <p className="sub">{view ? `${view.orders} open ${view.orders === 1 ? "order" : "orders"} · ${view.materials.length} ${view.materials.length === 1 ? "material" : "materials"}` : " "}</p>
         </div>
+        {can(user, "materials.request") && asked.data ? <button type="button" className="btn primary" onClick={() => setAsking("any")}>Request materials</button> : null}
       </header>
 
       <div className="toolbar">
@@ -121,7 +123,7 @@ export function RequiredMaterials() {
           <p className="muted">Required counts only the orders shown. Reserved, available and short by count every open order, so they do not change with the filters.</p>
         </>
       )}
-      {asking ? <RequestDrawer row={asking} onClose={() => setAsking(null)} saved={(next) => asked.replace(next)} /> : null}
+      {asking && asked.data ? <RequestDrawer row={asking === "any" ? null : asking} view={asked.data} onClose={() => setAsking(null)} saved={(next) => asked.replace(next)} /> : null}
     </div>
   )
 }
@@ -172,11 +174,18 @@ function Row({ row, open, toggle, orderLink, stageLabel, asked, onAsk }: {
   )
 }
 
-/** Asks the store to buy this material. The amount starts at what is short, and the date at the earliest delivery that needs it. */
-function RequestDrawer({ row, onClose, saved }: { row: RequiredMaterial; onClose: () => void; saved: (next: MaterialRequestsView) => void }) {
+/**
+ * Asks the store to buy a material. From a row, the amount starts at what is short and the date at the earliest delivery
+ * that needs it. Without a row, the person chooses any material that has not already been asked for.
+ */
+function RequestDrawer({ row, view, onClose, saved }: { row: RequiredMaterial | null; view: MaterialRequestsView; onClose: () => void; saved: (next: MaterialRequestsView) => void }) {
   const { busy, error, save } = useSave()
-  const [qty, setQty] = useState(row.short > 0 ? String(row.short) : "")
-  const [neededBy, setNeededBy] = useState(row.needs.map((line) => line.deliveryDate).toSorted()[0] ?? "")
+  const [stockId, setStockId] = useState(row?.id ?? "")
+  const open = new Set(view.requests.filter((entry) => entry.status === "requested" || entry.status === "ordered").map((entry) => entry.stockId))
+  const choices = view.materials.filter((material) => !open.has(material.id))
+  const unit = row?.unit ?? view.materials.find((material) => material.id === stockId)?.unit ?? ""
+  const [qty, setQty] = useState(row && row.short > 0 ? String(row.short) : "")
+  const [neededBy, setNeededBy] = useState(row?.needs.map((line) => line.deliveryDate).toSorted()[0] ?? "")
   const [note, setNote] = useState("")
   return (
     <Drawer title="Ask the store for material" onClose={onClose}>
@@ -185,15 +194,24 @@ function RequestDrawer({ row, onClose, saved }: { row: RequiredMaterial; onClose
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
-          void save<MaterialRequestsView>("POST", "/material-requests", { stockId: row.id, qty: Number(qty), neededBy, note }).then((next) => {
+          void save<MaterialRequestsView>("POST", "/material-requests", { stockId, qty: Number(qty), neededBy, note }).then((next) => {
             if (!next) return
             saved(next)
             onClose()
           })
         }}
       >
-        <p><strong>{row.name}</strong>. {row.onHand} {row.unit} on hand{row.onHandEstimated ? " (an estimate)" : ""}, {row.short > 0 ? `${row.short} ${row.unit} short for the open orders` : "not short for the open orders"}.</p>
-        <Field label={`Quantity to buy (${row.unit})`}><input type="number" min={1} step={1} value={qty} onChange={(event) => setQty(event.target.value)} autoFocus /></Field>
+        {row ? (
+          <p><strong>{row.name}</strong>. {row.onHand} {row.unit} on hand{row.onHandEstimated ? " (an estimate)" : ""}, {row.short > 0 ? `${row.short} ${row.unit} short for the open orders` : "not short for the open orders"}.</p>
+        ) : (
+          <Field label="Material">
+            <select value={stockId} onChange={(event) => setStockId(event.target.value)} autoFocus>
+              <option value="">Choose a material</option>
+              {choices.map((material) => <option key={material.id} value={material.id}>{material.name} · {material.sku}</option>)}
+            </select>
+          </Field>
+        )}
+        <Field label={unit ? `Quantity to buy (${unit})` : "Quantity to buy"}><input type="number" min={1} step={1} value={qty} onChange={(event) => setQty(event.target.value)} autoFocus={Boolean(row)} /></Field>
         <Field label="Needed by"><input type="date" value={neededBy} onChange={(event) => setNeededBy(event.target.value)} /></Field>
         <Field label="Note for the store (optional)"><textarea rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></Field>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
