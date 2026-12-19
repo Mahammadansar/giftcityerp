@@ -190,7 +190,8 @@ const NOTICE_TONE = { queued: "info", sent: "good", failed: "bad" } as const
 
 function Recent({ view }: { view: WhatsAppView }) {
   const [failedOnly, setFailedOnly] = useState(view.failed > 0)
-  const rows = view.recent.filter((row) => !failedOnly || row.status === "failed")
+  // The failed count is of stage notices, so the filter shows the same ones. A failed test is under All.
+  const rows = view.recent.filter((row) => !failedOnly || (row.status === "failed" && row.kind === "stage"))
   const stageLabel = (id: string) => view.stages.find((entry) => entry.id === id)?.label ?? id
   return (
     <div className="card stack">
@@ -209,8 +210,8 @@ function Recent({ view }: { view: WhatsAppView }) {
               {rows.map((row) => (
                 <tr key={row.id}>
                   <td data-label="When">{formatWhen(row.sentAt || row.createdAt)}</td>
-                  <td data-label="Order">{row.orderId}</td>
-                  <td data-label="Stage">{stageLabel(row.stage)}</td>
+                  <td data-label="Order">{row.kind === "test" ? <Pill tone="info">Test message</Pill> : row.orderId}</td>
+                  <td data-label="Stage">{row.kind === "test" ? <span className="muted">—</span> : stageLabel(row.stage)}</td>
                   <td data-label="To">{row.recipient}<div className="muted">{row.number}</div></td>
                   <td data-label="Status"><Pill tone={NOTICE_TONE[row.status]}>{row.status === "queued" ? "Queued" : row.status === "sent" ? "Sent" : "Failed"}</Pill></td>
                   <td data-label="Why">{row.error || "—"}</td>

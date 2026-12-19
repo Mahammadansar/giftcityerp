@@ -3,7 +3,7 @@
 // Also the search and filters on the Access page's Users list and activity log.
 import { isOverdue, STAGES } from "../domain.ts"
 import type { OrderStage, PayState } from "../types.ts"
-import type { AuditEntry, ManagedUser, OrderSummary, PaymentRow } from "./api.ts"
+import type { AuditEntry, ManagedUser, OrderSummary, PaymentRow, WhatsAppTest } from "./api.ts"
 
 /** Reads one value from the address, such as URLSearchParams.get. */
 type Read = (key: string) => string | null | undefined
@@ -95,6 +95,15 @@ export function whatsappStatus(user: Pick<ManagedUser, "phone" | "whatsappConsen
   if (user.whatsappWithdrawn) return "Turned off"
   if (!user.phone) return "No number"
   return user.whatsappConsent ? "Agreed" : "Not agreed"
+}
+
+/** What the last test message to a person came to, in plain words, for the Manage drawer. */
+export function testOutcome(test: Pick<WhatsAppTest, "mock" | "last">): { tone: "info" | "good" | "bad"; text: string } | null {
+  const last = test.last
+  if (!last) return null
+  if (last.status === "waiting") return { tone: "info", text: `Waiting to be sent. Messages go out one at a time, so this can take a minute.${last.error ? ` Trying again after: ${last.error}` : ""}` }
+  if (last.status === "failed") return { tone: "bad", text: `Failed: ${last.error || "The message could not be sent."}` }
+  return { tone: "good", text: test.mock ? "Sent. This is test mode, so nothing really left the server." : "Sent." }
 }
 
 const has = (text: string, q: string) => text.toLowerCase().includes(q.trim().toLowerCase())
