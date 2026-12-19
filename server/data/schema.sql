@@ -160,6 +160,10 @@ CREATE TABLE IF NOT EXISTS orders (
   cancelled_at TEXT NOT NULL DEFAULT '',
   cancelled_by TEXT NOT NULL DEFAULT '',
   cancel_reason TEXT NOT NULL DEFAULT '',
+  -- Empty until the invoice is first opened. Once set, neither changes, even if the order is cancelled later.
+  -- One number per company: ux_orders_invoice_no, made in server/data/invoice-upgrade.ts.
+  invoice_no TEXT NOT NULL DEFAULT '',
+  invoice_date TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, customer_id) REFERENCES customers(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
   FOREIGN KEY (tenant_id, salesperson_id) REFERENCES users(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,

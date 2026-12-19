@@ -6,6 +6,7 @@ import Database from "better-sqlite3"
 import type { Driver, Row, Value } from "./driver.ts"
 import { migrateToTenants } from "./migrate.ts"
 import { upgrade } from "../upgrade.ts"
+import { indexInvoiceNumbers, upgradeInvoices } from "./invoice-upgrade.ts"
 import { upgradeNotices } from "./notice-upgrade.ts"
 import { upgradeQuotations } from "./quotation-upgrade.ts"
 import { upgradeStockPrices } from "./stock-prices-upgrade.ts"
@@ -42,7 +43,11 @@ if (prices) console.log(`Stock items can now have a selling price and an estimat
 // Notices that can also be a test message, with a copy of the database saved first.
 const notices = upgradeNotices(sql, schema, backups)
 if (notices) console.log(`WhatsApp notices can now be test messages. The earlier copy is saved at ${notices.backup}`)
+// The invoice number and date on an order, with a copy of the database saved first.
+const invoices = upgradeInvoices(sql, backups)
+if (invoices) console.log(`Orders can now carry an invoice number and date. The earlier copy is saved at ${invoices.backup}`)
 sql.exec(schema)
+indexInvoiceNumbers(sql)
 
 /**
  * There is one connection, so work is queued. A transaction holds the queue until it ends,
