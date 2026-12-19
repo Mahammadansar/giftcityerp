@@ -445,14 +445,46 @@ On start, a database made before this module is upgraded once. The upgrade stops
 
 ## The printed invoice
 
-"Print invoice" on an order (and "Download invoice" in the customer portal) prints one A4 page in the client's invoice format: a logo and company block on the left, "INVOICE" with its Arabic word on the right, the customer under "Billed to", a ruled table of lines, the total in words, the total in a box, a signature line, and a footer with phone, email, and registration number. Choose "Save as PDF" in the print dialog to get a file.
+"Print invoice" on an order (and "Download invoice" in the customer portal) prints the client's invoice format on A4: the logo and company block on the left, "INVOICE" with its Arabic word on the right, the customer under "Billed to", a ruled table of lines, the total in words, Total Qty, Sub Total and a boxed Total, a signature line, and a footer with phone, email and registration number, between a burgundy bar at the top and at the bottom. Staff and customers get the same sheet, from the same server answer, so the figures are the same for both.
 
-- **Where the details come from.** The company block, signature line, and footer use the company settings (`legalName`, `address`, `phone`, `email`, `registrationNo`, `currency`, and `branding.logo`). A new line in the address prints as a new line. The logo must be a PNG, JPEG, or WebP of 200 KB or less. There is no settings screen yet, so use `PATCH /api/settings` as described under Settings.
-- **Numbers.** The year is printed in two digits: `INV-2026-00125` prints as `INV-26-00125`. If the order came from a quotation, its number is printed as "Ref", also with a two-digit year. With no quotation there is no Ref line. The stored numbers do not change.
-- **Table.** The table is ruled to eight rows; a longer invoice runs onto a second page, with the totals, signature, and footer on the last page. Rate and Amount show two decimals with no currency; the currency is on the total.
-- **Totals.** Total Qty, Sub Total, and the Total in words are always shown. A Discount row and a VAT row appear only when the order has them, so the rows always add up to the total.
-- **Not printed.** Paid and pending amounts, the order's instructions, the invoice note setting, and the technique of each line. The colours (maroon and gold) are the same for every company.
-- **Fonts.** The format is set in Caladea, with Cambria, Noto Serif, and Georgia as fallbacks, so the spacing can differ by about a pixel on a computer without Caladea.
+- **The invoice number.** An order has no invoice number until its invoice is first opened. Then it is given the company's next number for that prefix and year, such as `INV-26-00001`, and the date of that day. Both are stored on the order and never change, and opening the invoice again, or by two people at the same moment, gives the same number. Two orders never share a number, and a number is not reused. If the order is cancelled afterwards, its number stays with it and is not given to another order, but a cancelled order can no longer open its invoice. An order that was cancelled before it ever had one never gets one. Orders from before this version are not renumbered: they get a number the first time their invoice is opened. The prefix is the company's `invoicePrefix`, and the count is separate for each company and year.
+- **The year in a number.** With `shortYear` set to `true` in the settings, the invoice number and the Ref line show the year as two digits: `INV-26-00001`, `QT-26-00091`. With it off they show four. The setting applies to the invoice only, so the screens still show `GC-2026-00125`. A number that was already given does not change when the setting does.
+- **Ref.** The quotation's number when the order came from a quotation, otherwise the order's own number.
+- **Where the details come from.** The company block, signature line, and footer use the company settings: `legalName` (the name line and "For ..."), `address` (a new line prints as a new line), `phone`, `email`, `registrationNo` (printed as written, so enter it as `CR 128469`), `currency`, and `branding.logo` (a PNG, JPEG, or WebP of 200 KB or less). `legalName` is shown nowhere else in the app. Under the customer's name the invoice shows their address, if their record has one, and nothing else.
+- **Colours.** The bars, title and totals use `branding.invoiceColor` and the labels and rules use `branding.invoiceAccent`. Either can be left empty, and then the company's main colour and accent are used, so every company gets the same layout in its own colours. The two invoice colours only have to be written like `#5A1420`: they are not checked for contrast, because they are used on paper.
+- **Table.** The table is ruled to eight rows. A longer invoice runs onto more pages: the column headings repeat on each page, the bars and the footer print on every page, and the last two lines always go onto the last page with the totals. Rate and Amount show two decimals with no currency; the currency is on the total.
+- **Totals.** Total Qty, Sub Total, and the Total in words are always shown. A Discount row and a VAT row appear only when they are above zero. The figures are worked out by the server from the order, the same way as the order's own total, so the invoice total always equals the order total.
+- **Amount in words.** In English, with the currency's name: "Qatari Riyals Eight Hundred Forty Only", and with fils, "... and Fifty Dirhams Only". Named for QAR, AED, SAR, USD, EUR, GBP, INR and EGP; another currency writes its hundredths as `50/100`.
+- **Not printed.** Paid and pending amounts, the order's instructions, the invoice note setting, and the technique of each line.
+- **Fonts.** The sheet is set in Caladea (serif) and DejaVu Sans (the Arabic word), the same fonts as the client's invoice. They are kept in `public/fonts` with their licences and sources (see `public/fonts/README.md`), so the page looks the same on every computer. Printing waits for them to load. Names written in other scripts use the computer's own fonts.
+- **Who can open it.** `POST /api/orders/:id/invoice`, for anyone who may see prices on that order: staff with `prices.view`, and a customer for their own orders only. Anyone else is refused, an order outside the person's reach is "not found", and a cancelled order returns an error.
+
+### Setting up Gift City's invoice on the hosted demo
+
+There is no settings screen, and the hosted demo has no seed data, so its company details, logo and colours are sent once with `PATCH /api/settings`. The file `deploy/gift-city-settings.json` holds Gift City's values and logo and no password. Do these steps in a terminal in the project folder (Git Bash on Windows), replacing `YOUR-HOST` with the demo's address. **You type the password yourself**: it is asked for without showing it, and it is not saved in any file.
+
+```sh
+read -p "Owner email: " EMAIL
+read -s -p "Password: " PW; echo
+curl -sS -c cookies.txt -H "Content-Type: application/json" -d "{\"email\":\"$EMAIL\",\"password\":\"$PW\"}" https://YOUR-HOST/api/auth/login
+curl -sS -b cookies.txt -X PATCH -H "Content-Type: application/json" --data-binary @deploy/gift-city-settings.json https://YOUR-HOST/api/settings
+rm cookies.txt; unset PW
+```
+
+1. The first command signs in as the company's owner or admin and keeps the session in `cookies.txt`. It answers with the person's name and the company.
+2. The second command sends the settings. It answers with the saved settings, or with a plain message if something was refused (for example "The logo must be 200 KB or smaller.").
+3. The last line deletes the session file and forgets the password.
+4. Open an order, press **Print invoice**, and check the preview.
+
+To use a different logo, put it at `reference/giftcity-logo.png` and run this once from the project folder before step 2:
+
+```sh
+node -e "const fs=require('fs');const f='deploy/gift-city-settings.json';const j=JSON.parse(fs.readFileSync(f,'utf8'));j.branding.logo='data:image/png;base64,'+fs.readFileSync('reference/giftcity-logo.png').toString('base64');fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+```
+
+### Upgrading
+
+On start, an existing database gets two new columns on orders, `invoice_no` and `invoice_date`, and a unique index on the number per company. A copy of the database is saved in `data/backups` first (`giftcity-before-invoice-numbers-<time>.sqlite`). No order is rewritten, and running it again does nothing. This covers the hosted demo, which upgrades the same way when the server starts.
 
 ## WhatsApp stage notices
 
@@ -900,6 +932,7 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `POST /api/orders/:id/override-stage` | `stage` |
 | `POST /api/orders/from-quotation/:quoteId` | The quotation must be approved |
 | `POST /api/orders/:id/cancel` | `reason` |
+| `POST /api/orders/:id/invoice` | Gives the order its invoice number and date the first time, and returns the invoice: number, date, reference, customer, lines, money |
 | `GET /api/payments` | Totals, orders with a balance, and every payment |
 | `POST /api/orders/:id/payments/:paymentId/void` | `reason` |
 | `GET /api/stock` | Products, and for those who may see stock: materials, movements, purchases, and suppliers. Every change below answers with the same |
