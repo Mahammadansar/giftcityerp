@@ -455,7 +455,7 @@ When an order reaches a new stage, the right staff get a WhatsApp message from t
 
 
 
-Outgoing only. The app never reads, stores, or answers incoming WhatsApp messages. It sends nothing else: no prices, no links, no marketing, no messages to customers.
+Outgoing only. The app never reads, stores, or answers incoming WhatsApp messages. It sends nothing else: no prices, no links, no marketing, no messages to customers. The one other message is the fixed **test message** an admin can send to check a person's setup (see below).
 
 
 
@@ -620,6 +620,18 @@ Whatever the rules say, a notice goes only to active staff with a number and agr
 
 
 
+### Checking one person: Can receive now, and a test message
+
+In **Access**, **People**, **Users**, the **Manage** drawer of a staff member shows **Can receive now**, or **Cannot receive now** with the reason in plain words: customer login, account disabled, no number, the person turned messages off, the person has not agreed, WhatsApp not running on this server, or the company's number not linked (or reconnecting). The list's own column is unchanged.
+
+Someone with `whatsapp.manage` (CEO and admin; no new permission) also gets **Send test message**. It sends one fixed line, `Gift City: This is a test message from Order Desk. No action needed.`, with the company's own name and nothing else: no order, price, link, or customer. The result shows right there: **Waiting to be sent**, **Sent**, or **Failed** with the reason. With the mock, the drawer says nothing really leaves the server.
+
+A test is a notice of its own kind in the same queue, so it goes through the same sender as a real notice: the pause between messages, the hourly and daily limits (a sent test counts toward them), the retries, and the checks made again at the moment of sending. It is never sent to someone who has not agreed, has turned messages off, has no number, is disabled, or is a customer login, even if that changed after it was queued. It goes ahead of waiting stage notices, because someone is waiting for it, and is dropped if it cannot go within 10 minutes.
+
+To prevent misuse: one test to the same person every 5 minutes (a failed one counts too), and 10 tests an hour for the whole company. Each test is written to the audit log with who sent it and to whom, the number masked. It appears in **Recent notices** marked **Test message**, and a failed test is not counted in the week's failures.
+
+The first start after this change rebuilds the notices table so a notice can belong to no order. A copy of the database is saved in `data/backups` first, and every existing notice is kept as it was.
+
 ### Keeping the number safe
 
 
@@ -703,6 +715,8 @@ All need `whatsapp.manage`, except the user change, which needs `users.manage`.
 | `GET /api/access/whatsapp` | Status, masked number, QR code while linking, limits, rules, the latest 50 notices, and failures this week |
 
 | `POST /api/access/whatsapp/link`, `unlink` | Links or unlinks the company's number |
+
+| `POST /api/access/whatsapp/test/:userId` | Queues one test message to that person. 409 with the reason when they cannot receive now, 429 during the wait between tests |
 
 | `PATCH /api/access/whatsapp/limits` | `hourly` (1 to 60), `daily` (1 to 300) |
 
