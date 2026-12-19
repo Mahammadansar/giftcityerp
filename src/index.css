@@ -421,12 +421,12 @@ a.chip { text-decoration: none; }
 }
 
 /* The dashboard */
-.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
 .dash-tile { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
 .dash-tile span { color: var(--muted); font-size: 13px; }
 .dash-tile strong { font-family: var(--serif); font-size: 26px; font-weight: 520; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .dash-tile.bad strong { color: var(--bad); }
-.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: stretch; }
 .chart { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .chart figcaption { display: flex; flex-direction: column; gap: 4px; }
 .chart .chips { margin-left: 4px; }
