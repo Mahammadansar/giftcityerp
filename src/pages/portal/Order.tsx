@@ -1,7 +1,8 @@
 import { Link, useParams } from "react-router-dom"
 import { formatDate } from "../../domain.ts"
-import { useCompany, useUser } from "../../store.tsx"
+import { useUser } from "../../store.tsx"
 import { can } from "../../shared/permissions.ts"
+import { useInvoice } from "../../useInvoice.ts"
 import { useOrder } from "../../useResource.ts"
 import { MoneyCard, StagePill } from "../../components/ui.tsx"
 import { InvoiceSheet } from "../../components/InvoiceSheet.tsx"
@@ -16,7 +17,7 @@ export function PortalOrder() {
 function CustomerOrder({ id }: { id: string }) {
   const { user } = useUser()
   const { order, loadError, reload, ...actions } = useOrder(id)
-  const { company } = useCompany()
+  const invoice = useInvoice(id)
 
   if (!order) return <OrderPending error={loadError} back="/portal" retry={reload} />
 
@@ -30,10 +31,11 @@ function CustomerOrder({ id }: { id: string }) {
         </div>
         <div className="row-actions">
           <StagePill order={order} />
-          {can(user, "prices.view") && !order.cancelledAt ? <button type="button" className="btn" onClick={() => window.print()}>Download invoice</button> : null}
+          {can(user, "prices.view") && !order.cancelledAt ? <button type="button" className="btn" disabled={invoice.busy} onClick={() => void invoice.print()}>Download invoice</button> : null}
         </div>
       </header>
       {loadError ? <p className="banner no-print" role="alert">{loadError} Showing the last saved view.</p> : null}
+      {invoice.error ? <p className="banner no-print" role="alert">{invoice.error}</p> : null}
 
       <article className="card no-print">
         <StageTimeline stage={order.stage} />
@@ -50,17 +52,7 @@ function CustomerOrder({ id }: { id: string }) {
         </div>
       </section>
 
-      {order.money && !order.cancelledAt ? <div className="print-only">
-        <InvoiceSheet
-          number={order.id.replace(/^[^-]+/, company.invoicePrefix)}
-          date={order.createdAt}
-          reference={order.quotationId}
-          party={user.title}
-          lines={order.items.map((item) => ({ ...item, unitPrice: item.unitPrice ?? 0 }))}
-          money={order.money}
-          vatRate={order.vatRate ?? 0}
-        />
-      </div> : null}
+      {invoice.invoice && !order.cancelledAt ? <div className="print-only"><InvoiceSheet invoice={invoice.invoice} /></div> : null}
     </div>
   )
 }

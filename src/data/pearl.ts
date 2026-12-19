@@ -27,7 +27,7 @@ function pearlSettings(): CompanySettings {
     teams: ["Press Room", "Unassigned"],
     quoteTeam: "Press Room",
     stages: { ...settings.stages, production: { label: "On press", action: "Send to quality check", waitingOn: "the press room" } },
-    branding: { logo: "", primary: "#1f2f5c", primaryDark: "#141f3d", accent: "#9a4f1c", accentLight: "#f6d9b8", background: "#eef1f8" },
+    branding: { logo: "", primary: "#1f2f5c", primaryDark: "#141f3d", accent: "#9a4f1c", accentLight: "#f6d9b8", background: "#eef1f8", invoiceColor: "", invoiceAccent: "" },
   }
 }
 

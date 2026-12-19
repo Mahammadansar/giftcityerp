@@ -1,11 +1,13 @@
 import { findTenant } from "./tenants.ts"
 import type { TenantData } from "./tenant.ts"
-import type { CompanySettings, CompanyView } from "../../src/shared/settings.ts"
+import { DEFAULT_BRANDING, type CompanySettings, type CompanyView } from "../../src/shared/settings.ts"
 
 export async function loadSettings(data: TenantData): Promise<CompanySettings> {
   const row = await data.one("tenant_settings")
   if (!row) throw new Error(`Company ${data.tenantId} has no settings.`)
-  return JSON.parse(row.data) as CompanySettings
+  const settings = JSON.parse(row.data) as CompanySettings
+  // A company saved before a branding field existed has none of it stored.
+  return { ...settings, branding: { ...DEFAULT_BRANDING, ...settings.branding } }
 }
 
 export function saveSettings(data: TenantData, settings: CompanySettings) {

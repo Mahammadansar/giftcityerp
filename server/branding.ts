@@ -40,7 +40,7 @@ const INK = "#1c241e"
 const WHITE = "#ffffff"
 
 /** Each colour must stay readable where the screens use it. */
-const COLOURS: { key: Exclude<keyof Branding, "logo">; against: string; ratio: number; advice: string }[] = [
+const COLOURS: { key: Exclude<keyof Branding, "logo" | "invoiceColor" | "invoiceAccent">; against: string; ratio: number; advice: string }[] = [
   { key: "primary", against: WHITE, ratio: 4.5, advice: "darker, so white text can be read on it" },
   { key: "primaryDark", against: WHITE, ratio: 4.5, advice: "darker, so white text can be read on it" },
   { key: "accent", against: WHITE, ratio: 3, advice: "darker, so it shows on white" },
@@ -48,8 +48,11 @@ const COLOURS: { key: Exclude<keyof Branding, "logo">; against: string; ratio: n
   { key: "background", against: INK, ratio: 4.5, advice: "lighter, so dark text can be read on it" },
 ]
 
+/** The invoice's two colours are for paper, so they only have to be a colour, or "" to follow the screens' colours. */
+const INVOICE_COLOURS = ["invoiceColor", "invoiceAccent"] as const
+
 export function readBranding(value: unknown, current: Branding): Branding {
-  const sent = object(value, "The branding", ["logo", ...COLOURS.map((colour) => colour.key)])
+  const sent = object(value, "The branding", ["logo", ...COLOURS.map((colour) => colour.key), ...INVOICE_COLOURS])
   const next = { ...current }
   if (sent.logo !== undefined) next.logo = logo(sent.logo)
   for (const { key, against, ratio, advice } of COLOURS) {
@@ -57,6 +60,12 @@ export function readBranding(value: unknown, current: Branding): Branding {
     const colour = text(sent[key], key, 7).toLowerCase()
     if (!/^#[0-9a-f]{6}$/.test(colour)) fail(`${key} must be a colour written like #17352b.`)
     if (contrast(colour, against) < ratio) fail(`${key} needs to be ${advice}.`)
+    next[key] = colour
+  }
+  for (const key of INVOICE_COLOURS) {
+    if (sent[key] === undefined) continue
+    const colour = text(sent[key], key, 7).toLowerCase()
+    if (colour && !/^#[0-9a-f]{6}$/.test(colour)) fail(`${key} must be a colour written like #5a1420, or empty.`)
     next[key] = colour
   }
   return next

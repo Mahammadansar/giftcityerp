@@ -17,6 +17,10 @@ export interface Branding {
   accent: string
   accentLight: string
   background: string
+  /** The colour of the printed invoice's bars, title and totals. "" follows the main colour. */
+  invoiceColor: string
+  /** The colour of the printed invoice's labels and rules. "" follows the accent. */
+  invoiceAccent: string
 }
 
 export interface CompanySettings {
@@ -38,6 +42,8 @@ export interface CompanySettings {
   quotePrefix: string
   purchasePrefix: string
   invoiceNote: string
+  /** Document numbers on the printed invoice and its Ref line show the year as two digits, as in INV-26-00001. */
+  shortYear: boolean
   areas: string[]
   paymentMethods: string[]
   teams: string[]
@@ -67,14 +73,14 @@ export const DEFAULT_STAGES: Record<OrderStage, StageText> = {
   delivered: { label: "Delivered", action: "Delivered", waitingOn: "" },
 }
 
-export const DEFAULT_BRANDING: Branding = { logo: "", primary: "#17352b", primaryDark: "#10241d", accent: "#8d6430", accentLight: "#f0d7a2", background: "#f4efe6" }
+export const DEFAULT_BRANDING: Branding = { logo: "", primary: "#17352b", primaryDark: "#10241d", accent: "#8d6430", accentLight: "#f0d7a2", background: "#f4efe6", invoiceColor: "", invoiceAccent: "" }
 
 /** Where a new company starts. */
 export function defaultSettings(name: string, currency = "USD"): CompanySettings {
   return {
     name, legalName: name, tagline: "", address: "", phone: "", email: "", registrationNo: "",
     currency, vatRate: 0, timezone: "",
-    orderPrefix: "ORD", invoicePrefix: "INV", quotePrefix: "QT", purchasePrefix: "PO", invoiceNote: "",
+    orderPrefix: "ORD", invoicePrefix: "INV", quotePrefix: "QT", purchasePrefix: "PO", invoiceNote: "", shortYear: false,
     areas: [], paymentMethods: ["Bank transfer", "Cash", "Card", "Cheque"], teams: ["Unassigned"], quoteTeam: "Unassigned", manufacturingTechniques: [],
     stages: structuredClone(DEFAULT_STAGES),
     branding: { ...DEFAULT_BRANDING },

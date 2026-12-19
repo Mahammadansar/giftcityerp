@@ -34,14 +34,16 @@ import {
   type OrderInput,
 } from "../src/mutations.ts"
 import { can, canAdvance, covers, scopeCustomers, scopeOrders, scopeQuotes, type PermissionKey } from "../src/shared/permissions.ts"
-import type { OrderDetailView, OrderOptions, OrderSummary } from "../src/shared/api.ts"
+import type { InvoiceView, OrderDetailView, OrderOptions, OrderSummary } from "../src/shared/api.ts"
 import type { CompanySettings } from "../src/shared/settings.ts"
 import type { ArtworkStatus, Db, Order, Payment, PayState, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { activityFor, loadBooks } from "./data/books.ts"
+import { issueInvoice } from "./data/invoices.ts"
 import { queryValue, sendExport, yesNo, type Column } from "./excel.ts"
 import { orderMatches, readOrderFilters } from "../src/shared/filters.ts"
+import { printedNumber } from "../src/invoice.ts"
 import type { TenantData } from "./data/tenant.ts"
 import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
 
@@ -418,6 +420,31 @@ orderRoutes.get("/:id", async (req, res) => {
   const data = currentData(res)
   const db = await loadBooks(data)
   res.json({ order: await detail(data, db, user, findOrder(db, user, String(req.params.id))) })
+})
+
+/** The invoice for one order. The first call gives it its number and date, and every later call returns the same. */
+orderRoutes.post("/:id/invoice", async (req, res) => {
+  const user = currentUser(res)
+  if (!can(user, "prices.view")) throw new Problem(403, "Your role cannot open invoices.")
+  const data = currentData(res)
+  const db = await loadBooks(data)
+  const order = findOrder(db, user, String(req.params.id))
+  if (order.cancelledAt) throw new Problem(409, "A cancelled order has no invoice.")
+  const issued = await issueInvoice(data, order.id, db.settings, user)
+  if (!issued) throw new Problem(409, "A cancelled order has no invoice.")
+  const customer = db.customers.find((row) => row.id === order.customerId)
+  const sums = orderMoney(order)
+  const shown = (id: string) => (db.settings.shortYear ? printedNumber(id) : id)
+  const invoice: InvoiceView = {
+    ...issued,
+    reference: shown(order.quotationId || order.id),
+    party: customer?.company ?? "",
+    address: customer?.address ?? "",
+    lines: order.items.map((item) => ({ name: item.name, qty: item.qty, unitPrice: item.unitPrice })),
+    money: { gross: round(sums.gross), discount: order.discount, vat: round(sums.vat), total: round(sums.total) },
+    vatRate: order.vatRate,
+  }
+  res.json({ invoice })
 })
 
 orderRoutes.patch("/:id", async (req, res) => {
