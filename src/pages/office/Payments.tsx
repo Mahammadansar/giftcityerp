@@ -49,8 +49,9 @@ export function Payments() {
             <Total label="Total owed" value={cash(data.outstanding)} note="Across all orders" />
             <Total label="Orders with a balance" value={String(data.ordersWithBalance)} note="Still to be paid" />
           </section>
-          <PaymentList data={data} onVoid={can(user, "payments.void") ? setVoiding : undefined} />
+          {/* An order nobody has paid yet is only here, so it comes first, above the money already received. */}
           <Owing rows={data.owing} />
+          <PaymentList data={data} onVoid={can(user, "payments.void") ? setVoiding : undefined} />
           {recording ? <RecordDrawer data={data} onClose={() => setRecording(false)} onSaved={reload} /> : null}
           {voiding ? <VoidDrawer payment={data.payments.find((row) => row.id === voiding)} onClose={() => setVoiding("")} onSaved={reload} /> : null}
         </>
