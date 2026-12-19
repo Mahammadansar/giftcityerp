@@ -449,8 +449,10 @@ CREATE TABLE IF NOT EXISTS notifications (
   id TEXT NOT NULL,
   seq BIGINT NOT NULL,
   created_at TEXT NOT NULL,
-  order_id TEXT NOT NULL,
-  stage TEXT NOT NULL,
+  -- A stage notice is about an order. A test message, sent to check one person's setup, is about none.
+  kind TEXT NOT NULL DEFAULT 'stage' CHECK (kind IN ('stage','test')),
+  order_id TEXT,
+  stage TEXT,
   user_id TEXT NOT NULL,
   body TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('queued','sent','failed')),
@@ -459,6 +461,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   sent_at TEXT NOT NULL DEFAULT '',
   error TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (tenant_id, id),
+  CHECK (kind = 'test' OR (order_id IS NOT NULL AND stage IS NOT NULL)),
   FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
   FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );

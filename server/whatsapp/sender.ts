@@ -20,6 +20,8 @@ const HOUR = 60 * MINUTE
 const RETRY_AFTER = [1 * MINUTE, 5 * MINUTE, 30 * MINUTE]
 export const MAX_ATTEMPTS = RETRY_AFTER.length + 1
 export const STALE_AFTER = 12 * HOUR
+/** A test message is for someone waiting at the screen, so one that cannot go soon is dropped. */
+export const TEST_STALE_AFTER = 10 * MINUTE
 /** Finished notices are kept this long for the recent list, then deleted. */
 const KEEP_FOR = 30 * 24 * HOUR
 
@@ -87,7 +89,8 @@ export class Sender {
 
   private async work(data: TenantData) {
     const now = () => new Date()
-    await expireQueued(data, new Date(Date.now() - STALE_AFTER).toISOString(), "Not sent within 12 hours, so it was dropped.")
+    await expireQueued(data, "stage", new Date(Date.now() - STALE_AFTER).toISOString(), "Not sent within 12 hours, so it was dropped.")
+    await expireQueued(data, "test", new Date(Date.now() - TEST_STALE_AFTER).toISOString(), "Not sent within 10 minutes, so it was dropped.")
     if (Date.now() - (this.pruned.get(data.tenantId) ?? 0) >= HOUR) {
       this.pruned.set(data.tenantId, Date.now())
       await pruneNotices(data, new Date(Date.now() - KEEP_FOR).toISOString())

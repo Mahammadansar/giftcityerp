@@ -6,6 +6,7 @@ import Database from "better-sqlite3"
 import type { Driver, Row, Value } from "./driver.ts"
 import { migrateToTenants } from "./migrate.ts"
 import { upgrade } from "../upgrade.ts"
+import { upgradeNotices } from "./notice-upgrade.ts"
 import { upgradeQuotations } from "./quotation-upgrade.ts"
 import { upgradeStockPrices } from "./stock-prices-upgrade.ts"
 import { upgradeToStock } from "./stock-upgrade.ts"
@@ -38,6 +39,9 @@ if (quotations) console.log(`Quotations can now be rejected and carry their own 
 // The selling price and estimate columns, with a copy of the database saved first.
 const prices = upgradeStockPrices(sql, backups)
 if (prices) console.log(`Stock items can now have a selling price and an estimated quantity. The earlier copy is saved at ${prices.backup}`)
+// Notices that can also be a test message, with a copy of the database saved first.
+const notices = upgradeNotices(sql, schema, backups)
+if (notices) console.log(`WhatsApp notices can now be test messages. The earlier copy is saved at ${notices.backup}`)
 sql.exec(schema)
 
 /**
