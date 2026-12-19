@@ -228,8 +228,24 @@ export function totalReceived(payments: Payment[]) {
   return payments.reduce((sum, payment) => sum + (payment.voidedAt ? 0 : inFils(payment.amount)), 0) / 100
 }
 
+// What was received on each order, in hundredths, added up once per list of payments. The books are never
+// changed in place (a new list is made for every change), so the sums can be kept against the list itself.
+const receivedByOrder = new WeakMap<Payment[], Map<string, number>>()
+
+function receivedOn(payments: Payment[]) {
+  let sums = receivedByOrder.get(payments)
+  if (!sums) {
+    sums = new Map()
+    for (const payment of payments) {
+      if (!payment.voidedAt) sums.set(payment.orderId, (sums.get(payment.orderId) ?? 0) + inFils(payment.amount))
+    }
+    receivedByOrder.set(payments, sums)
+  }
+  return sums
+}
+
 export function collected(db: Db, orderId: string) {
-  return totalReceived(db.payments.filter((payment) => payment.orderId === orderId))
+  return (receivedOn(db.payments).get(orderId) ?? 0) / 100
 }
 
 export function pendingOf(db: Db, order: Order) {
