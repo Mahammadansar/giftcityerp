@@ -598,6 +598,23 @@ One Render web service runs the API and serves the web app. `render.yaml` descri
 
 The database and the WhatsApp login live on the disk at `/var/data` (`GIFTCITY_DATA_DIR`). That disk is the only copy: use Render's disk snapshots, and download a copy of the data before big changes. Setting `HOST=0.0.0.0` lets Render reach the server. Locally it stays on `127.0.0.1`.
 
+### A free demo on Render (no disk)
+
+For showing the app to someone, not for real work. Render's free plan has no disk, so the database is lost whenever the service restarts or wakes from sleep. **Demo mode** makes that harmless: when the server starts with `DEMO_MODE=1` and the database has no company, it loads the two sample companies (the same as `npm run db:seed`) and gives Gift City its own invoice details and logo from `deploy/gift-city-settings.json`. A database that already has any company is left exactly as it is, so demo mode cannot replace real data.
+
+1. In Render choose **New**, **Web Service**, pick this repository, and the **Free** instance.
+2. Build command: `npm ci --include=dev && npm run build`. Start command: `npm run start:api`.
+3. Environment variables: `NODE_ENV=production`, `NODE_VERSION=22.18.0`, `HOST=0.0.0.0`, `DEMO_MODE=1`, and `VITE_DEMO_MODE=1`. The last one is read when the web app is built, and shows the sample accounts on the sign-in page. Add no disk, and do not set `GIFTCITY_DATA_DIR`. Leave `WHATSAPP_PROVIDER` unset, which keeps WhatsApp off in production.
+4. Open the address Render gives. The sign-in page lists the sample accounts, one click each, with the password shown.
+
+What to expect:
+
+- **Anyone with the address can sign in** with a sample account, because the password is shown. Put nothing real in it.
+- **It forgets.** A free service sleeps after about 15 minutes without a visit. The next visit takes about a minute while it wakes, and everything typed in goes back to the sample data. People are signed out too.
+- **No Shell and no real companies.** The platform administrator steps above need the Shell, which the free plan does not have, and a real company needs a disk. For that, use the paid plan in the section above.
+
+Demo mode and `VITE_DEMO_MODE` are off unless you set them, so a normal install behaves as before.
+
 ### Link the company's number
 
 
