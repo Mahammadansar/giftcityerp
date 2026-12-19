@@ -481,6 +481,39 @@ export interface RequiredMaterialsView {
   unplanned: UnplannedLine[]
 }
 
+// ---- material requests ----
+
+/** received is worked out from the purchase the request was ordered on. It is never stored. */
+export type MaterialRequestStatus = "requested" | "ordered" | "received" | "declined" | "cancelled"
+
+/** A production manager's ask for the store to buy a material. It carries no price or cost. */
+export interface MaterialRequest {
+  id: string
+  stockId: string
+  sku: string
+  material: string
+  unit: string
+  qty: number
+  /** The date the material is wanted by, or empty. */
+  neededBy: string
+  note: string
+  status: MaterialRequestStatus
+  requestedBy: string
+  /** The person who asked, so only they are offered Cancel. */
+  requestedById: string
+  requestedAt: string
+  decidedBy: string
+  declineReason: string
+  /** The purchase it was ordered on, while it is still waiting or once it has arrived. */
+  purchaseId: string
+}
+
+export interface MaterialRequestsView {
+  requests: MaterialRequest[]
+  /** Requests the store still has to act on. */
+  waiting: number
+}
+
 // ---- dashboard ----
 
 

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
 import { formatDate } from "../../domain.ts"
 import { can } from "../../shared/permissions.ts"
-import type { ProductView, PurchaseView, StockRow, StockView } from "../../shared/api.ts"
+import type { MaterialRequest, MaterialRequestsView, ProductView, PurchaseView, StockRow, StockView } from "../../shared/api.ts"
 import type { Material, PurchaseStatus, StockMove, Supplier } from "../../types.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource, useSave } from "../../useResource.ts"
@@ -15,6 +15,7 @@ const TABS = [
   { id: "materials", label: "Materials", allowed: ["stock.view"] },
   { id: "bom", label: "Bills of materials", allowed: ["stock.view", "settings.manage"] },
   { id: "purchases", label: "Purchases", allowed: ["stock.view"] },
+  { id: "requests", label: "Requests", allowed: ["purchases.manage"] },
   { id: "suppliers", label: "Suppliers", allowed: ["stock.view"] },
 ] as const
 
@@ -33,7 +34,7 @@ export function Stock() {
   const current = tabs.find((tab) => tab.id === params.get("tab")) ?? tabs[0]
   // The route guard only lets someone in who has at least one tab.
   if (!current) return null
-  const Section = { materials: Materials, bom: Bills, purchases: Purchases, suppliers: Suppliers }[current.id]
+  const Section = { materials: Materials, bom: Bills, purchases: Purchases, requests: Requests, suppliers: Suppliers }[current.id]
 
   return (
     <div className="page">
@@ -51,7 +52,7 @@ export function Stock() {
       </header>
       {importing ? <ImportDrawer list="stock" title="Import stock items" onClose={() => setImporting(false)} onDone={() => void reload()} /> : null}
       <div className="chips" role="group" aria-label="Section">
-        {tabs.map((tab) => <Chip key={tab.id} on={tab.id === current.id} onClick={() => setParams({ tab: tab.id }, { replace: true })}>{tab.label}</Chip>)}
+        {tabs.map((tab) => <Chip key={tab.id} on={tab.id === current.id} onClick={() => setParams({ tab: tab.id }, { replace: true })}>{tab.label}{tab.id === "requests" ? <Waiting /> : null}</Chip>)}
       </div>
       {data && loadError ? <p className="banner" role="alert">{loadError} Showing the last saved view.</p> : null}
       {!data ? <PagePending error={loadError} retry={reload} /> : <Section data={data} saved={replace} />}
@@ -60,13 +61,13 @@ export function Stock() {
 }
 
 /** A drawer with one form. It closes once the server has accepted the change. */
-function SaveDrawer({ title, label, method = "POST", path, body, saved, onClose, children }: {
+function SaveDrawer<T = StockView>({ title, label, method = "POST", path, body, saved, onClose, children }: {
   title: string
   label: string
   method?: "POST" | "PATCH" | "PUT"
   path: string
   body: () => unknown
-  saved: TabProps["saved"]
+  saved: (next: T) => void
   onClose: () => void
   children: ReactNode
 }) {
@@ -78,7 +79,7 @@ function SaveDrawer({ title, label, method = "POST", path, body, saved, onClose,
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
-          void save<StockView>(method, path, body()).then((next) => {
+          void save<T>(method, path, body()).then((next) => {
             if (!next) return
             saved(next)
             onClose()
@@ -530,21 +531,24 @@ function ReceiveForm({ saved, onClose, purchase }: PanelProps & { purchase: Purc
   )
 }
 
-function PurchaseForm({ data, saved, onClose }: PanelProps) {
+/** A purchase. Raised from a request, it starts with that request's material, quantity and date, and answers the request too. */
+function PurchaseForm({ data, saved, onClose, request }: PanelProps & { request?: MaterialRequest }) {
   const { company, cash } = useCompany()
   const materials = data.materials ?? []
-  const [supplierId, setSupplierId] = useState(data.suppliers?.[0]?.id ?? "")
-  const [expectedOn, setExpectedOn] = useState("")
-  const [note, setNote] = useState("")
+  const asked = request ? materials.find((item) => item.id === request.stockId) : undefined
+  const usual = data.suppliers?.find((row) => row.id === asked?.supplierId)
+  const [supplierId, setSupplierId] = useState(usual?.id ?? data.suppliers?.[0]?.id ?? "")
+  const [expectedOn, setExpectedOn] = useState(request?.neededBy ?? "")
+  const [note, setNote] = useState(request ? `For ${request.id}` : "")
   const blank = (key: number) => ({ key, stockId: materials[0]?.id ?? "", qty: "", unitCost: String(materials[0]?.purchasePrice ?? "") })
-  const [lines, setLines] = useState(() => [blank(0)])
+  const [lines, setLines] = useState(() => (request && asked ? [{ key: 0, stockId: asked.id, qty: String(request.qty), unitCost: String(asked.purchasePrice ?? "") }] : [blank(0)]))
   const change = (key: number, next: Partial<ReturnType<typeof blank>>) => setLines((current) => current.map((line) => (line.key === key ? { ...line, ...next } : line)))
   const total = lines.reduce((sum, line) => sum + Number(line.qty) * Math.round(Number(line.unitCost) * 100), 0) / 100
   return (
     <SaveDrawer
-      title="New purchase"
+      title={request ? `Purchase for ${request.id}` : "New purchase"}
       label="Send purchase"
-      path="/stock/purchases"
+      path={request ? `/material-requests/${address(request.id)}/order` : "/stock/purchases"}
       body={() => ({ supplierId, expectedOn, note, lines: lines.map((line) => ({ stockId: line.stockId, qty: Number(line.qty), unitCost: amount(line.unitCost) })) })}
       saved={saved}
       onClose={onClose}
@@ -576,6 +580,70 @@ function PurchaseForm({ data, saved, onClose }: PanelProps) {
       <Field label="Expected"><input type="date" value={expectedOn} onChange={(event) => setExpectedOn(event.target.value)} /></Field>
       <Field label="Note"><textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} /></Field>
       <p>Order value: <strong>{cash(total)}</strong></p>
+    </SaveDrawer>
+  )
+}
+
+// ---- requests ----
+
+const ASKED: Record<MaterialRequest["status"], { label: string; tone: string }> = {
+  requested: { label: "Waiting for the store", tone: "warn" },
+  ordered: { label: "Ordered", tone: "info" },
+  received: { label: "Received", tone: "good" },
+  declined: { label: "Declined", tone: "bad" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+}
+
+/** How many requests the store has still to answer, beside the tab's name. */
+function Waiting() {
+  const { data } = useResource<MaterialRequestsView>("/material-requests")
+  return data?.waiting ? <> <Pill tone="warn">{data.waiting}</Pill></> : null
+}
+
+type RequestPanel = { kind: "order" | "decline"; id: string } | null
+
+function Requests({ data, saved }: TabProps) {
+  const { user } = useUser()
+  const { data: asks, loadError, reload } = useResource<MaterialRequestsView>("/material-requests")
+  const [panel, setPanel] = useState<RequestPanel>(null)
+  const raises = can(user, "cost.view")
+  const target = panel ? asks?.requests.find((row) => row.id === panel.id) : undefined
+  const close = () => setPanel(null)
+  if (!asks) return <PagePending error={loadError} retry={reload} />
+  return (
+    <section className="stack">
+      {loadError ? <p className="banner" role="alert">{loadError} Showing the last saved list.</p> : null}
+      {!asks.requests.length ? <Nothing>Nobody has asked the store for a material yet.</Nothing> : null}
+      {asks.requests.map((request) => (
+        <article key={request.id} className="card stack">
+          <div className="card-head">
+            <h2>{request.id} · {request.material}</h2>
+            <Pill tone={ASKED[request.status].tone}>{ASKED[request.status].label}</Pill>
+          </div>
+          <p><strong>{request.qty} {request.unit}</strong>{request.neededBy ? `, needed by ${formatDate(request.neededBy)}` : ""}</p>
+          <p className="muted">Asked by {request.requestedBy} on {formatDate(request.requestedAt.slice(0, 10))}{request.purchaseId ? ` · purchase ${request.purchaseId}` : ""}</p>
+          {request.note ? <p>{request.note}</p> : null}
+          {request.status === "declined" ? <p className="muted">Declined by {request.decidedBy}: {request.declineReason}</p> : null}
+          {request.status === "requested" ? (
+            <div className="row-actions">
+              {raises ? <button type="button" className="btn primary small" aria-label={`Raise a purchase for ${request.id}`} onClick={() => setPanel({ kind: "order", id: request.id })}>Raise purchase</button> : null}
+              <button type="button" className="btn small danger" aria-label={`Decline ${request.id}`} onClick={() => setPanel({ kind: "decline", id: request.id })}>Decline</button>
+            </div>
+          ) : null}
+        </article>
+      ))}
+      {target && panel?.kind === "order" ? <PurchaseForm data={data} request={target} saved={(next) => { saved(next); void reload() }} onClose={close} /> : null}
+      {target && panel?.kind === "decline" ? <DeclineForm request={target} saved={() => void reload()} onClose={close} /> : null}
+    </section>
+  )
+}
+
+function DeclineForm({ request, saved, onClose }: { request: MaterialRequest; saved: (next: MaterialRequestsView) => void; onClose: () => void }) {
+  const [reason, setReason] = useState("")
+  return (
+    <SaveDrawer<MaterialRequestsView> title={`Decline ${request.id}`} label="Decline request" path={`/material-requests/${address(request.id)}/decline`} body={() => ({ reason })} saved={saved} onClose={onClose}>
+      <p>{request.requestedBy} asked for {request.qty} {request.unit} of <strong>{request.material}</strong>.</p>
+      <Field label="Why is it declined?"><textarea rows={3} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} autoFocus /></Field>
     </SaveDrawer>
   )
 }

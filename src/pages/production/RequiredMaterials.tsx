@@ -4,10 +4,11 @@ import { Fragment, useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { formatDate, STAGES } from "../../domain.ts"
 import { orderPath } from "../../shared/navigation.ts"
-import type { RequiredMaterial, RequiredMaterialsView, UnplannedLine } from "../../shared/api.ts"
+import { can } from "../../shared/permissions.ts"
+import type { MaterialRequest, MaterialRequestsView, RequiredMaterial, RequiredMaterialsView, UnplannedLine } from "../../shared/api.ts"
 import { useCompany, useUser } from "../../store.tsx"
-import { useResource } from "../../useResource.ts"
-import { Chip, Field, PagePending, Pill } from "../../components/ui.tsx"
+import { useResource, useSave } from "../../useResource.ts"
+import { Chip, Drawer, Field, PagePending, Pill } from "../../components/ui.tsx"
 
 /** Open orders only, so a delivered order is not offered. */
 const OPEN_STAGES = STAGES.filter((stage) => stage !== "delivered")
@@ -35,6 +36,11 @@ export function RequiredMaterials() {
   const last = useRef<RequiredMaterialsView | undefined>(undefined)
   if (data) last.current = data
   const view = data ?? last.current
+
+  // What the store has already been asked for, so a material is not asked for twice.
+  const asked = useResource<MaterialRequestsView>("/material-requests")
+  const openAsk = (stockId: string) => asked.data?.requests.find((entry) => entry.stockId === stockId && (entry.status === "requested" || entry.status === "ordered"))
+  const [asking, setAsking] = useState<RequiredMaterial | null>(null)
 
   function setFilter(key: (typeof KEYS)[number], value: string | undefined) {
     const next = new URLSearchParams(params)
@@ -105,7 +111,8 @@ export function RequiredMaterials() {
                 </thead>
                 <tbody>
                   {view.materials.map((row) => (
-                    <Row key={row.id} row={row} open={open.includes(row.id)} toggle={() => toggle(row.id)} orderLink={orderLink} stageLabel={(key) => company.stages[key].label} />
+                    <Row key={row.id} row={row} open={open.includes(row.id)} toggle={() => toggle(row.id)} orderLink={orderLink} stageLabel={(key) => company.stages[key].label}
+                      asked={openAsk(row.id)} onAsk={can(user, "materials.request") && asked.data ? () => setAsking(row) : undefined} />
                   ))}
                 </tbody>
               </table>
@@ -114,13 +121,22 @@ export function RequiredMaterials() {
           <p className="muted">Required counts only the orders shown. Reserved, available and short by count every open order, so they do not change with the filters.</p>
         </>
       )}
+      {asking ? <RequestDrawer row={asking} onClose={() => setAsking(null)} saved={(next) => asked.replace(next)} /> : null}
     </div>
   )
 }
 
 const Cell = ({ label, children }: { label: string; children: React.ReactNode }) => <td data-label={label}><div>{children}</div></td>
 
-function Row({ row, open, toggle, orderLink, stageLabel }: { row: RequiredMaterial; open: boolean; toggle: () => void; orderLink: (id: string) => React.ReactNode; stageLabel: (stage: RequiredMaterial["needs"][number]["stage"]) => string }) {
+function Row({ row, open, toggle, orderLink, stageLabel, asked, onAsk }: {
+  row: RequiredMaterial
+  open: boolean
+  toggle: () => void
+  orderLink: (id: string) => React.ReactNode
+  stageLabel: (stage: RequiredMaterial["needs"][number]["stage"]) => string
+  asked?: MaterialRequest
+  onAsk?: () => void
+}) {
   return (
     <Fragment>
       <tr>
@@ -136,6 +152,7 @@ function Row({ row, open, toggle, orderLink, stageLabel }: { row: RequiredMateri
           <button type="button" className="btn small" aria-expanded={open} onClick={toggle}>
             {open ? "Hide orders" : `Orders (${new Set(row.needs.map((line) => line.orderId)).size})`}
           </button>
+          {asked ? <div><Pill tone={asked.status === "ordered" ? "info" : "warn"}>{asked.status === "ordered" ? "Ordered" : "Requested"} · {asked.id}</Pill></div> : onAsk ? <div><button type="button" className="btn small" onClick={onAsk}>Request</button></div> : null}
         </td>
       </tr>
       {open ? (
@@ -152,6 +169,37 @@ function Row({ row, open, toggle, orderLink, stageLabel }: { row: RequiredMateri
         </tr>
       ) : null}
     </Fragment>
+  )
+}
+
+/** Asks the store to buy this material. The amount starts at what is short, and the date at the earliest delivery that needs it. */
+function RequestDrawer({ row, onClose, saved }: { row: RequiredMaterial; onClose: () => void; saved: (next: MaterialRequestsView) => void }) {
+  const { busy, error, save } = useSave()
+  const [qty, setQty] = useState(row.short > 0 ? String(row.short) : "")
+  const [neededBy, setNeededBy] = useState(row.needs.map((line) => line.deliveryDate).toSorted()[0] ?? "")
+  const [note, setNote] = useState("")
+  return (
+    <Drawer title="Ask the store for material" onClose={onClose}>
+      <form
+        className="fields"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save<MaterialRequestsView>("POST", "/material-requests", { stockId: row.id, qty: Number(qty), neededBy, note }).then((next) => {
+            if (!next) return
+            saved(next)
+            onClose()
+          })
+        }}
+      >
+        <p><strong>{row.name}</strong>. {row.onHand} {row.unit} on hand{row.onHandEstimated ? " (an estimate)" : ""}, {row.short > 0 ? `${row.short} ${row.unit} short for the open orders` : "not short for the open orders"}.</p>
+        <Field label={`Quantity to buy (${row.unit})`}><input type="number" min={1} step={1} value={qty} onChange={(event) => setQty(event.target.value)} autoFocus /></Field>
+        <Field label="Needed by"><input type="date" value={neededBy} onChange={(event) => setNeededBy(event.target.value)} /></Field>
+        <Field label="Note for the store (optional)"><textarea rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <button type="submit" className="btn primary" disabled={busy}>{busy ? "Sending…" : "Send request"}</button>
+      </form>
+    </Drawer>
   )
 }
 
