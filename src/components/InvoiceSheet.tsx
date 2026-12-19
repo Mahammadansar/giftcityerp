@@ -14,8 +14,13 @@ const figure = (value: number) => value.toLocaleString("en-US", { minimumFractio
 export function InvoiceSheet({ invoice }: { invoice: InvoiceView }) {
   const { company } = useCompany()
   const { branding } = company
-  const { lines, money } = invoice
-  const quantity = lines.reduce((sum, line) => sum + line.qty, 0)
+  const { money } = invoice
+  // A charge is a line on the invoice, but it is not goods, so Total Qty counts the products only.
+  const quantity = invoice.lines.reduce((sum, line) => sum + line.qty, 0)
+  const lines = [
+    ...invoice.lines.map((line) => ({ name: line.name, qty: line.qty, rate: line.unitPrice, amount: Math.round(line.qty * line.unitPrice * 100) / 100 })),
+    ...invoice.charges.map((charge) => ({ name: charge.description, qty: charge.qty, rate: charge.rate, amount: charge.amount })),
+  ]
   const extra = [
     ...(money.discount > 0 ? [{ label: "Discount", value: `-${figure(money.discount)}` }] : []),
     ...(money.vat > 0 ? [{ label: `VAT ${invoice.vatRate}%`, value: figure(money.vat) }] : []),
@@ -73,8 +78,8 @@ export function InvoiceSheet({ invoice }: { invoice: InvoiceView }) {
                 <td>{index + 1}</td>
                 <td className="inv-desc">{line.name}</td>
                 <td>{line.qty}</td>
-                <td className="inv-right">{figure(line.unitPrice)}</td>
-                <td className="inv-right inv-amount">{figure(Math.round(line.qty * line.unitPrice * 100) / 100)}</td>
+                <td className="inv-right">{figure(line.rate)}</td>
+                <td className="inv-right inv-amount">{figure(line.amount)}</td>
               </tr>
             ))}
             {Array.from({ length: Math.max(0, ROWS - lines.length) }, (_, index) => (
