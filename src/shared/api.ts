@@ -210,6 +210,8 @@ export interface ManagedUser extends Pick<User, "id" | "name" | "email" | "role"
   whatsappConsent: { at: string; by: string } | null
   /** The person turned WhatsApp messages off themselves, so only they can turn them back on. */
   whatsappWithdrawn: boolean
+  /** Whether a message could be sent to the person now, and if not, why in plain words. Never the number. */
+  whatsappNow: { canReceive: boolean; reason: string }
 }
 
 /** GET /api/profile: the signed-in person, and nobody else. */

@@ -11,8 +11,10 @@ import { auditEntries, record, type Change } from "./data/audit.ts"
 import { loadRoles, loadUsers, saveGrant, type RoleRecord } from "./data/roles.ts"
 import { loadSettings } from "./data/settings.ts"
 import type { TenantData } from "./data/tenant.ts"
-import { loadContacts } from "./data/whatsapp.ts"
+import { loadContacts, loadLink } from "./data/whatsapp.ts"
+import { whatsappHub } from "./whatsapp/hub.ts"
 import { phoneNumber } from "./whatsapp/phone.ts"
+import { readiness } from "./whatsapp/rules.ts"
 import { changeContact } from "./contact.ts"
 import { BCRYPT_ROUNDS, email, newPassword } from "./credentials.ts"
 import { whatsappRoutes } from "./whatsapp-routes.ts"
@@ -72,6 +74,7 @@ async function usersView(data: TenantData, actor: User): Promise<AccessUsers> {
   const users = await loadUsers(data)
   const roles = await loadRoles(data)
   const contacts = await loadContacts(data)
+  const line = { running: Boolean(whatsappHub()?.available), status: (await loadLink(data)).status }
   const reachable = new Set(roles.filter((role) => reaches(actor, role)).map((role) => role.id))
   /** Disabling this person would leave nobody to manage users or roles. */
   const last = (user: User) => MANAGING.some(([key]) => can(user, key) && !users.some((other) => other.id !== user.id && other.active && can(other, key)))
@@ -85,6 +88,7 @@ async function usersView(data: TenantData, actor: User): Promise<AccessUsers> {
         phone: contact?.phone ?? "",
         whatsappConsent: contact?.consentAt ? { at: contact.consentAt, by: contact.consentBy } : null,
         whatsappWithdrawn: Boolean(contact?.withdrawnAt),
+        whatsappNow: readiness(user, contact, line),
       }
     }),
     roles: roles.map(({ id, name, kind }) => ({ id, name, kind, assignable: reachable.has(id) })),
