@@ -70,6 +70,16 @@ npm run lint
 npm run build     # type-checks, then builds
 ```
 
+### Material requests: try it
+
+1. Sign in as the production manager. On **Required materials**, press **Request** on the mug blanks. The quantity shows what is short. Send it: the row now says "Requested" with the request number, and has no button.
+2. Sign in as the store manager. **Stock**, **Requests** has a count beside its name. Press **Raise purchase**: the form is filled in. Send it. The request says Ordered with the purchase number, and the count goes.
+3. On **Purchases**, receive part of it: the request stays Ordered. Receive the rest: it says Received.
+4. Ask for another material and **Decline** it with a reason. The production manager sees it declined, with the reason, and can ask again.
+5. As the production manager, ask for a material and then cancel it before the store answers.
+6. Cancel a purchase that a request was ordered on: the request goes back to Requested.
+7. Sign in as a designer or delivery user: there is no Requests tab and the page is refused.
+
 ### Selling price and estimated stock: try it
 
 Sign in as the store manager on a computer, then on a phone (or a narrow window, where the materials list becomes one card per item).
@@ -831,7 +841,7 @@ Gift City starts with one shortage: its mugs are 150 short on order `GC-<year>-0
 
 ## Required materials
 
-The **Required materials** page (`/production/materials`) tells the production manager and the store manager what the open orders need of each material. It is read only. Open orders are those not delivered and not cancelled.
+The **Required materials** page (`/production/materials`) tells the production manager and the store manager what the open orders need of each material. The list itself is read only, and a production manager can ask the store to buy a short material from it (see [Material requests](#material-requests)). Open orders are those not delivered and not cancelled.
 
 - **Permission.** `production.materials`. At the start it goes to the CEO, admin, production manager, and store manager. The page also needs `orders.view`, and it never shows a price, a cost, or a margin, whatever else the person may see. The server refuses the route without the permission, and the menu entry is hidden.
 - **Existing companies** are given the permission once, for those template roles they still have, when the server starts. A role the company created itself does not get it; grant it on the Access screen. A choice a company makes afterwards is not undone.
@@ -839,9 +849,23 @@ The **Required materials** page (`/production/materials`) tells the production m
 - **Required** is worked out from each line's quantity and its product's bill of materials, so it counts orders that have not reserved anything yet. **Short by (all open orders)** is what every open order together needs beyond what is on hand. It is the true shortage and does not change with the filters, which only choose which orders and materials are listed. Short only keeps the materials with a true shortage.
 - **Lines with no materials counted** are listed in a warning. They are lines typed over a product, or whose product has no bill of materials. They reserve nothing and are not in the numbers.
 - **Filters:** search by order number, stage, delivery date range, and Short only. Short materials come first. They live in the address, so a filtered page can be shared.
-- Not included yet: Excel export, and requests to the store for materials.
+- Not included yet: Excel export.
 
 API: `GET /api/required-materials?q=&stage=&from=&to=&short=1`.
+
+## Material requests
+
+A production manager who sees a material is short can ask the store to buy it, and the store manager can order it or decline it. Nothing is bought without the store's answer, and a request never carries a price or a cost.
+
+- **Asking.** On **Required materials**, each material has a **Request** button. The quantity starts at what is short and the date at the earliest delivery that needs the material. A note is optional. Only one request can be open for a material, so once it is asked for the row shows its status instead of the button. Needs the new `materials.request` permission, which goes at the start to the CEO, admin, and production manager. Existing companies are given it once for those template roles they still have, when the server starts, like any new permission.
+- **Answering.** **Stock**, **Requests** (needs `purchases.manage`, so the store manager, CEO, and admin) lists every request with a count of those still waiting. **Raise purchase** opens the usual purchase form with the supplier, material, quantity, unit cost, expected date, and a note already filled in, and all of it can be changed. It needs `cost.view`, as any purchase does. **Decline** needs a short reason.
+- **Statuses.** Requested, Ordered (a purchase was raised for it), Received, Declined, Cancelled. **Received** is not saved: it is read from the purchase, so it appears when everything on that purchase has arrived. If the purchase is cancelled, the request goes back to Requested so the store can order it again. The person who asked can cancel a request while it is still Requested.
+- **Safe together.** The purchase and the link to its request are saved in one step or not at all. Two people asking for the same material, or raising the purchase for the same request, at the same moment make one request or one purchase, and the other is told it is already taken.
+- **History.** Each step is written to the activity log under the request's number, such as `MR-2026-00001`. Numbers are per company and year.
+- **Upgrading.** The request table is new, so no record is rewritten. Starting the app adds it and nothing else.
+- Not included yet: WhatsApp notices for requests, an Excel export of them, one request over several purchases, and a count of waiting requests in the menu (the Requests tab shows it).
+
+API: `GET /api/material-requests` (needs `production.materials` or `purchases.manage`), `POST /api/material-requests` (`stockId`, `qty`, optional `neededBy`, `note`), `POST /api/material-requests/:id/cancel`, `POST /api/material-requests/:id/decline` (`reason`), and `POST /api/material-requests/:id/order` (the same body as `POST /api/stock/purchases`, and the purchase must include the requested material).
 
 ## The dashboard
 
@@ -944,6 +968,7 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `PUT /api/stock/products/:id/materials` | `materials[]` (`stockId`, `qty`) |
 | `POST /api/stock/suppliers`, `PATCH .../:id` | `name`, optional `contact`, `phone`, `email`, `category` |
 | `POST /api/stock/purchases` | `supplierId`, `lines[]` (`stockId`, `qty`, `unitCost`), optional `expectedOn`, `note` |
+| `POST /api/material-requests/:id/order` | The same body, for a purchase raised from a request. The purchase must include the requested material |
 | `POST /api/stock/purchases/:id/receive` | `lines[]` (`lineId`, `qty`, `from`: how much had already arrived) |
 | `POST /api/stock/purchases/:id/cancel` | Stops waiting for the rest |
 | `GET /api/customers` | Optional `q`, `owner`, `status` (`active`, `inactive`, `all`; active by default). Customers this person may see |
