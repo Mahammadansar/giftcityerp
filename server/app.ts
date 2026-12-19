@@ -11,6 +11,7 @@ import { platformRoutes } from "./platform.ts"
 import { profileRoutes } from "./profile.ts"
 import { settingsRoutes } from "./settings.ts"
 import { dashboardRoutes } from "./dashboard-routes.ts"
+import { materialRequestRoutes } from "./material-requests.ts"
 import { requiredMaterialRoutes } from "./required-materials.ts"
 import { stockRoutes } from "./stock.ts"
 import { Problem } from "./validate.ts"
@@ -47,6 +48,7 @@ app.use("/api/quotations", quotationRoutes)
 app.use("/api/stock", stockRoutes)
 app.use("/api/dashboard", dashboardRoutes)
 app.use("/api/required-materials", requiredMaterialRoutes)
+app.use("/api/material-requests", materialRequestRoutes)
 // A read-only overview. Payments are recorded and voided under their order.
 app.use("/api/payments", requirePermission("payments.view", "Your role cannot open the payments page."), paymentRoutes)
 

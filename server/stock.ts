@@ -218,9 +218,10 @@ stockRoutes.patch("/suppliers/:id", needsPurchases, async (req, res) => {
 
 // ---- purchases ----
 
-stockRoutes.post("/purchases", needsPurchases, needsCost, async (req, res) => {
-  const input = object(req.body, "The purchase", ["supplierId", "expectedOn", "note", "lines"])
-  const purchase = {
+/** A purchase as sent by the screen, checked. A purchase raised from a material request is the same one. */
+export function readPurchase(body: unknown) {
+  const input = object(body, "The purchase", ["supplierId", "expectedOn", "note", "lines"])
+  return {
     supplierId: required(input.supplierId, "Supplier", 100, "Choose a supplier."),
     expectedOn: input.expectedOn === undefined || input.expectedOn === "" ? "" : date(input.expectedOn, "Expected date"),
     note: text(input.note ?? "", "Note", 500),
@@ -229,6 +230,10 @@ stockRoutes.post("/purchases", needsPurchases, needsCost, async (req, res) => {
       return { stockId: required(line.stockId, "Material", 100), qty: wholeNumber(line.qty, "Quantity", LARGEST), unitCost: money(line.unitCost, "Unit cost") }
     }),
   }
+}
+
+stockRoutes.post("/purchases", needsPurchases, needsCost, async (req, res) => {
+  const purchase = readPurchase(req.body)
   await change(res, (db, user) => apply(addPurchase(db, user, purchase)), 201)
 })
 
