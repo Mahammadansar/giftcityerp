@@ -176,7 +176,7 @@ function readNewOrder(body: unknown): Omit<OrderInput, "vatRate"> & { vatRate?: 
     }
   })
   const discount = money(input.discount ?? 0, "Discount")
-  if (discount > items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0)) fail("The discount cannot be more than the value of the products.")
+  if (discount > items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0)) fail("The discount cannot be more than the value of the products and charges.")
   return {
     customerId: required(input.customerId, "Customer", 100, "Choose a customer."),
     salespersonId: text(input.salespersonId ?? "", "Salesperson", 100),

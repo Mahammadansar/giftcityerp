@@ -55,19 +55,19 @@ export function seedDb(): Db {
   const orders: Order[] = [
     {
       id: gc(101), customerId: "c-qa", salespersonId: "u-sales", createdAt: shiftDate(-150), deliveryDate: shiftDate(-140), deliveredOn: shiftDate(-140),
-      stage: "delivered", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Awards Bench", artworkStatus: "locked", artworkNote: "Oryx mark engraved on the base.",
+      stage: "delivered", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Awards Bench", artworkStatus: "locked", artworkNote: "Oryx mark engraved on the base.",
       address: "Qatar Airways HQ, Doha", instructions: "Executive visitor gifts.", qc: checked(shiftDate(-141)),
       items: [line("Crystal award", "Awards", 40, 180, 70, "ready", "Engraving")],
     },
     {
       id: gc(104), customerId: "c-af", salespersonId: "u-sales", createdAt: shiftDate(-110), deliveryDate: shiftDate(-100), deliveredOn: shiftDate(-100),
-      stage: "delivered", discount: 500, vatRate: 0, quotationId: "", productionTeam: "Soft Goods", artworkStatus: "locked", artworkNote: "",
+      stage: "delivered", charges: [], discount: 500, vatRate: 0, quotationId: "", productionTeam: "Soft Goods", artworkStatus: "locked", artworkNote: "",
       address: "Al Fardan Centre, Al Sadd, Doha", instructions: "Staff polos for the retail opening.", qc: checked(shiftDate(-101)),
       items: [line("Embroidered polo", "Apparel", 80, 65, 28, "ready", "Embroidery")],
     },
     {
       id: gc(112), customerId: "c-oo", salespersonId: "u-sales", createdAt: shiftDate(-75), deliveryDate: shiftDate(-60), deliveredOn: shiftDate(-60),
-      stage: "delivered", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "",
+      stage: "delivered", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "",
       address: "Ooredoo Tower, West Bay, Doha", instructions: "Conference tote bags.", qc: checked(shiftDate(-61)),
       items: [
         line("Canvas tote", "Bags", 400, 18, 7, "ready", "Screen printing"),
@@ -76,37 +76,37 @@ export function seedDb(): Db {
     },
     {
       id: gc(118), customerId: "c-qe", salespersonId: "u-sales", createdAt: shiftDate(-20), deliveryDate: today, deliveredOn: today,
-      stage: "delivered", discount: 0, vatRate: 0, quotationId: qt(87), productionTeam: "Atelier", artworkStatus: "locked", artworkNote: "",
+      stage: "delivered", charges: [], discount: 0, vatRate: 0, quotationId: qt(87), productionTeam: "Atelier", artworkStatus: "locked", artworkNote: "",
       address: "QatarEnergy HQ, West Bay, Doha", instructions: "Board dinner hampers. Keep chilled dates separate.", qc: checked(shiftDate(-1)),
       items: [line("Date hamper", "Hampers", 60, 120, 55, "ready", "Assembly")],
     },
     {
       id: gc(121), customerId: "c-db", salespersonId: "u-sales", createdAt: shiftDate(-16), deliveryDate: shiftDate(-3), deliveredOn: "",
-      stage: "ready", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "Bank wordmark approved.",
+      stage: "ready", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "Bank wordmark approved.",
       address: "Doha Bank Tower, Corniche, Doha", instructions: "Reception will not accept delivery after 4pm.", qc: checked(shiftDate(-4)),
       items: [line("Hardcover notebook", "Stationery", 250, 22, 9, "ready", "Foil stamping")],
     },
     {
       id: gc(122), customerId: "c-kat", salespersonId: "u-sales", createdAt: shiftDate(-6), deliveryDate: shiftDate(12), deliveredOn: "",
-      stage: "design", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Atelier", artworkStatus: "in_review", artworkNote: "Mockup sent to Sara on WhatsApp.",
+      stage: "design", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Atelier", artworkStatus: "in_review", artworkNote: "Mockup sent to Sara on WhatsApp.",
       address: "Building 10, Katara Cultural Village", instructions: "Ramadan guest boxes. Gold foil only.", qc: emptyQc(),
       items: [line("Gift box", "Packaging", 80, 45, 18, "design", "Assembly")],
     },
     {
       id: gc(123), customerId: "c-oo", salespersonId: "u-sales", createdAt: shiftDate(-11), deliveryDate: shiftDate(-2), deliveredOn: "",
-      stage: "qc", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "",
+      stage: "qc", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "",
       address: "Ooredoo Tower, West Bay, Doha", instructions: "Campaign mugs for the retail shops.", qc: { ...emptyQc(), design: true, quantity: true, logo: true },
       items: [line("Ceramic mug", "Drinkware", 300, 18, 8, "qc", "Pad printing")],
     },
     {
       id: gc(124), customerId: "c-bal", salespersonId: "u-exec", createdAt: shiftDate(-8), deliveryDate: today, deliveredOn: "",
-      stage: "packing", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Soft Goods", artworkStatus: "locked", artworkNote: "",
+      stage: "packing", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Soft Goods", artworkStatus: "locked", artworkNote: "",
       address: "Baladna Complex, Al Wakrah", instructions: "Due at the plant gate this afternoon.", qc: checked(shiftDate(-1)),
       items: [line("Embroidered polo", "Apparel", 120, 65, 28, "packing", "Embroidery")],
     },
     {
       id: gc(125), customerId: "c-abc", salespersonId: "u-exec", createdAt: shiftDate(-5), deliveryDate: shiftDate(10), deliveredOn: "",
-      stage: "production", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked",
+      stage: "production", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked",
       artworkNote: "Customer signed off the navy wordmark.",
       address: "Office 904, West Bay Tower, Doha", instructions: "One order, three products. Do not ship until every line is packed.", qc: emptyQc(),
       items: [
@@ -117,25 +117,25 @@ export function seedDb(): Db {
     },
     {
       id: gc(126), customerId: "c-cb", salespersonId: "u-exec", createdAt: today, deliveryDate: shiftDate(14), deliveredOn: "",
-      stage: "confirmed", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Unassigned", artworkStatus: "awaiting", artworkNote: "",
+      stage: "confirmed", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Unassigned", artworkStatus: "awaiting", artworkNote: "",
       address: "Commercial Bank Plaza, West Bay", instructions: "Waiting for the branch list before production starts.", qc: emptyQc(),
       items: [line("Power bank", "Tech", 30, 55, 30, "pending", "Pad printing")],
     },
     {
       id: gc(127), customerId: "c-asp", salespersonId: "u-exec", createdAt: shiftDate(-9), deliveryDate: today, deliveredOn: "",
-      stage: "out_for_delivery", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "",
+      stage: "out_for_delivery", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "",
       address: "Aspire Zone, Baaya, Doha", instructions: "Leave with academy reception.", qc: checked(shiftDate(-1)),
       items: [line("Hardcover notebook", "Stationery", 150, 22, 9, "ready", "Foil stamping")],
     },
     {
       id: gc(128), customerId: "c-ms", salespersonId: "u-sales", createdAt: today, deliveryDate: shiftDate(18), deliveredOn: "",
-      stage: "design", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Atelier", artworkStatus: "awaiting", artworkNote: "Logo file not received yet.",
+      stage: "design", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Atelier", artworkStatus: "awaiting", artworkNote: "Logo file not received yet.",
       address: "Msheireb Downtown, Doha", instructions: "VIP folders for the investor briefing.", qc: emptyQc(),
       items: [line("Leather folder", "Leather", 200, 85, 40, "design", "Debossing")],
     },
     {
       id: gc(129), customerId: "c-qa", salespersonId: "u-sales", createdAt: shiftDate(-3), deliveryDate: shiftDate(8), deliveredOn: "",
-      stage: "materials", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "Crew gift set, locked yesterday.",
+      stage: "materials", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "locked", artworkNote: "Crew gift set, locked yesterday.",
       address: "Qatar Airways HQ, Doha", instructions: "Pens and mugs ship together.", qc: emptyQc(),
       items: [
         line("Metal pen", "Writing", 400, 10, 4, "pending", "Engraving"),
@@ -144,19 +144,19 @@ export function seedDb(): Db {
     },
     {
       id: gc(130), customerId: "c-kat", salespersonId: "u-sales", createdAt: shiftDate(-18), deliveryDate: today, deliveredOn: today,
-      stage: "delivered", discount: 200, vatRate: 0, quotationId: "", productionTeam: "Atelier", artworkStatus: "locked", artworkNote: "",
+      stage: "delivered", charges: [], discount: 200, vatRate: 0, quotationId: "", productionTeam: "Atelier", artworkStatus: "locked", artworkNote: "",
       address: "Building 10, Katara Cultural Village", instructions: "Delivered to the loading bay.", qc: checked(shiftDate(-1)),
       items: [line("Date hamper", "Hampers", 30, 120, 55, "ready", "Assembly")],
     },
     {
       id: gc(131), customerId: "c-af", salespersonId: "u-sales", createdAt: today, deliveryDate: shiftDate(16), deliveredOn: "",
-      stage: "confirmed", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Unassigned", artworkStatus: "awaiting", artworkNote: "",
+      stage: "confirmed", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Unassigned", artworkStatus: "awaiting", artworkNote: "",
       address: "Al Fardan Centre, Al Sadd, Doha", instructions: "Hold for artwork from the marketing team.", qc: emptyQc(),
       items: [line("Canvas tote", "Bags", 200, 18, 7, "pending", "Screen printing")],
     },
     {
       id: gc(132), customerId: "c-bal", salespersonId: "u-exec", createdAt: shiftDate(-2), deliveryDate: shiftDate(6), deliveredOn: "",
-      stage: "artwork_approved", discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "approved",
+      stage: "artwork_approved", charges: [], discount: 0, vatRate: 0, quotationId: "", productionTeam: "Print Bay", artworkStatus: "approved",
       artworkNote: "Baladna approved the National Day crest. The file is not locked yet.",
       address: "Baladna Complex, Al Wakrah", instructions: "National Day staff gifts.", qc: emptyQc(),
       items: [
@@ -200,19 +200,19 @@ export function seedDb(): Db {
   const quotations: Quotation[] = [
     {
       id: qt(87), customerId: "c-qe", salespersonId: "u-sales", createdAt: shiftDate(-24), validUntil: shiftDate(-5), status: "converted", orderId: gc(118),
-      vatRate: 0, discount: 0, notes: "Board dinner hampers.", items: [{ name: "Date hamper", category: "Hampers", qty: 60, unitPrice: 120, unitCost: 55, technique: "Assembly" }],
+      vatRate: 0, charges: [], discount: 0, notes: "Board dinner hampers.", items: [{ name: "Date hamper", category: "Hampers", qty: 60, unitPrice: 120, unitCost: 55, technique: "Assembly" }],
     },
     {
       id: qt(88), customerId: "c-qe", salespersonId: "u-sales", createdAt: shiftDate(-1), validUntil: shiftDate(20), status: "draft", orderId: "",
-      vatRate: 0, discount: 0, notes: "Year-end crystal awards. Prices hold for 20 days.", items: [{ name: "Crystal award", category: "Awards", qty: 25, unitPrice: 180, unitCost: 70, technique: "Engraving" }],
+      vatRate: 0, charges: [], discount: 0, notes: "Year-end crystal awards. Prices hold for 20 days.", items: [{ name: "Crystal award", category: "Awards", qty: 25, unitPrice: 180, unitCost: 70, technique: "Engraving" }],
     },
     {
       id: qt(89), customerId: "c-cb", salespersonId: "u-exec", createdAt: shiftDate(-3), validUntil: shiftDate(10), status: "sent", orderId: "",
-      vatRate: 0, discount: 300, notes: "Branch notebooks. Discount if they confirm this week.", items: [{ name: "Hardcover notebook", category: "Stationery", qty: 200, unitPrice: 22, unitCost: 9, technique: "Foil stamping" }],
+      vatRate: 0, charges: [], discount: 300, notes: "Branch notebooks. Discount if they confirm this week.", items: [{ name: "Hardcover notebook", category: "Stationery", qty: 200, unitPrice: 22, unitCost: 9, technique: "Foil stamping" }],
     },
     {
       id: qt(90), customerId: "c-bal", salespersonId: "u-exec", createdAt: shiftDate(-1), validUntil: shiftDate(15), status: "approved", orderId: "",
-      vatRate: 0, discount: 0, notes: "National Day staff gifts. Ready to convert.", items: [
+      vatRate: 0, charges: [], discount: 0, notes: "National Day staff gifts. Ready to convert.", items: [
         { name: "Ceramic mug", category: "Drinkware", qty: 200, unitPrice: 18, unitCost: 8, technique: "Pad printing" },
         { name: "Metal pen", category: "Writing", qty: 200, unitPrice: 10, unitCost: 4, technique: "Engraving" },
       ],

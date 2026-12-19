@@ -28,6 +28,7 @@ import {
 import type {
   Activity,
   ArtworkStatus,
+  Charge,
   Customer,
   Db,
   Delivery,
@@ -371,9 +372,9 @@ function sameLines(a: LineDraft[], b: LineDraft[]) {
   return a.length === b.length && a.every((line, index) => (["productId", "name", "category", "technique", "qty", "unitPrice", "unitCost"] as const).every((key) => line[key] === b[index]![key]))
 }
 
-function discountProblem(items: LineDraft[], discount: number): string | null {
+function discountProblem(items: LineDraft[], charges: Charge[], discount: number): string | null {
   if (!Number.isFinite(discount) || discount < 0) return "Check the discount."
-  return discount > orderMoney({ items, discount: 0, vatRate: 0 }).gross ? "The discount cannot be more than the value of the products." : null
+  return discount > orderMoney({ items, charges, discount: 0, vatRate: 0 }).gross ? "The discount cannot be more than the value of the products and charges." : null
 }
 
 function checkDate(db: Db, value: string): string | null {
@@ -394,7 +395,7 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
   const lines = quoteLines(db, input.items)
   if (typeof lines === "string") return { error: lines }
   const discount = Number(input.discount) || 0
-  const problem = discountProblem(lines, discount) ?? checkDate(db, input.validUntil || shiftDate(14, today(db)))
+  const problem = discountProblem(lines, [], discount) ?? checkDate(db, input.validUntil || shiftDate(14, today(db)))
   if (problem) return { error: problem }
   const salespersonId = isOwnOnly(user, "quotations.manage") ? user.id : input.salespersonId || user.id
   if (salespersonId !== user.id) {
@@ -409,6 +410,7 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
     validUntil: input.validUntil || shiftDate(14, today(db)),
     status: "draft",
     items: lines,
+    charges: [],
     discount,
     // Frozen here, and taken again each time the draft is edited. It does not change once sent.
     vatRate: db.settings.vatRate,
@@ -461,7 +463,7 @@ export function editQuotation(db: Db, user: User, quoteId: string, input: QuoteE
     changed.push("salesperson")
   }
   if (changed.length && was.status !== "draft") return { error: "Take the quotation back to draft to change it. Only its validity can change now." }
-  const problem = discountProblem(next.items, next.discount)
+  const problem = discountProblem(next.items, next.charges, next.discount)
   if (problem) return { error: problem }
   if (input.validUntil !== undefined && input.validUntil !== was.validUntil) {
     const late = checkDate(db, input.validUntil)
@@ -518,6 +520,7 @@ export function convertQuotation(db: Db, user: User, quoteId: string, input: Con
     deliveredOn: "",
     stage: "design",
     items: quote.items.map((item) => ({ ...item, id: uid("li"), stage: "design", shortage: "" })),
+    charges: quote.charges.map((charge) => ({ ...charge })),
     discount: quote.discount,
     // The rate the customer was quoted, so the order total is the quotation total.
     vatRate: quote.vatRate,
@@ -552,6 +555,7 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
     deliveredOn: "",
     stage: "confirmed",
     items: cleaned.map((item) => ({ ...item, id: uid("li"), stage: "pending", shortage: "" })),
+    charges: [],
     discount: Math.max(0, Number(input.discount) || 0),
     vatRate: Math.max(0, Number(input.vatRate) || 0),
     instructions: input.instructions.trim(),
@@ -592,7 +596,7 @@ export function updateOrderDetails(db: Db, user: User, orderId: string, input: O
   if (!changes.length) return { db }
   if (changes.includes("discount") || changes.includes("vatRate")) {
     const money = orderMoney(updated)
-    if (updated.discount > money.gross) return { error: "The discount cannot be more than the value of the products." }
+    if (updated.discount > money.gross) return { error: "The discount cannot be more than the value of the products and charges." }
     const paid = collected(db, order.id)
     if (money.total < paid) return { error: `${cash(db, paid)} is already collected, so the total cannot drop below that.` }
   }

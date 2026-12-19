@@ -258,7 +258,7 @@ function QuoteDrawer({ quote, onClose, onSaved }: { quote: QuotationView | null;
   const update = (index: number, change: Partial<DraftLine>) => setRows(rows.map((row, at) => (at === index ? { ...row, ...change } : row)))
   const pick = (index: number, productId: string) => update(index, { productId, unitPrice: String(catalog.get(productId)?.unitPrice ?? ""), qty: rows[index]!.qty || String(catalog.get(productId)?.qty ?? 1) })
   const lines = rows.filter((row) => row.productId).map((row) => ({ productId: row.productId, qty: Number(row.qty), unitPrice: Number(row.unitPrice) }))
-  const preview = orderMoney({ items: lines.map((line) => ({ qty: line.qty || 0, unitPrice: line.unitPrice || 0, unitCost: 0 })), discount: Number(discount) || 0, vatRate: quote && quote.quote.status !== "draft" ? quote.quote.vatRate : options.vatRate })
+  const preview = orderMoney({ items: lines.map((line) => ({ qty: line.qty || 0, unitPrice: line.unitPrice || 0, unitCost: 0 })), charges: [], discount: Number(discount) || 0, vatRate: quote && quote.quote.status !== "draft" ? quote.quote.vatRate : options.vatRate })
 
   async function submit() {
     const body = validityOnly

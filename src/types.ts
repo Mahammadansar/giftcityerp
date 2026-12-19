@@ -80,6 +80,13 @@ export interface LineDraft {
   technique: string
 }
 
+/** An extra line on an order or quotation, such as printing. It is not a product, so it reserves nothing and has no stage. */
+export interface Charge {
+  description: string
+  qty: number
+  rate: number
+}
+
 export interface OrderItem extends LineDraft {
   id: string
   stage: ItemStage
@@ -106,6 +113,7 @@ export interface Order {
   deliveredOn: string
   stage: OrderStage
   items: OrderItem[]
+  charges: Charge[]
   discount: number
   vatRate: number
   instructions: string
@@ -143,6 +151,7 @@ export interface Quotation {
   validUntil: string
   status: QuoteStatus
   items: LineDraft[]
+  charges: Charge[]
   discount: number
   /** The VAT percentage, frozen when the quotation is sent. */
   vatRate: number
