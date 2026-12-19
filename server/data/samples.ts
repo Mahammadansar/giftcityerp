@@ -6,7 +6,7 @@ import { seedDb } from "../../src/data/seed.ts"
 import type { Db } from "../../src/types.ts"
 import { orNull, saveActivity, saveCustomer, saveDelivery, saveExpense, saveMove, saveOrder, savePayment, saveProduct, savePurchase, saveQuotation, saveReservation, saveStockItem, saveSupplier } from "./books.ts"
 import { FIRST_TENANT } from "./migrate.ts"
-import { saveSettings } from "./settings.ts"
+import { loadSettings, saveSettings } from "./settings.ts"
 import { writeTemplateRoles } from "./roles.ts"
 import { TENANT_TABLES, tenantData, type TenantData } from "./tenant.ts"
 import { findTenant, insertTenant, updateTenant } from "./tenants.ts"
@@ -71,9 +71,12 @@ export function restoreSample(tenantId: string): Promise<boolean> {
   return data.transaction(async () => {
     const existing = await findTenant(sample.id)
     if (existing && !existing.isSample) return false
+    // The logo is the company's own upload, not part of the sample, so a restore leaves it.
+    const logo = existing && (await data.one("tenant_settings")) ? (await loadSettings(data)).branding.logo : ""
     if (existing) await updateTenant(sample.id, { name: sample.name, plan: "sample", status: "active" })
     else await insertTenant({ id: sample.id, name: sample.name, slug: sample.slug, plan: "sample", status: "active", isSample: true, createdAt: new Date().toISOString() })
     for (const table of TENANT_TABLES) if (!KEPT.includes(table)) await data.remove(table)
+    db.settings.branding.logo = logo
     await writeBooks(data, db, hashes)
     return true
   })
