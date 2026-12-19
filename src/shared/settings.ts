@@ -38,6 +38,8 @@ export interface CompanySettings {
   quotePrefix: string
   purchasePrefix: string
   invoiceNote: string
+  /** Document numbers on the printed invoice and its Ref line show the year as two digits, as in INV-26-00001. */
+  shortYear: boolean
   areas: string[]
   paymentMethods: string[]
   teams: string[]
@@ -74,7 +76,7 @@ export function defaultSettings(name: string, currency = "USD"): CompanySettings
   return {
     name, legalName: name, tagline: "", address: "", phone: "", email: "", registrationNo: "",
     currency, vatRate: 0, timezone: "",
-    orderPrefix: "ORD", invoicePrefix: "INV", quotePrefix: "QT", purchasePrefix: "PO", invoiceNote: "",
+    orderPrefix: "ORD", invoicePrefix: "INV", quotePrefix: "QT", purchasePrefix: "PO", invoiceNote: "", shortYear: false,
     areas: [], paymentMethods: ["Bank transfer", "Cash", "Card", "Cheque"], teams: ["Unassigned"], quoteTeam: "Unassigned", manufacturingTechniques: [],
     stages: structuredClone(DEFAULT_STAGES),
     branding: { ...DEFAULT_BRANDING },

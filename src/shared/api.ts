@@ -189,6 +189,20 @@ export interface QuoteOptions {
   catalog: { productId: string; name: string; category: string; technique: string; qty: number; unitPrice: number; unitCost?: number; reserves: boolean }[]
 }
 
+/** What the printed invoice shows, returned by POST /api/orders/:id/invoice. The number and date never change once issued. */
+export interface InvoiceView {
+  /** As printed, such as INV-26-00001. */
+  number: string
+  date: string
+  /** The quotation the order came from, otherwise the order, as printed. */
+  reference: string
+  party: string
+  address: string
+  lines: { name: string; qty: number; unitPrice: number }[]
+  money: Pick<OrderMoney, "gross" | "discount" | "vat" | "total">
+  vatRate: number
+}
+
 /** One order in full, returned by GET /api/orders/:id and by every change. */
 export interface OrderDetailView extends OrderBase {
   delivery: Delivery | null
