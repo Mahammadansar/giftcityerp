@@ -375,6 +375,30 @@ CREATE TABLE IF NOT EXISTS purchase_lines (
   FOREIGN KEY (tenant_id, stock_id) REFERENCES stock_items(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
+-- A production manager's ask for the store to buy a material. The status kept here is what a person decided.
+-- "Received" is not stored: it is read from the purchase the request was ordered on, so receiving or
+-- cancelling a purchase never has to know about requests.
+CREATE TABLE IF NOT EXISTS material_requests (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  id TEXT NOT NULL,
+  stock_id TEXT NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  needed_by TEXT NOT NULL,
+  note TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('requested','ordered','declined','cancelled')),
+  requested_by TEXT NOT NULL,
+  requested_at TEXT NOT NULL,
+  decided_by TEXT NOT NULL DEFAULT '',
+  decided_at TEXT NOT NULL DEFAULT '',
+  decline_reason TEXT NOT NULL DEFAULT '',
+  purchase_id TEXT,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, stock_id) REFERENCES stock_items(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, requested_by) REFERENCES users(tenant_id, id) DEFERRABLE INITIALLY DEFERRED,
+  FOREIGN KEY (tenant_id, purchase_id) REFERENCES purchases(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX IF NOT EXISTS ix_material_requests_stock ON material_requests (tenant_id, stock_id);
+
 CREATE TABLE IF NOT EXISTS stock_moves (
   tenant_id TEXT NOT NULL,
   id TEXT NOT NULL,
