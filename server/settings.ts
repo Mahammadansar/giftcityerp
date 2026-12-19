@@ -5,12 +5,12 @@ import { STAGES } from "../src/domain.ts"
 import { currentData } from "./auth.ts"
 import { readBranding } from "./branding.ts"
 import { hasMoneyRecords, loadSettings, saveSettings } from "./data/settings.ts"
-import { fail, object, percent, required, text } from "./validate.ts"
+import { bool, fail, object, percent, required, text } from "./validate.ts"
 
 const TEXT = { legalName: 200, tagline: 200, address: 500, phone: 50, email: 200, registrationNo: 100, invoiceNote: 500 } as const
 const PREFIXES = ["orderPrefix", "invoicePrefix", "quotePrefix", "purchasePrefix"] as const
 const LISTS = { areas: 0, teams: 1, paymentMethods: 1, manufacturingTechniques: 0 } as const
-const FIELDS = ["name", "currency", "vatRate", "timezone", "quoteTeam", "stages", "branding", ...Object.keys(TEXT), ...PREFIXES, ...Object.keys(LISTS)]
+const FIELDS = ["name", "currency", "vatRate", "timezone", "quoteTeam", "stages", "branding", "shortYear", ...Object.keys(TEXT), ...PREFIXES, ...Object.keys(LISTS)]
 
 function array(value: unknown, label: string, min: number, max: number) {
   if (!Array.isArray(value) || value.length < min || value.length > max) fail(`${label} must be a list of ${min} to ${max} entries.`)
@@ -60,6 +60,7 @@ export function readSettings(body: unknown, current: CompanySettings): CompanySe
     if (!/^[A-Z]{1,6}$/.test(prefix)) fail(`${key} must be one to six capital letters.`)
     next[key] = prefix
   }
+  if (sent.shortYear !== undefined) next.shortYear = bool(sent.shortYear, "Short year")
   if (sent.currency !== undefined) next.currency = currencyCode(sent.currency)
   if (sent.vatRate !== undefined) next.vatRate = percent(sent.vatRate, "VAT rate")
   if (sent.timezone !== undefined) next.timezone = timeZone(sent.timezone)

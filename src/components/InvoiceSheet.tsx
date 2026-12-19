@@ -1,63 +1,54 @@
-// The printed invoice, laid out as in the client's invoice format (Gift_City_Invoice_Format.pdf): A4,
-// maroon and gold, a ruled table, the total in words, and a signature line. It is shown only when printing.
-import type { OrderMoney } from "../shared/api.ts"
-import { amountInWords, printedDate, printedNumber } from "../invoice.ts"
+// The printed invoice, laid out as in the client's invoice format (Gift_City_Invoice_Format.pdf): A4, two
+// colours, a ruled table, the total in words, and a signature line. It is shown only when printing.
+// Staff and customers get this same sheet, from the same server answer.
+import type { CSSProperties } from "react"
+import type { InvoiceView } from "../shared/api.ts"
+import { amountInWords, printedDate } from "../invoice.ts"
 import { useCompany } from "../store.tsx"
-
-interface Line {
-  name: string
-  qty: number
-  unitPrice: number
-}
 
 /** The table is ruled to this many rows, filled or blank. A longer invoice simply has more rows. */
 const ROWS = 8
 
 const figure = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export function InvoiceSheet({
-  number,
-  date,
-  reference,
-  party,
-  lines,
-  money,
-  vatRate,
-}: {
-  number: string
-  date: string
-  /** The quotation this came from, or "". */
-  reference: string
-  party: string
-  lines: Line[]
-  money: OrderMoney
-  vatRate: number
-}) {
+export function InvoiceSheet({ invoice }: { invoice: InvoiceView }) {
   const { company } = useCompany()
+  const { branding } = company
+  const { lines, money } = invoice
   const quantity = lines.reduce((sum, line) => sum + line.qty, 0)
   const extra = [
     ...(money.discount > 0 ? [{ label: "Discount", value: `-${figure(money.discount)}` }] : []),
-    ...(money.vat > 0 ? [{ label: `VAT ${vatRate}%`, value: figure(money.vat) }] : []),
+    ...(money.vat > 0 ? [{ label: `VAT ${invoice.vatRate}%`, value: figure(money.vat) }] : []),
   ]
   const totals = [{ label: "Total Qty", value: String(quantity) }, { label: "Sub Total", value: figure(money.gross) }, ...extra]
+  // The company's own colours for paper, or else the ones its screens use.
+  const colours = { "--maroon": branding.invoiceColor || branding.primary, "--gold": branding.invoiceAccent || branding.accent } as CSSProperties
   return (
-    <article className="invoice-sheet">
+    <article className="invoice-sheet" style={colours}>
       <i className="inv-bar inv-bar-top" />
       <i className="inv-bar inv-bar-gold" />
       <i className="inv-bar inv-bar-bottom" />
+      <footer className="inv-foot">
+        <span>{company.phone}</span>
+        <span>{company.email}</span>
+        <span>{company.registrationNo}</span>
+      </footer>
 
       <header className="inv-head">
-        {company.branding.logo ? <img className="inv-logo" src={company.branding.logo} alt="" /> : null}
+        {branding.logo ? <img className="inv-logo" src={branding.logo} alt="" /> : null}
         <h2 className="inv-title">INVOICE</h2>
         <p className="inv-arabic" lang="ar" dir="rtl">فاتورة</p>
         <p className="inv-company">{company.legalName}</p>
         <p className="inv-address">{company.address}</p>
-        <p className="inv-meta inv-meta-no"><span>No. </span><strong>{printedNumber(number)}</strong></p>
-        <p className="inv-meta inv-meta-date"><span>Date </span><strong>{printedDate(date)}</strong></p>
-        {reference ? <p className="inv-meta inv-meta-ref"><span>Ref </span><strong>{printedNumber(reference)}</strong></p> : null}
+        <p className="inv-meta inv-meta-no"><span>No. </span><strong>{invoice.number}</strong></p>
+        <p className="inv-meta inv-meta-date"><span>Date </span><strong>{printedDate(invoice.date)}</strong></p>
+        {invoice.reference ? <p className="inv-meta inv-meta-ref"><span>Ref </span><strong>{invoice.reference}</strong></p> : null}
         <i className="inv-rule" />
-        <p className="inv-billed-label">Billed to</p>
-        <p className="inv-billed">{party}</p>
+        <div className="inv-party">
+          <p className="inv-billed-label">Billed to</p>
+          <p className={`inv-billed${invoice.address ? " inv-billed-one" : ""}`}>{invoice.party}</p>
+          {invoice.address ? <p className="inv-party-address">{invoice.address}</p> : null}
+        </div>
       </header>
 
       <div className="inv-body">
@@ -65,8 +56,10 @@ export function InvoiceSheet({
           <colgroup>
             <col style={{ width: 40 }} /><col /><col style={{ width: 80 }} /><col style={{ width: 90 }} /><col style={{ width: 110 }} />
           </colgroup>
+          {/* The head and the foot of the table repeat on every page, which keeps the lines clear of the bars and the footer. */}
           <thead>
-            <tr>
+            <tr className="inv-gap"><th colSpan={5} /></tr>
+            <tr className="inv-cols">
               <th>No</th>
               <th className="inv-left">Description</th>
               <th>Qty</th>
@@ -87,35 +80,34 @@ export function InvoiceSheet({
             {Array.from({ length: Math.max(0, ROWS - lines.length) }, (_, index) => (
               <tr key={`blank-${index}`} className="inv-blank"><td /><td /><td /><td /><td /></tr>
             ))}
+            <tr className="inv-end">
+              <td colSpan={5}>
+                <div className="inv-summary">
+                  <div className="inv-words">
+                    <p className="inv-label">Amount in words</p>
+                    <p className="inv-words-text">{amountInWords(money.total, company.currency)}</p>
+                  </div>
+                  <div className="inv-totals">
+                    <div className="inv-rows">
+                      {totals.map((row) => (
+                        <p key={row.label} className="inv-row"><span>{row.label}</span><strong>{row.value}</strong></p>
+                      ))}
+                    </div>
+                    <p className="inv-total-box"><span>Total</span><strong>{company.currency} {figure(money.total)}</strong></p>
+                  </div>
+                </div>
+                <div className="inv-sign">
+                  <p className="inv-sign-for">For {company.legalName}</p>
+                  <p className="inv-sign-label">Authorised Signatory</p>
+                </div>
+              </td>
+            </tr>
           </tbody>
+          <tfoot>
+            <tr className="inv-room"><td colSpan={5} /></tr>
+          </tfoot>
         </table>
-
-        <div className="inv-summary">
-          <div className="inv-words">
-            <p className="inv-label">Amount in words</p>
-            <p className="inv-words-text">{amountInWords(money.total, company.currency)}</p>
-          </div>
-          <div className="inv-totals">
-            <div className="inv-rows">
-              {totals.map((row) => (
-                <p key={row.label} className="inv-row"><span>{row.label}</span><strong>{row.value}</strong></p>
-              ))}
-            </div>
-            <p className="inv-total-box"><span>Total</span><strong>{company.currency} {figure(money.total)}</strong></p>
-          </div>
-        </div>
-
-        <div className="inv-sign">
-          <p className="inv-sign-for">For {company.legalName}</p>
-          <p className="inv-sign-label">Authorised Signatory</p>
-        </div>
       </div>
-
-      <footer className="inv-foot">
-        <span>{company.phone}</span>
-        <span>{company.email}</span>
-        <span>{company.registrationNo}</span>
-      </footer>
     </article>
   )
 }
