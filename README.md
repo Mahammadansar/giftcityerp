@@ -786,6 +786,32 @@ The **Required materials** page (`/production/materials`) tells the production m
 
 API: `GET /api/required-materials?q=&stage=&from=&to=&short=1`.
 
+## The dashboard
+
+The **Dashboard** (`/dashboard`) is a page of key numbers and charts from the live records. It is first in the menu for those who may open it, and it is never where anyone lands: the CEO still lands on Orders, and the admin on Access.
+
+- **Permission.** `dashboard.view`, held at the start by the CEO and admin. Existing companies are given it once, for those template roles they still have, when the server starts. A role the company created itself must be granted it by an owner.
+- **What a role is given.** Each part also needs its own permissions, and a part that is not allowed is left out of the server's answer, so no figure for it ever reaches the browser:
+  - orders (open, late, delivered this month, open orders by stage, orders created per month, on time delivery, late orders): `orders.view`;
+  - money collected, payments by method, total owed, who owes most, ageing of dues: `orders.view`, `prices.view`, and `payments.view`;
+  - top customers and sales by salesperson: `orders.view` and `prices.view`;
+  - quotations waiting and the quotation chart: `quotations.view`;
+  - short materials and stock below its reorder level: `stock.view`.
+  - Costs, profit, and margins are never on this page.
+  - Someone limited to their own orders or quotations sees figures for those only.
+- **Definitions.**
+  - "Today" and "this month" follow the company's time zone.
+  - Owed is the unpaid balance of orders that are not cancelled. Ageing counts the days since the order was made.
+  - Top customers, sales by salesperson, and orders created use the last 12 months, and leave out cancelled orders.
+  - On time delivery compares the date an order was delivered with the date promised, for orders delivered in the last 12 months. Delivered orders with no delivery date recorded cannot be judged, so the page says how many were left out.
+  - The quotation chart is a snapshot of today, not a trend, because quotations do not keep a history of their status. The conversion rate is the share of quotations that left draft that became orders. A sent quotation past its date counts as expired.
+  - Short materials use the same rule as Required materials: every open order against what is on hand.
+- **Live.** The page asks again every 30 seconds. It stops while the browser tab is hidden and refreshes once when the tab is shown again, and has a Pause switch. It shows when the server worked the numbers out, in the company's time zone. If a refresh fails it keeps the last numbers and says so.
+- **Kept briefly.** The server keeps each answer for 10 seconds, for one company and one set of permissions, so several people do not make it add everything up each time. Any change to that company's records throws the kept answer away. Answers are never shared between companies or between different sets of permissions.
+- **Charts** are drawn as SVG, with the values written next to what they measure and a table of the same numbers for screen readers. They need no library.
+- API: `GET /api/dashboard`.
+- Not included yet: a date range picker, Excel or PDF export, alerts, targets, per-salesperson views, and dashboards for other roles.
+
 ## Excel import and export
 
 ### Export
