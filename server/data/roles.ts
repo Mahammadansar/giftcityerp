@@ -1,6 +1,6 @@
 // A company's roles and their permissions.
 import type { User } from "../../src/types.ts"
-import { effectiveGrants, PERMISSION_KEYS, ROLE_TEMPLATE, templateGrants, type Grants, type PermissionKey, type RoleKind, type Scope } from "../../src/shared/permissions.ts"
+import { can, effectiveGrants, PERMISSION_KEYS, ROLE_TEMPLATE, templateGrants, type Grants, type PermissionKey, type RoleKind, type Scope } from "../../src/shared/permissions.ts"
 import type { Row } from "./driver.ts"
 import type { TenantData } from "./tenant.ts"
 
@@ -9,6 +9,12 @@ export interface RoleRecord {
   name: string
   kind: RoleKind
   grants: Grants
+}
+
+/** Without the power to change roles, a person cannot hand out, or take over, more access than their own. */
+export function reaches(actor: User, role: RoleRecord) {
+  if (can(actor, "roles.manage") || role.kind === "customer") return true
+  return (Object.entries(role.grants) as [PermissionKey, Scope][]).every(([key, scope]) => actor.grants[key] && !(scope === "all" && actor.grants[key] === "own"))
 }
 
 export async function loadRoles(data: TenantData): Promise<RoleRecord[]> {

@@ -1,9 +1,9 @@
 // Users: who can sign in, with which role.
 import { useState } from "react"
 import { formatWhen } from "../../../domain.ts"
-import type { AccessUsers, ManagedUser } from "../../../shared/api.ts"
+import type { AccessUsers, ManagedUser, WhatsAppTest } from "../../../shared/api.ts"
 import { useResource, useSave } from "../../../useResource.ts"
-import { NO_USER_FILTERS, userFiltered, userMatches, whatsappStatus, type UserFilters } from "../../../shared/filters.ts"
+import { NO_USER_FILTERS, testOutcome, userFiltered, userMatches, whatsappStatus, type UserFilters } from "../../../shared/filters.ts"
 import { Drawer, Field, PagePending, Pill } from "../../../components/ui.tsx"
 
 const STATUS_LABELS = { all: "Everyone", active: "Active only", disabled: "Disabled only" }
@@ -91,7 +91,7 @@ export function Users() {
       {userFiltered(filters) && shown.length ? <p className="muted">Showing {shown.length} of {data.users.length} people.</p> : null}
       {panel?.kind === "add" ? <AddUser data={data} onClose={close} onDone={finished} /> : null}
       {target && panel?.kind === "edit" ? (
-        <EditUser data={data} user={target} onClose={close} onDone={finished} onPassword={() => setPanel({ kind: "password", id: target.id })} onStatus={() => setPanel({ kind: "status", id: target.id })} />
+        <EditUser data={data} user={target} onClose={close} onDone={finished} onChanged={() => void reload()} onPassword={() => setPanel({ kind: "password", id: target.id })} onStatus={() => setPanel({ kind: "status", id: target.id })} />
       ) : null}
       {target && panel?.kind === "password" ? <ResetPassword user={target} onClose={close} onDone={finished} /> : null}
       {target && panel?.kind === "status" ? <ChangeStatus user={target} onClose={close} onDone={finished} /> : null}
@@ -155,7 +155,7 @@ function AddUser({ data, onClose, onDone }: PanelProps & { data: AccessUsers }) 
   )
 }
 
-function EditUser({ data, user, onClose, onDone, onPassword, onStatus }: PanelProps & { data: AccessUsers; user: ManagedUser; onPassword: () => void; onStatus: () => void }) {
+function EditUser({ data, user, onClose, onDone, onChanged, onPassword, onStatus }: PanelProps & { data: AccessUsers; user: ManagedUser; onChanged: () => void; onPassword: () => void; onStatus: () => void }) {
   const { busy, error, save } = useSave()
   const [name, setName] = useState(user.name)
   const [title, setTitle] = useState(user.title)
@@ -189,6 +189,10 @@ function EditUser({ data, user, onClose, onDone, onPassword, onStatus }: PanelPr
         {kind === "staff" ? (
           <fieldset className="permissions">
             <legend>WhatsApp stage notices</legend>
+            <p className="wa-line">
+              {user.whatsappNow.canReceive ? <Pill tone="good">Can receive now</Pill> : <Pill tone="bad">Cannot receive now</Pill>}
+              {user.whatsappNow.canReceive ? null : <span>{user.whatsappNow.reason}</span>}
+            </p>
             <Field label="WhatsApp number, with country code"><input type="tel" value={phone} placeholder="+974 5551 2345" autoComplete="off" onChange={(event) => { setPhone(event.target.value); setAgreed(false) }} /></Field>
             {/* Only the employee can turn messages back on after turning them off. */}
             {user.whatsappWithdrawn ? (
@@ -201,6 +205,7 @@ function EditUser({ data, user, onClose, onDone, onPassword, onStatus }: PanelPr
             )}
             {user.whatsappConsent && agreed && !numberChanged ? <p className="muted">Recorded by {user.whatsappConsent.by} on {formatWhen(user.whatsappConsent.at)}.</p> : null}
             {user.whatsappConsent && numberChanged ? <p className="muted">A new number needs the agreement ticked again.</p> : null}
+            {user.whatsappTest ? <TestMessage user={user} test={user.whatsappTest} unsaved={numberChanged || agreed !== Boolean(user.whatsappConsent)} onSent={onChanged} /> : null}
           </fieldset>
         ) : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
@@ -217,6 +222,25 @@ function EditUser({ data, user, onClose, onDone, onPassword, onStatus }: PanelPr
         {user.active && !user.canDisable ? <p className="muted">This person is the last one who can manage users or roles, so they cannot be disabled.</p> : null}
       </section>
     </Drawer>
+  )
+}
+
+/** The test message check. It works on what is saved, so it waits while the form holds changes. */
+function TestMessage({ user, test, unsaved, onSent }: { user: ManagedUser; test: WhatsAppTest; unsaved: boolean; onSent: () => void }) {
+  const { busy, error, save } = useSave()
+  const outcome = testOutcome(test)
+  // The person's own problems are already named above. Only the rest, such as the wait between tests, is added here.
+  const note = unsaved ? "Save the changes first. The test uses what is saved." : user.whatsappNow.canReceive ? test.reason : ""
+  return (
+    <div className="wa-test">
+      <button type="button" className="btn" disabled={busy || unsaved || !test.allowed} onClick={() => void save("POST", `/access/whatsapp/test/${encodeURIComponent(user.id)}`, {}).then((result) => result && onSent())}>
+        Send test message
+      </button>
+      {test.mock ? <p className="muted">Test mode: no real message is sent.</p> : null}
+      {note ? <p className="muted">{note}</p> : null}
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <p className={outcome ? `wa-result ${outcome.tone}` : "sr-only"} role="status" aria-live="polite">{outcome ? outcome.text : ""}</p>
+    </div>
   )
 }
 

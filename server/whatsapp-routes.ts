@@ -10,11 +10,13 @@ import { record, type Change } from "./data/audit.ts"
 import { loadRoles, loadUsers } from "./data/roles.ts"
 import { loadSettings } from "./data/settings.ts"
 import type { TenantData } from "./data/tenant.ts"
-import { failedSince, LIMIT_CAPS, loadContacts, loadLink, loadRules, recentNotices, saveLink, saveRules } from "./data/whatsapp.ts"
+import { failedSince, LIMIT_CAPS, loadContacts, loadLink, loadRules, recentNotices, recentTests, saveLink, saveRules } from "./data/whatsapp.ts"
 import { bool, fail, object, oneOf, Problem, text } from "./validate.ts"
 import { whatsappHub } from "./whatsapp/hub.ts"
 import { maskPhone } from "./whatsapp/phone.ts"
 import { reach, ruleLabel, rulesOrDefaults } from "./whatsapp/rules.ts"
+import { whatsappSender } from "./whatsapp/sender.ts"
+import { queueTest, testView } from "./whatsapp/test-message.ts"
 
 const DAY = 24 * 60 * 60 * 1000
 const KINDS: readonly RuleTarget[] = ["role", "user", "sales_owner"]
@@ -30,7 +32,7 @@ async function view(data: TenantData): Promise<WhatsAppView> {
   const qr = hub?.qr(data.tenantId) ?? ""
   const names = new Map(users.map((user) => [user.id, user.name]))
   const recent: NoticeRow[] = (await recentNotices(data)).map((notice) => ({
-    id: notice.id, createdAt: notice.createdAt, orderId: notice.orderId, stage: notice.stage as OrderStage,
+    id: notice.id, createdAt: notice.createdAt, kind: notice.kind, orderId: notice.orderId, stage: notice.stage as OrderStage | "",
     recipient: names.get(notice.userId) ?? "A removed user", number: maskPhone(contacts.get(notice.userId)?.phone ?? ""),
     status: notice.status, attempts: notice.attempts, sentAt: notice.sentAt, error: notice.error,
   }))
@@ -112,6 +114,25 @@ whatsappRoutes.post("/unlink", async (_req, res) => {
   const data = currentData(res)
   await runningHub().unlink(data, currentUser(res))
   res.json(await view(data))
+})
+
+// One test message to one person, through the same queue and sender as a stage notice.
+whatsappRoutes.post("/test/:userId", async (req, res) => {
+  const data = currentData(res)
+  const actor = currentUser(res)
+  const hub = whatsappHub()
+  const result = await data.transaction(async () => {
+    const user = (await loadUsers(data)).find((entry) => entry.id === req.params.userId)
+    if (!user) throw new Problem(404, "User not found.")
+    const role = (await loadRoles(data)).find((entry) => entry.id === user.role)
+    const contact = (await loadContacts(data)).get(user.id)
+    const line = { running: Boolean(hub?.available), status: (await loadLink(data)).status }
+    const tests = await recentTests(data)
+    await queueTest(data, actor, user, role, contact, line, tests, (await loadSettings(data)).name)
+    return testView(actor, user, role, contact, line, await recentTests(data), hub?.provider.name === "mock")
+  })
+  whatsappSender()?.wake(data.tenantId)
+  res.status(202).json({ test: result })
 })
 
 whatsappRoutes.patch("/limits", async (req, res) => {

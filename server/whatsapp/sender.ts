@@ -20,6 +20,8 @@ const HOUR = 60 * MINUTE
 const RETRY_AFTER = [1 * MINUTE, 5 * MINUTE, 30 * MINUTE]
 export const MAX_ATTEMPTS = RETRY_AFTER.length + 1
 export const STALE_AFTER = 12 * HOUR
+/** A test message is for someone waiting at the screen, so one that cannot go soon is dropped. */
+export const TEST_STALE_AFTER = 10 * MINUTE
 /** Finished notices are kept this long for the recent list, then deleted. */
 const KEEP_FOR = 30 * 24 * HOUR
 
@@ -87,7 +89,8 @@ export class Sender {
 
   private async work(data: TenantData) {
     const now = () => new Date()
-    await expireQueued(data, new Date(Date.now() - STALE_AFTER).toISOString(), "Not sent within 12 hours, so it was dropped.")
+    await expireQueued(data, "stage", new Date(Date.now() - STALE_AFTER).toISOString(), "Not sent within 12 hours, so it was dropped.")
+    await expireQueued(data, "test", new Date(Date.now() - TEST_STALE_AFTER).toISOString(), "Not sent within 10 minutes, so it was dropped.")
     if (Date.now() - (this.pruned.get(data.tenantId) ?? 0) >= HOUR) {
       this.pruned.set(data.tenantId, Date.now())
       await pruneNotices(data, new Date(Date.now() - KEEP_FOR).toISOString())
@@ -134,6 +137,8 @@ export class Sender {
     const user = books.users.find((entry) => entry.id === notice.userId)
     const contact = (await loadContacts(data)).get(notice.userId)
     if (!user || !canReceive(user, contact)) return { reason: "The person no longer has a number, agreement, or an active account." }
+    // A test message names no order, so there is nothing more to check. Everything above applies to it.
+    if (notice.kind === "test") return contact!.phone
     const order = scopeOrders(books, user).find((entry) => entry.id === notice.orderId)
     if (!order || order.cancelledAt) return { reason: "The person can no longer see this order, or it was cancelled." }
     return contact!.phone

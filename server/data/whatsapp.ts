@@ -106,6 +106,8 @@ export async function saveRules(data: TenantData, rules: NotificationRule[]) {
 export interface NoticeRecord {
   id: string
   createdAt: string
+  /** A stage notice is about an order. A test message is about none, so these two are "" for it. */
+  kind: "stage" | "test"
   orderId: string
   stage: string
   userId: string
@@ -118,7 +120,7 @@ export interface NoticeRecord {
 }
 
 const asNotice = (row: Record<string, any>): NoticeRecord => ({
-  id: row.id, createdAt: row.created_at, orderId: row.order_id, stage: row.stage, userId: row.user_id, body: row.body,
+  id: row.id, createdAt: row.created_at, kind: row.kind, orderId: row.order_id ?? "", stage: row.stage ?? "", userId: row.user_id, body: row.body,
   status: row.status, attempts: row.attempts, nextAt: row.next_at, sentAt: row.sent_at, error: row.error,
 })
 
@@ -127,13 +129,19 @@ export async function recentNotices(data: TenantData, limit = 50): Promise<Notic
   return (await data.find("notifications", {}, ["seq desc"])).slice(0, limit).map(asNotice)
 }
 
+/** Failed stage notices. A failed test message is shown in the recent list but is not counted here. */
+/** The newest test messages, newest first, for the cooldown and for each person's last result. */
+export async function recentTests(data: TenantData, limit = 200): Promise<NoticeRecord[]> {
+  return (await data.find("notifications", { kind: "test" }, ["seq desc"])).slice(0, limit).map(asNotice)
+}
+
 export async function failedSince(data: TenantData, since: string) {
-  return (await data.find("notifications", { status: "failed" })).filter((row) => row.created_at >= since).length
+  return (await data.find("notifications", { status: "failed", kind: "stage" })).filter((row) => row.created_at >= since).length
 }
 
 export function addNotice(data: TenantData, notice: NoticeRecord) {
   return data.insert("notifications", {
-    id: notice.id, seq: nextSeq(), created_at: notice.createdAt, order_id: notice.orderId, stage: notice.stage, user_id: notice.userId, body: notice.body,
+    id: notice.id, seq: nextSeq(), created_at: notice.createdAt, kind: notice.kind, order_id: notice.orderId || null, stage: notice.stage || null, user_id: notice.userId, body: notice.body,
     status: notice.status, attempts: notice.attempts, next_at: notice.nextAt, sent_at: notice.sentAt, error: notice.error,
   })
 }
@@ -143,9 +151,10 @@ export async function noticedSince(data: TenantData, orderId: string, stage: str
   return (await data.find("notifications", { order_id: orderId, stage, user_id: userId })).some((row) => row.created_at >= since)
 }
 
-/** Queued notices whose time has come, oldest first. */
+/** Queued notices whose time has come. A test message goes first, because someone is waiting for it; then oldest first. */
 export async function dueNotices(data: TenantData, now: string): Promise<NoticeRecord[]> {
-  return (await data.find("notifications", { status: "queued" }, ["seq"])).filter((row) => row.next_at <= now).map(asNotice)
+  const due = (await data.find("notifications", { status: "queued" }, ["seq"])).filter((row) => row.next_at <= now).map(asNotice)
+  return [...due.filter((notice) => notice.kind === "test"), ...due.filter((notice) => notice.kind !== "test")]
 }
 
 export function updateNotice(data: TenantData, id: string, changes: Partial<Pick<NoticeRecord, "status" | "attempts" | "nextAt" | "sentAt" | "error">>) {
@@ -163,10 +172,10 @@ export async function sentSince(data: TenantData, since: string) {
   return (await data.find("notifications", { status: "sent" })).filter((row) => row.sent_at >= since).length
 }
 
-/** Fails queued notices made before the given time. Resolves to how many. */
-export async function expireQueued(data: TenantData, before: string, error: string) {
+/** Fails queued notices of one kind made before the given time. Resolves to how many. */
+export async function expireQueued(data: TenantData, kind: NoticeRecord["kind"], before: string, error: string) {
   let count = 0
-  for (const row of await data.find("notifications", { status: "queued" })) {
+  for (const row of await data.find("notifications", { status: "queued", kind })) {
     if (row.created_at < before) count += await data.update("notifications", { id: row.id }, { status: "failed", error })
   }
   return count

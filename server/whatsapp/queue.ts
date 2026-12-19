@@ -39,7 +39,7 @@ export async function queueStageNotices(data: TenantData, before: Db, after: Db)
         // An order moved back and forth is not announced twice within the hour.
         if (await noticedSince(data, order.id, order.stage, user.id, hourAgo)) continue
         await addNotice(data, {
-          id: `ntf-${randomUUID()}`, createdAt: now.toISOString(), orderId: order.id, stage: order.stage, userId: user.id, body: noticeText(after, order),
+          id: `ntf-${randomUUID()}`, createdAt: now.toISOString(), kind: "stage", orderId: order.id, stage: order.stage, userId: user.id, body: noticeText(after, order),
           status: "queued", attempts: 0, nextAt: now.toISOString(), sentAt: "", error: "",
         })
         queued += 1

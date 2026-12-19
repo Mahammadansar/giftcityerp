@@ -453,3 +453,17 @@ a.chip { text-decoration: none; }
   .dash-tile { padding: 10px 12px; }
   .dash-tile strong { font-size: 20px; }
 }
+
+/* The WhatsApp check in the Manage drawer. */
+.wa-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.wa-test { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.wa-test .btn { min-height: 44px; }
+.wa-test p { margin: 0; }
+.wa-result { font-weight: 600; }
+.wa-result.good { color: var(--good); }
+.wa-result.bad { color: var(--bad); }
+.wa-result.info { color: var(--info); }
+@media (max-width: 560px) {
+  .wa-test { align-items: stretch; }
+  .wa-test .btn { width: 100%; }
+}
