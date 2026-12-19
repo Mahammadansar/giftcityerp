@@ -212,6 +212,19 @@ export interface ManagedUser extends Pick<User, "id" | "name" | "email" | "role"
   whatsappWithdrawn: boolean
   /** Whether a message could be sent to the person now, and if not, why in plain words. Never the number. */
   whatsappNow: { canReceive: boolean; reason: string }
+  /** The test message check. Null for a customer login and for anyone who cannot manage WhatsApp. */
+  whatsappTest: WhatsAppTest | null
+}
+
+/** One person's test message state, for people with whatsapp.manage. */
+export interface WhatsAppTest {
+  /** Whether a test can be sent now. When not, reason says why. */
+  allowed: boolean
+  reason: string
+  /** The server runs the mock provider, so nothing really leaves it. */
+  mock: boolean
+  /** The latest test sent to this person. Waiting means queued or being retried. */
+  last: { at: string; status: "waiting" | "sent" | "failed"; error: string } | null
 }
 
 /** GET /api/profile: the signed-in person, and nobody else. */
@@ -368,8 +381,10 @@ export interface NotificationRule {
 export interface NoticeRow {
   id: string
   createdAt: string
+  /** A test message belongs to no order, so orderId and stage are empty for it. */
+  kind: "stage" | "test"
   orderId: string
-  stage: OrderStage
+  stage: OrderStage | ""
   /** The person's name and their number with all but the last digits hidden. */
   recipient: string
   number: string

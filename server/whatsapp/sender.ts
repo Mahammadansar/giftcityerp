@@ -137,6 +137,8 @@ export class Sender {
     const user = books.users.find((entry) => entry.id === notice.userId)
     const contact = (await loadContacts(data)).get(notice.userId)
     if (!user || !canReceive(user, contact)) return { reason: "The person no longer has a number, agreement, or an active account." }
+    // A test message names no order, so there is nothing more to check. Everything above applies to it.
+    if (notice.kind === "test") return contact!.phone
     const order = scopeOrders(books, user).find((entry) => entry.id === notice.orderId)
     if (!order || order.cancelledAt) return { reason: "The person can no longer see this order, or it was cancelled." }
     return contact!.phone

@@ -130,6 +130,11 @@ export async function recentNotices(data: TenantData, limit = 50): Promise<Notic
 }
 
 /** Failed stage notices. A failed test message is shown in the recent list but is not counted here. */
+/** The newest test messages, newest first, for the cooldown and for each person's last result. */
+export async function recentTests(data: TenantData, limit = 200): Promise<NoticeRecord[]> {
+  return (await data.find("notifications", { kind: "test" }, ["seq desc"])).slice(0, limit).map(asNotice)
+}
+
 export async function failedSince(data: TenantData, since: string) {
   return (await data.find("notifications", { status: "failed", kind: "stage" })).filter((row) => row.created_at >= since).length
 }

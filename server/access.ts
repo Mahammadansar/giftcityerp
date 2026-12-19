@@ -8,13 +8,14 @@ import type { User } from "../src/types.ts"
 import { currentData, currentTokenHash, currentUser, requirePermission } from "./auth.ts"
 import { emailInUse, endUserSessions } from "./data/accounts.ts"
 import { auditEntries, record, type Change } from "./data/audit.ts"
-import { loadRoles, loadUsers, saveGrant, type RoleRecord } from "./data/roles.ts"
+import { loadRoles, loadUsers, reaches, saveGrant, type RoleRecord } from "./data/roles.ts"
 import { loadSettings } from "./data/settings.ts"
 import type { TenantData } from "./data/tenant.ts"
-import { loadContacts, loadLink } from "./data/whatsapp.ts"
+import { loadContacts, loadLink, recentTests } from "./data/whatsapp.ts"
 import { whatsappHub } from "./whatsapp/hub.ts"
 import { phoneNumber } from "./whatsapp/phone.ts"
 import { readiness } from "./whatsapp/rules.ts"
+import { testView } from "./whatsapp/test-message.ts"
 import { changeContact } from "./contact.ts"
 import { BCRYPT_ROUNDS, email, newPassword } from "./credentials.ts"
 import { whatsappRoutes } from "./whatsapp-routes.ts"
@@ -45,12 +46,6 @@ function manage<T>(res: Response, work: (data: TenantData, actor: User, log: (ch
   })
 }
 
-/** Without the power to change roles, a person cannot hand out, or take over, more access than their own. */
-function reaches(actor: User, role: RoleRecord) {
-  if (can(actor, "roles.manage") || role.kind === "customer") return true
-  return (Object.entries(role.grants) as [PermissionKey, Scope][]).every(([key, scope]) => actor.grants[key] && !(scope === "all" && actor.grants[key] === "own"))
-}
-
 function within(actor: User, role: RoleRecord) {
   if (!reaches(actor, role)) throw new Problem(403, "You can only manage people whose access is within your own.")
 }
@@ -74,7 +69,9 @@ async function usersView(data: TenantData, actor: User): Promise<AccessUsers> {
   const users = await loadUsers(data)
   const roles = await loadRoles(data)
   const contacts = await loadContacts(data)
-  const line = { running: Boolean(whatsappHub()?.available), status: (await loadLink(data)).status }
+  const hub = whatsappHub()
+  const line = { running: Boolean(hub?.available), status: (await loadLink(data)).status }
+  const tests = can(actor, "whatsapp.manage") ? await recentTests(data) : []
   const reachable = new Set(roles.filter((role) => reaches(actor, role)).map((role) => role.id))
   /** Disabling this person would leave nobody to manage users or roles. */
   const last = (user: User) => MANAGING.some(([key]) => can(user, key) && !users.some((other) => other.id !== user.id && other.active && can(other, key)))
@@ -89,6 +86,7 @@ async function usersView(data: TenantData, actor: User): Promise<AccessUsers> {
         whatsappConsent: contact?.consentAt ? { at: contact.consentAt, by: contact.consentBy } : null,
         whatsappWithdrawn: Boolean(contact?.withdrawnAt),
         whatsappNow: readiness(user, contact, line),
+        whatsappTest: testView(actor, user, roles.find((entry) => entry.id === user.role), contact, line, tests, hub?.provider.name === "mock"),
       }
     }),
     roles: roles.map(({ id, name, kind }) => ({ id, name, kind, assignable: reachable.has(id) })),
