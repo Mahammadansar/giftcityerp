@@ -1,4 +1,5 @@
 // Input checks for the API. Every message is written to be shown to the person using the app.
+import type { Charge } from "../src/types.ts"
 
 /** An error the client should see, word for word. */
 export class Problem extends Error {
@@ -72,6 +73,17 @@ export function oneOf<T extends string>(value: unknown, label: string, choices: 
 export function bool(value: unknown, label: string) {
   if (typeof value !== "boolean") fail(`${label} must be true or false.`)
   return value
+}
+
+/** The charges on an order or quotation: none is fine, and each has a description, a whole quantity and a rate. */
+export function charges(value: unknown, max = 20): Charge[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > max) fail(`The charges must be a list of up to ${max} entries.`)
+  return value.map((entry, index) => {
+    const label = `Charge ${index + 1}`
+    const charge = object(entry, label, ["description", "qty", "rate"])
+    return { description: required(charge.description, `${label} description`, 200, `Describe charge ${index + 1}.`), qty: wholeNumber(charge.qty, `${label} quantity`), rate: money(charge.rate, `${label} rate`) }
+  })
 }
 
 export function list(value: unknown, label: string, max = 100) {

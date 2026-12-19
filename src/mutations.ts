@@ -54,6 +54,7 @@ import type {
 export type Mutation = { db: Db } | { error: string }
 
 export interface OrderInput {
+  charges?: Charge[]
   customerId: string
   salespersonId: string
   deliveryDate: string
@@ -93,6 +94,7 @@ export interface QuoteInput {
   discount: number
   notes: string
   items: QuoteLineInput[]
+  charges?: Charge[]
 }
 
 /** What an edit may change. Anything left out stays as it is. */
@@ -246,6 +248,22 @@ function cleanLines(items: LineDraft[]): LineDraft[] | string {
   return lines
 }
 
+/** A charge has a description, a whole quantity and a rate. */
+function cleanCharges(charges: Charge[]): Charge[] | string {
+  const cleaned = charges.map((charge) => ({ description: charge.description.trim(), qty: Number(charge.qty), rate: Number(charge.rate) }))
+  if (cleaned.some((charge) => !charge.description)) return "Describe each charge."
+  if (cleaned.some((charge) => !Number.isInteger(charge.qty) || charge.qty <= 0)) return "Every charge needs a whole quantity."
+  if (cleaned.some((charge) => !Number.isFinite(charge.rate) || charge.rate < 0)) return "Check the charge rates."
+  return cleaned
+}
+
+const sameCharges = (a: Charge[], b: Charge[]) => a.length === b.length && a.every((charge, index) => charge.description === b[index]!.description && charge.qty === b[index]!.qty && charge.rate === b[index]!.rate)
+
+/** One plain line of history for each charge on an order. */
+function noteCharges(db: Db, user: User, entityId: string, charges: Charge[]): Db {
+  return charges.reduce((now, charge) => act(now, user, entityId, `Added charge ${charge.description}, ${charge.qty} at ${charge.rate.toFixed(2)}`), db)
+}
+
 /** Companies are the same when they differ only in capitals or spacing. */
 export const sameCompany = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase()
 
@@ -394,8 +412,10 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
   if (typeof owned === "string") return { error: owned }
   const lines = quoteLines(db, input.items)
   if (typeof lines === "string") return { error: lines }
+  const charges = cleanCharges(input.charges ?? [])
+  if (typeof charges === "string") return { error: charges }
   const discount = Number(input.discount) || 0
-  const problem = discountProblem(lines, [], discount) ?? checkDate(db, input.validUntil || shiftDate(14, today(db)))
+  const problem = discountProblem(lines, charges, discount) ?? checkDate(db, input.validUntil || shiftDate(14, today(db)))
   if (problem) return { error: problem }
   const salespersonId = isOwnOnly(user, "quotations.manage") ? user.id : input.salespersonId || user.id
   if (salespersonId !== user.id) {
@@ -410,14 +430,14 @@ export function addQuotation(db: Db, user: User, input: QuoteInput): Mutation {
     validUntil: input.validUntil || shiftDate(14, today(db)),
     status: "draft",
     items: lines,
-    charges: [],
+    charges,
     discount,
     // Frozen here, and taken again each time the draft is edited. It does not change once sent.
     vatRate: db.settings.vatRate,
     notes: input.notes.trim(),
     orderId: "",
   }
-  return { db: act({ ...db, quotations: [quote, ...db.quotations] }, user, quote.id, `Drafted quotation ${quote.id} for ${owned.company}.`) }
+  return { db: noteCharges(act({ ...db, quotations: [quote, ...db.quotations] }, user, quote.id, `Drafted quotation ${quote.id} for ${owned.company}.`), user, quote.id, charges) }
 }
 
 /**
@@ -445,6 +465,14 @@ export function editQuotation(db: Db, user: User, quoteId: string, input: QuoteE
     if (!sameLines(lines, was.items)) {
       next.items = lines
       changed.push("lines")
+    }
+  }
+  if (input.charges !== undefined) {
+    const charges = cleanCharges(input.charges)
+    if (typeof charges === "string") return { error: charges }
+    if (!sameCharges(charges, was.charges)) {
+      next.charges = charges
+      changed.push("charges")
     }
   }
   if (input.discount !== undefined && Number(input.discount) !== was.discount) {
@@ -535,7 +563,7 @@ export function convertQuotation(db: Db, user: User, quoteId: string, input: Con
   const quotations = db.quotations.map((row) => (row.id === quote.id ? { ...row, status: "converted" as const, orderId } : row))
   const next = { ...db, orders: [order, ...db.orders], quotations }
   const settled = act(settleStock(db, next, user), user, order.id, `Converted ${quote.id} into order ${order.id}.`)
-  return { db: act(settled, user, quote.id, `Converted into order ${order.id}.`) }
+  return { db: act(noteCharges(settled, user, order.id, order.charges), user, quote.id, `Converted into order ${order.id}.`) }
 }
 
 export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
@@ -545,6 +573,8 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
   const cleaned = cleanLines(input.items)
   if (typeof cleaned === "string") return { error: cleaned }
   if (cleaned.some((item) => item.productId && !db.products.some((product) => product.id === item.productId))) return { error: "Choose a product from the catalog, or type the product's name." }
+  const charges = cleanCharges(input.charges ?? [])
+  if (typeof charges === "string") return { error: charges }
   if (!input.deliveryDate) return { error: "Choose a delivery date." }
   const order: Order = {
     id: nextNumberedId(db, db.orders.map((row) => row.id), db.settings.orderPrefix),
@@ -555,7 +585,7 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
     deliveredOn: "",
     stage: "confirmed",
     items: cleaned.map((item) => ({ ...item, id: uid("li"), stage: "pending", shortage: "" })),
-    charges: [],
+    charges,
     discount: Math.max(0, Number(input.discount) || 0),
     vatRate: Math.max(0, Number(input.vatRate) || 0),
     instructions: input.instructions.trim(),
@@ -566,7 +596,7 @@ export function addOrder(db: Db, user: User, input: OrderInput): Mutation {
     qc: emptyQc(),
     quotationId: "",
   }
-  return { db: act(settleStock(db, { ...db, orders: [order, ...db.orders] }, user), user, order.id, `Opened order ${order.id} for ${owned.company}.`) }
+  return { db: noteCharges(act(settleStock(db, { ...db, orders: [order, ...db.orders] }, user), user, order.id, `Opened order ${order.id} for ${owned.company}.`), user, order.id, charges) }
 }
 
 export type OrderDetails = Partial<Pick<Order, "deliveryDate" | "discount" | "vatRate" | "instructions" | "address" | "productionTeam">>

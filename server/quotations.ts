@@ -4,14 +4,14 @@
 // cost and profit need cost.view. Every change answers with the quotation as the person now sees it.
 import express, { Router, type Response } from "express"
 import { addQuotation, convertQuotation, editQuotation, setQuoteStatus, type QuoteEdit } from "../src/mutations.ts"
-import { isExpired, personName, quoteMoney, quoteMoves, quoteState, todayISO } from "../src/domain.ts"
+import { chargeAmount, isExpired, personName, quoteMoney, quoteMoves, quoteState, todayISO } from "../src/domain.ts"
 import type { QuotationsView, QuotationView, QuoteLineView, QuoteMoney, QuoteOptions, QuoteRow } from "../src/shared/api.ts"
 import { can, scopeCustomers, scopeOrders, scopeQuotes } from "../src/shared/permissions.ts"
 import type { Db, Quotation, User } from "../src/types.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { activityFor, loadBooks } from "./data/books.ts"
-import { date, fail, list, money, object, oneOf, Problem, text, wholeNumber } from "./validate.ts"
+import { charges, date, fail, list, money, object, oneOf, Problem, text, wholeNumber } from "./validate.ts"
 
 export const quotationRoutes = Router()
 quotationRoutes.use(express.json({ limit: "100kb" }))
@@ -74,6 +74,7 @@ export async function quotationView(res: Response, db: Db, user: User, id: strin
   return {
     quote: { ...rowOf(db, quote), notes: quote.notes, vatRate: quote.vatRate, discount: quote.discount },
     items,
+    charges: quote.charges.map((charge) => ({ ...charge, amount: chargeAmount(charge) })),
     money,
     order: order ? { id: order.id, stage: order.stage, cancelled: Boolean(order.cancelledAt) } : null,
     activity: await activityFor(currentData(res), id, true),
@@ -103,10 +104,11 @@ function readFields(body: unknown, allowed: readonly string[]): QuoteEdit {
   if (input.discount !== undefined) edit.discount = money(input.discount, "Discount")
   if (input.notes !== undefined) edit.notes = text(input.notes, "Notes", 2000)
   if (input.items !== undefined) edit.items = readLines(input.items)
+  if (input.charges !== undefined) edit.charges = charges(input.charges)
   return edit
 }
 
-const FIELDS = ["customerId", "salespersonId", "validUntil", "discount", "notes", "items"] as const
+const FIELDS = ["customerId", "salespersonId", "validUntil", "discount", "notes", "items", "charges"] as const
 
 // Registered before /:id.
 quotationRoutes.get("/options", requirePermission("quotations.manage", "Your role cannot write quotations."), async (_req, res) => {
@@ -144,7 +146,7 @@ quotationRoutes.post("/", requirePermission("quotations.manage", "Your role cann
   const view = await changeBooks(
     res,
     (db) => {
-      const made = apply(addQuotation(db, user, { salespersonId: "", validUntil: "", discount: 0, notes: "", items: [], ...fields, customerId: fields.customerId! }))
+      const made = apply(addQuotation(db, user, { salespersonId: "", validUntil: "", discount: 0, notes: "", items: [], charges: [], ...fields, customerId: fields.customerId! }))
       id = made.quotations[0]!.id
       return made
     },

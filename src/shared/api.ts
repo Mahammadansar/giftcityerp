@@ -1,6 +1,6 @@
 // What the API sends and the screens read. Optional money fields are absent for roles that may not see them.
 import type { Grants, PermissionKey, RoleKind, Scope } from "./permissions.ts"
-import type { Activity, Customer, Delivery, LineDraft, Material, Order, OrderItem, OrderStage, Payment, PayState, Product, Purchase, PurchaseLine, QuoteStatus, StockItem, StockMove, Supplier, User } from "../types.ts"
+import type { Activity, Charge, Customer, Delivery, LineDraft, Material, Order, OrderItem, OrderStage, Payment, PayState, Product, Purchase, PurchaseLine, QuoteStatus, StockItem, StockMove, Supplier, User } from "../types.ts"
 
 export interface OrderMoney {
   gross: number
@@ -16,8 +16,12 @@ export interface OrderMoney {
 
 export type OrderItemView = Omit<OrderItem, "unitPrice" | "unitCost"> & { unitPrice?: number; unitCost?: number }
 
-interface OrderBase extends Omit<Order, "items" | "discount" | "vatRate"> {
+/** A charge with its amount worked out. Someone who may not see prices gets none. */
+export type ChargeView = Charge & { amount: number }
+
+interface OrderBase extends Omit<Order, "items" | "charges" | "discount" | "vatRate"> {
   items: OrderItemView[]
+  charges: ChargeView[]
   discount?: number
   vatRate?: number
   money?: OrderMoney
@@ -165,6 +169,7 @@ export interface QuoteMoney {
 export interface QuotationView {
   quote: QuoteRow & { notes: string; vatRate: number; discount: number }
   items: QuoteLineView[]
+  charges: ChargeView[]
   money: QuoteMoney
   /** The order made from it, when this person can see that order. */
   order: { id: string; stage: Order["stage"]; cancelled: boolean } | null
@@ -199,6 +204,7 @@ export interface InvoiceView {
   party: string
   address: string
   lines: { name: string; qty: number; unitPrice: number }[]
+  charges: ChargeView[]
   money: Pick<OrderMoney, "gross" | "discount" | "vat" | "total">
   vatRate: number
 }

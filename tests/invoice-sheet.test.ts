@@ -19,6 +19,7 @@ vi.mock("../src/store.tsx", () => ({ useCompany: () => ({ company: current }) })
 const base: InvoiceView = {
   number: "INV-26-00001", date: "2026-12-09", reference: "QT-26-01396", party: "HYPE MARKETING SOLUTIONS", address: "",
   lines: [{ name: "ROPE FLAG", qty: 40, unitPrice: 13.5 }, { name: "HAND FLAG", qty: 150, unitPrice: 2 }],
+  charges: [],
   money: { gross: 840, discount: 0, vat: 0, total: 840 }, vatRate: 0,
 }
 
