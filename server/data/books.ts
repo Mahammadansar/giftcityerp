@@ -1,6 +1,6 @@
 // The one place that translates between rows (minor units, NULL, snake_case) and the app's types.
 // Every function takes a tenant handle, so nothing here can reach another company's rows.
-import type { Activity, Customer, Db, Delivery, Expense, LineDraft, Order, OrderItem, Payment, Product, Purchase, PurchaseLine, Quotation, Reservation, StockItem, StockMove, Supplier } from "../../src/types.ts"
+import type { Activity, Charge, Customer, Db, Delivery, Expense, LineDraft, Order, OrderItem, Payment, Product, Purchase, PurchaseLine, Quotation, Reservation, StockItem, StockMove, Supplier } from "../../src/types.ts"
 import { DB_VERSION, shortagesByLine } from "../../src/domain.ts"
 import type { Row } from "./driver.ts"
 import { mentionsMoney } from "./money.ts"
@@ -13,6 +13,10 @@ export const orNull = (value: string | undefined) => value || null
 
 function lineColumns(item: LineDraft) {
   return { name: item.name, category: item.category, qty: item.qty, unit_price_fils: fils(item.unitPrice), unit_cost_fils: fils(item.unitCost), technique: item.technique, product_id: orNull(item.productId) }
+}
+
+function chargeColumns(charge: Charge) {
+  return { description: charge.description, qty: charge.qty, rate_fils: fils(charge.rate) }
 }
 
 /** Remembers the highest number used for a prefix and year, so it is not handed out again. */
@@ -38,12 +42,16 @@ export async function saveOrder(data: TenantData, order: Order) {
   for (const [position, item] of order.items.entries()) {
     await data.insert("order_items", { id: item.id, order_id: order.id, position, ...lineColumns(item), stage: item.stage })
   }
+  await data.remove("order_charges", { order_id: order.id })
+  for (const [position, charge] of order.charges.entries()) await data.insert("order_charges", { order_id: order.id, position, ...chargeColumns(charge) })
 }
 
 export async function saveQuotation(data: TenantData, quote: Quotation) {
   await data.upsert("quotations", { id: quote.id, customer_id: quote.customerId, salesperson_id: quote.salespersonId, created_at: quote.createdAt, valid_until: quote.validUntil, status: quote.status, discount_fils: fils(quote.discount), vat_rate_bp: Math.round(quote.vatRate * 100), notes: quote.notes, order_id: orNull(quote.orderId) })
   await data.remove("quotation_items", { quotation_id: quote.id })
   for (const [position, item] of quote.items.entries()) await data.insert("quotation_items", { quotation_id: quote.id, position, ...lineColumns(item) })
+  await data.remove("quotation_charges", { quotation_id: quote.id })
+  for (const [position, charge] of quote.charges.entries()) await data.insert("quotation_charges", { quotation_id: quote.id, position, ...chargeColumns(charge) })
 }
 
 export function saveDelivery(data: TenantData, d: Delivery) {
@@ -152,6 +160,8 @@ function grouped<T>(list: Row[], key: string, map: (row: Row) => T) {
   return groups
 }
 
+const charge = (row: Row): Charge => ({ description: row.description, qty: row.qty, rate: amount(row.rate_fils) })
+
 const line = (row: Row): LineDraft => ({ ...(row.product_id ? { productId: row.product_id } : {}), name: row.name, category: row.category, qty: row.qty, unitPrice: amount(row.unit_price_fils), unitCost: amount(row.unit_cost_fils), technique: row.technique })
 
 /** The company's products with their bills of materials, in catalog order. */
@@ -192,9 +202,10 @@ export async function loadBooks(data: TenantData): Promise<Db> {
   const customers: Customer[] = (await data.find("customers")).map((row) => ({ id: row.id, company: row.company, contact: row.contact, phone: row.phone, email: row.email, address: row.address, sector: row.sector, salespersonId: row.salesperson_id, active: Boolean(row.active) }))
 
   const orderItems = grouped(await data.find("order_items", {}, ["order_id", "position"]), "order_id", (row): OrderItem => ({ id: row.id, ...line(row), stage: row.stage, shortage: row.shortage }))
+  const orderCharges = grouped(await data.find("order_charges", {}, ["order_id", "position"]), "order_id", charge)
   const orders: Order[] = (await data.find("orders")).map((row) => ({
     id: row.id, customerId: row.customer_id, salespersonId: row.salesperson_id, createdAt: row.created_at, deliveryDate: row.delivery_date, deliveredOn: text(row.delivered_on),
-    stage: row.stage, items: orderItems.get(row.id) ?? [], discount: amount(row.discount_fils), vatRate: row.vat_rate_bp / 100, instructions: row.instructions, address: row.address,
+    stage: row.stage, items: orderItems.get(row.id) ?? [], charges: orderCharges.get(row.id) ?? [], discount: amount(row.discount_fils), vatRate: row.vat_rate_bp / 100, instructions: row.instructions, address: row.address,
     artworkStatus: row.artwork_status, artworkNote: row.artwork_note, productionTeam: row.production_team,
     qc: { design: !!row.qc_design, quantity: !!row.qc_quantity, logo: !!row.qc_logo, print: !!row.qc_print, damage: !!row.qc_damage, packaging: !!row.qc_packaging, approvedBy: row.qc_approved_by, approvedAt: text(row.qc_approved_at) },
     quotationId: text(row.quotation_id),
@@ -202,9 +213,10 @@ export async function loadBooks(data: TenantData): Promise<Db> {
   }))
 
   const quoteItems = grouped(await data.find("quotation_items", {}, ["quotation_id", "position"]), "quotation_id", line)
+  const quoteCharges = grouped(await data.find("quotation_charges", {}, ["quotation_id", "position"]), "quotation_id", charge)
   const quotations: Quotation[] = (await data.find("quotations")).map((row) => ({
     id: row.id, customerId: row.customer_id, salespersonId: row.salesperson_id, createdAt: row.created_at, validUntil: row.valid_until, status: row.status,
-    items: quoteItems.get(row.id) ?? [], discount: amount(row.discount_fils), vatRate: row.vat_rate_bp / 100, notes: row.notes, orderId: text(row.order_id),
+    items: quoteItems.get(row.id) ?? [], charges: quoteCharges.get(row.id) ?? [], discount: amount(row.discount_fils), vatRate: row.vat_rate_bp / 100, notes: row.notes, orderId: text(row.order_id),
   }))
 
   const payments: Payment[] = (await data.find("payments", {}, ["date desc", "seq desc"])).map((row) => ({

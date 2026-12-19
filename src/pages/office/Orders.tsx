@@ -1,13 +1,15 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { ExportButton } from "../../components/excel.tsx"
-import { formatDate, isOverdue, payLabel, payTone, STAGES, shiftDate } from "../../domain.ts"
+import { chargeTotal, formatDate, isOverdue, payLabel, payTone, STAGES, shiftDate } from "../../domain.ts"
 import { explain } from "../../api.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource } from "../../useResource.ts"
 import { can, isOwnOnly } from "../../shared/permissions.ts"
 import type { OrderOptions, OrderSummary } from "../../shared/api.ts"
 import { orderFiltered, orderMatches, PAY_FILTERS, readOrderFilters } from "../../shared/filters.ts"
+import { chargesOf, type ChargeDraft } from "../../charges.ts"
+import { ChargeLines } from "../../components/ChargeLines.tsx"
 import { Chip, CustomerName, Drawer, Field, Pill, StagePill } from "../../components/ui.tsx"
 import type { LineDraft } from "../../types.ts"
 
@@ -181,12 +183,13 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   const [instructions, setInstructions] = useState("")
   const [team, setTeam] = useState(company.teams[0] ?? "")
   const [lines, setLines] = useState<DraftLine[]>([])
+  const [extras, setExtras] = useState<ChargeDraft[]>([])
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   // Until someone picks, use what the dropdown is showing.
   const customerId = pickedCustomer || customers[0]?.id || ""
   const salespersonId = pickedPerson || (people.some((person) => person.id === user.id) ? user.id : people[0]?.id) || ""
-  const total = lines.reduce((sum, line) => sum + Number(line.qty) * Number(line.unitPrice), 0) - discount
+  const total = lines.reduce((sum, line) => sum + Number(line.qty) * Number(line.unitPrice), 0) + chargeTotal(chargesOf(extras)) - discount
 
   function addLine(index: number) {
     const source = options?.catalog[index]
@@ -205,6 +208,7 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
         discount,
         instructions,
         productionTeam: team,
+        charges: chargesOf(extras),
         items: lines.map((line) => ({
           productId: linkedTo(line)?.productId,
           name: line.name, category: line.category, technique: line.technique, qty: line.qty, unitPrice: line.unitPrice, unitCost: line.unitCost,
@@ -262,6 +266,7 @@ function OrderDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
             </div>
           ))}
         </div>
+        <ChargeLines value={extras} onChange={setExtras} />
         <p>Order value before VAT: <strong>{cash(total)}</strong></p>
         {error || loadError ? <p className="form-error" role="alert">{error || loadError}</p> : null}
         <button type="button" className="btn primary" disabled={busy || !options} onClick={() => void save()}>{busy ? "Saving…" : "Confirm order"}</button>

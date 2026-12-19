@@ -449,7 +449,7 @@ On start, a database made before this module is upgraded once. The upgrade stops
 | `GET /api/quotations` | Filters: `q`, `status` (`draft`, `sent`, `approved`, `rejected`, `converted`, `expired`, `all`), `customer`, `owner` |
 | `GET /api/quotations/options` | Today's date, the VAT rate, customers, salespeople, and the catalog for the form |
 | `GET /api/quotations/:id` | Lines, money, linked order, activity, and the moves this person can make |
-| `POST /api/quotations` | `customerId`, `items[]` (`productId`, `qty`, `unitPrice`), optional `validUntil`, `discount`, `notes`, `salespersonId` |
+| `POST /api/quotations` | `customerId`, `items[]` (`productId`, `qty`, `unitPrice`), optional `charges[]` (`description`, `qty`, `rate`), `validUntil`, `discount`, `notes`, `salespersonId` |
 | `PATCH /api/quotations/:id` | Any of the same fields. Once sent, only `validUntil` |
 | `POST /api/quotations/:id/status` | `status`: `draft`, `sent`, `approved`, or `rejected` |
 | `POST /api/quotations/:id/convert` | Optional `deliveryDate` |
@@ -496,6 +496,27 @@ node -e "const fs=require('fs');const f='deploy/gift-city-settings.json';const j
 ### Upgrading
 
 On start, an existing database gets two new columns on orders, `invoice_no` and `invoice_date`, and a unique index on the number per company. A copy of the database is saved in `data/backups` first (`giftcity-before-invoice-numbers-<time>.sqlite`). No order is rewritten, and running it again does nothing. This covers the hosted demo, which upgrades the same way when the server starts.
+
+## Charges on orders and quotations
+
+A charge is an extra line on an order or a quotation, such as "Printing charges". It has a description, a quantity and a rate, and its amount is the quantity times the rate. It is not a product: it has no stage, reserves no materials, and has nothing to do with stock, Required materials, production steps, the quality check or packing.
+
+- **Adding one.** The New order form and the quotation form have an **Add charge** button under the products. The first charge is suggested as "Printing charges"; any description can be typed. A form can have up to twenty. A quotation's charges can be changed while it is a draft, like its other lines.
+- **In the totals.** The server adds every charge to the Sub Total, so it is in the discount limit, the VAT, the Total, the balance on Payments, the dashboard and the customer's page. A charge has no cost, so it adds to the profit.
+- **From a quotation.** The charges are copied into the order when it is made, so the order total equals the quotation total.
+- **Where they show.** As a list under the products on the order page and the customer's order page, as rows on the quotation page, and as rows on the printed invoice after the products. On the invoice they count in the Sub Total but not in Total Qty, which counts goods.
+- **History.** Each charge adds a line such as "Added charge Printing charges, 100 at 2.50" to the order's history, and on a quotation's conversion to the new order's.
+- **Who sees the rate and the amount.** Anyone who may see prices. Someone who may not is shown no charges at all, and the history line is hidden from them too. No new permission: whoever may open orders or write quotations may add charges.
+- **Not included yet.** Adding or changing a charge on an order that already exists (there is no edit-order screen, and a changed total after payments or an invoice needs its own rules), and the Excel exports.
+- **Upgrading.** Two new tables, `order_charges` and `quotation_charges`, are added when the server starts. No existing column or table changes, so no backup is needed, every existing order and quotation has no charges, and they look and print exactly as before.
+
+### Charges: try it
+
+1. Sign in as the CEO. **Orders**, **New order**: pick a customer and a product, then **Add charge**. The description is filled in as "Printing charges". Type a quantity of 100 and a rate of 2.50. The amount shows 250.00 and the order value goes up by that much. Confirm the order.
+2. Open the order: the charge is listed under the items, the total includes it, and the history has "Added charge Printing charges, 100 at 2.50". **Required materials** has not changed.
+3. **Print invoice**: the charge is a row after the products. Sub Total and Total include it, and Total Qty is only the products.
+4. **Quotations**, **New quotation**: add a product and a charge, save. Send it, approve it, and **Convert to order**: the order has the same charge and the same total.
+5. Sign in as someone who may not see prices (the designer): the order shows no charge.
 
 ## WhatsApp stage notices
 
@@ -966,7 +987,7 @@ Sign in first. Passwords are stored as bcrypt hashes, and the session is an http
 | `GET /api/orders` | Filters: `search`, `stage`, `payment` (`unpaid`, `partial`, `paid`), `from`, `to` (order date, `YYYY-MM-DD`) |
 | `GET /api/orders/options` | Customers, salespeople, and the products for a new order |
 | `GET /api/orders/:id` | Items, money, payments, delivery, activity, and what blocks the next stage |
-| `POST /api/orders` | `customerId`, `deliveryDate`, `items[]` (`name`, `qty`, `unitPrice`, `unitCost`), optional `salespersonId`, `discount`, `vatRate`, `instructions`, `address`, `productionTeam`, and per item `productId`, `category`, `technique` |
+| `POST /api/orders` | `customerId`, `deliveryDate`, `items[]` (`name`, `qty`, `unitPrice`, `unitCost`), optional `charges[]` (`description`, `qty`, `rate`), `salespersonId`, `discount`, `vatRate`, `instructions`, `address`, `productionTeam`, and per item `productId`, `category`, `technique` |
 | `PATCH /api/orders/:id` | `deliveryDate`, `discount`, `vatRate`, `instructions`, `address`, `productionTeam`, `artworkStatus`, `artworkNote`, `items[]` (`id`, `stage`), `qc`, `delivery` |
 | `POST /api/orders/:id/payments` | `amount`, `method`, optional `date`, `note` |
 | `POST /api/orders/:id/advance` | Moves one stage. Optional `from`, the stage you expect the order to be at |

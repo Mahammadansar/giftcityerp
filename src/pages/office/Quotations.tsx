@@ -6,6 +6,8 @@ import type { QuotationsView, QuotationView, QuoteOptions, QuoteRow } from "../.
 import type { QuoteStatus } from "../../types.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { useResource, useSave } from "../../useResource.ts"
+import { chargesOf, draftOf, type ChargeDraft } from "../../charges.ts"
+import { ChargeLines } from "../../components/ChargeLines.tsx"
 import { Chip, CustomerName, Drawer, Field, PagePending, Pill } from "../../components/ui.tsx"
 
 type State = QuoteStatus | "expired"
@@ -172,6 +174,15 @@ export function QuotationPage() {
                   <td className="num">{cash(item.total)}</td>
                 </tr>
               ))}
+              {data.charges.map((charge, index) => (
+                <tr key={`charge-${index}`}>
+                  <td><strong>{charge.description}</strong><br /><span className="muted">Charge</span></td>
+                  <td className="num">{charge.qty}</td>
+                  <td className="num">{cash(charge.rate)}</td>
+                  {money.cost !== undefined ? <td className="num" /> : null}
+                  <td className="num">{cash(charge.amount)}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -251,6 +262,7 @@ function QuoteDrawer({ quote, onClose, onSaved }: { quote: QuotationView | null;
   const [validUntil, setValidUntil] = useState(quote?.quote.validUntil ?? "")
   const [discount, setDiscount] = useState(String(quote?.quote.discount ?? 0))
   const [notes, setNotes] = useState(quote?.quote.notes ?? "")
+  const [extras, setExtras] = useState<ChargeDraft[]>(quote?.charges.map(draftOf) ?? [])
   const [rows, setRows] = useState<DraftLine[]>(quote?.items.map((item) => ({ productId: item.productId, qty: String(item.qty), unitPrice: String(item.unitPrice) })) ?? [])
 
   if (!options) return <Drawer title={quote ? "Edit quotation" : "New quotation"} onClose={onClose}><p className="muted">Loading…</p></Drawer>
@@ -258,12 +270,12 @@ function QuoteDrawer({ quote, onClose, onSaved }: { quote: QuotationView | null;
   const update = (index: number, change: Partial<DraftLine>) => setRows(rows.map((row, at) => (at === index ? { ...row, ...change } : row)))
   const pick = (index: number, productId: string) => update(index, { productId, unitPrice: String(catalog.get(productId)?.unitPrice ?? ""), qty: rows[index]!.qty || String(catalog.get(productId)?.qty ?? 1) })
   const lines = rows.filter((row) => row.productId).map((row) => ({ productId: row.productId, qty: Number(row.qty), unitPrice: Number(row.unitPrice) }))
-  const preview = orderMoney({ items: lines.map((line) => ({ qty: line.qty || 0, unitPrice: line.unitPrice || 0, unitCost: 0 })), discount: Number(discount) || 0, vatRate: quote && quote.quote.status !== "draft" ? quote.quote.vatRate : options.vatRate })
+  const preview = orderMoney({ items: lines.map((line) => ({ qty: line.qty || 0, unitPrice: line.unitPrice || 0, unitCost: 0 })), charges: chargesOf(extras), discount: Number(discount) || 0, vatRate: quote && quote.quote.status !== "draft" ? quote.quote.vatRate : options.vatRate })
 
   async function submit() {
     const body = validityOnly
       ? { validUntil }
-      : { customerId, validUntil: validUntil || undefined, discount: Number(discount) || 0, notes, items: lines, ...(options?.manageAll && salespersonId ? { salespersonId } : {}) }
+      : { customerId, validUntil: validUntil || undefined, discount: Number(discount) || 0, notes, items: lines, charges: chargesOf(extras), ...(options?.manageAll && salespersonId ? { salespersonId } : {}) }
     const done = quote ? await save<QuotationView>("PATCH", `/quotations/${encodeURIComponent(quote.quote.id)}`, body) : await save<QuotationView>("POST", "/quotations", body)
     if (done) onSaved(done)
   }
@@ -309,6 +321,7 @@ function QuoteDrawer({ quote, onClose, onSaved }: { quote: QuotationView | null;
               ))}
               <button type="button" className="btn small" onClick={() => setRows([...rows, { productId: "", qty: "", unitPrice: "" }])}>Add a product</button>
             </fieldset>
+            <ChargeLines value={extras} onChange={setExtras} />
             <Field label="Discount"><input type="number" min={0} step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} /></Field>
             <Field label="Notes"><textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} /></Field>
             <p className="muted">Net {cash(preview.net)} · VAT {cash(preview.vat)} ({options.vatRate}% today) · <strong>Total {cash(preview.total)}</strong>. The rate is taken again each time a draft is saved, and is fixed once it is sent.</p>

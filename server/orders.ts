@@ -2,6 +2,8 @@
 import express, { Router, type Response } from "express"
 import {
   advanceBlocker,
+  chargeAmount,
+  chargeTotal,
   collected,
   customerName,
   deliveryOf,
@@ -45,7 +47,7 @@ import { queryValue, sendExport, yesNo, type Column } from "./excel.ts"
 import { orderMatches, readOrderFilters } from "../src/shared/filters.ts"
 import { printedNumber } from "../src/invoice.ts"
 import type { TenantData } from "./data/tenant.ts"
-import { bool, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
+import { bool, charges, date, fail, list, money, object, oneOf, percent, Problem, required, text, wholeNumber } from "./validate.ts"
 
 const ARTWORK: readonly ArtworkStatus[] = ["awaiting", "in_review", "approved", "locked"]
 const PAY_STATES: readonly PayState[] = ["unpaid", "partial", "paid"]
@@ -67,7 +69,7 @@ function present(db: Db, user: User, order: Order) {
   const sums = orderMoney(order)
   const customer = db.customers.find((row) => row.id === order.customerId)
   const salesperson = db.users.find((row) => row.id === order.salespersonId)
-  const { items, discount, vatRate, ...rest } = order
+  const { items, charges, discount, vatRate, ...rest } = order
   // Customers see that their order was cancelled, but not why or by whom.
   if (user.kind === "customer") {
     delete rest.cancelledBy
@@ -98,6 +100,8 @@ function present(db: Db, user: User, order: Order) {
       ...(showMoney ? { unitPrice } : {}),
       ...(showCost ? { unitCost } : {}),
     })),
+    // A charge is only a price, so someone who may not see prices is not shown it at all.
+    charges: showMoney ? charges.map((charge) => ({ ...charge, amount: chargeAmount(charge) })) : [],
     ...(showMoney ? money : {}),
     customer: customer ? { id: customer.id, company: customer.company, contact: customer.contact, phone: customer.phone } : null,
     salesperson: salesperson ? { id: salesperson.id, name: salesperson.name } : null,
@@ -161,7 +165,7 @@ function readFilters(query: unknown) {
 }
 
 function readNewOrder(body: unknown): Omit<OrderInput, "vatRate"> & { vatRate?: number } {
-  const input = object(body, "The order", ["customerId", "salespersonId", "items", ...DETAIL_KEYS])
+  const input = object(body, "The order", ["customerId", "salespersonId", "items", "charges", ...DETAIL_KEYS])
   const items = list(input.items, "items").map((value, index) => {
     const label = `Product ${index + 1}`
     const item = object(value, label, ["productId", "name", "category", "qty", "unitPrice", "unitCost", "technique"])
@@ -175,8 +179,9 @@ function readNewOrder(body: unknown): Omit<OrderInput, "vatRate"> & { vatRate?: 
       unitCost: money(item.unitCost, `${label} unit cost`),
     }
   })
+  const extras = charges(input.charges)
   const discount = money(input.discount ?? 0, "Discount")
-  if (discount > items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0)) fail("The discount cannot be more than the value of the products.")
+  if (discount > items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0) + chargeTotal(extras)) fail("The discount cannot be more than the value of the products and charges.")
   return {
     customerId: required(input.customerId, "Customer", 100, "Choose a customer."),
     salespersonId: text(input.salespersonId ?? "", "Salesperson", 100),
@@ -188,6 +193,7 @@ function readNewOrder(body: unknown): Omit<OrderInput, "vatRate"> & { vatRate?: 
     address: text(input.address ?? "", "Address", 500),
     productionTeam: text(input.productionTeam ?? "", "Production team", 100),
     items,
+    charges: extras,
   }
 }
 
@@ -441,6 +447,7 @@ orderRoutes.post("/:id/invoice", async (req, res) => {
     party: customer?.company ?? "",
     address: customer?.address ?? "",
     lines: order.items.map((item) => ({ name: item.name, qty: item.qty, unitPrice: item.unitPrice })),
+    charges: order.charges.map((charge) => ({ ...charge, amount: chargeAmount(charge) })),
     money: { gross: round(sums.gross), discount: order.discount, vat: round(sums.vat), total: round(sums.total) },
     vatRate: order.vatRate,
   }

@@ -41,7 +41,7 @@ export function pearlDb(): Db {
   ]
 
   const order = (n: number, over: Pick<Order, "customerId" | "salespersonId" | "stage" | "artworkStatus" | "items">): Order => ({
-    id: gc(n), createdAt: shiftDate(-n), deliveryDate: shiftDate(10 + n), deliveredOn: "", discount: 0, vatRate: 0, instructions: "", address: "12 Quay Road",
+    id: gc(n), createdAt: shiftDate(-n), deliveryDate: shiftDate(10 + n), deliveredOn: "", charges: [], discount: 0, vatRate: 0, instructions: "", address: "12 Quay Road",
     artworkNote: "", productionTeam: "Unassigned", qc: emptyQc(), quotationId: "", ...over,
   })
   const line = (id: string, name: string, qty: number, unitPrice: number, unitCost: number) => ({

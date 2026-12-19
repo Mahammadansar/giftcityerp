@@ -131,6 +131,30 @@ CREATE TABLE IF NOT EXISTS quotation_items (
   FOREIGN KEY (tenant_id, product_id) REFERENCES products(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
+-- A charge, such as printing, is a line on the total. It is not a product, so nothing here touches stock or production.
+-- The amount is quantity times rate and is worked out, not stored.
+CREATE TABLE IF NOT EXISTS quotation_charges (
+  tenant_id TEXT NOT NULL,
+  quotation_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  description TEXT NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  rate_fils BIGINT NOT NULL CHECK (rate_fils >= 0),
+  PRIMARY KEY (tenant_id, quotation_id, position),
+  FOREIGN KEY (tenant_id, quotation_id) REFERENCES quotations(tenant_id, id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS order_charges (
+  tenant_id TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  description TEXT NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  rate_fils BIGINT NOT NULL CHECK (rate_fils >= 0),
+  PRIMARY KEY (tenant_id, order_id, position),
+  FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS orders (
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   id TEXT NOT NULL,

@@ -1,5 +1,6 @@
 import type {
   ArtworkStatus,
+  Charge,
   Db,
   Delivery,
   ItemStage,
@@ -184,8 +185,9 @@ function inFils(value: number) {
 }
 
 /** All results are in the company's currency, to whole hundredths. VAT is rounded half up. */
-export function orderMoney(order: { items: { qty: number; unitPrice: number; unitCost: number }[]; discount: number; vatRate: number }) {
-  const gross = order.items.reduce((sum, item) => sum + item.qty * inFils(item.unitPrice), 0)
+export function orderMoney(order: { items: { qty: number; unitPrice: number; unitCost: number }[]; charges: Charge[]; discount: number; vatRate: number }) {
+  // A charge has no cost, so it adds to what is billed and to the profit.
+  const gross = order.items.reduce((sum, item) => sum + item.qty * inFils(item.unitPrice), 0) + chargeFils(order.charges)
   const net = Math.max(0, gross - inFils(order.discount))
   // The rate has up to two decimals, so both factors are whole numbers and a half rounds up exactly.
   const vat = Math.round((net * Math.round(order.vatRate * 100)) / 10_000)
@@ -194,8 +196,15 @@ export function orderMoney(order: { items: { qty: number; unitPrice: number; uni
   return { gross: gross / 100, net: net / 100, vat: vat / 100, total: total / 100, cost: cost / 100, profit: (total - cost) / 100 }
 }
 
+/** What a charge adds, in the company's currency. */
+export const chargeAmount = (charge: Pick<Charge, "qty" | "rate">) => (charge.qty * inFils(charge.rate)) / 100
+
+const chargeFils = (charges: Pick<Charge, "qty" | "rate">[]) => charges.reduce((sum, charge) => sum + charge.qty * inFils(charge.rate), 0)
+
+export const chargeTotal = (charges: Pick<Charge, "qty" | "rate">[]) => chargeFils(charges) / 100
+
 /** The same figures as an order, so a converted quotation and its order always agree. */
-export function quoteMoney(quote: Pick<Quotation, "items" | "discount" | "vatRate">) {
+export function quoteMoney(quote: Pick<Quotation, "items" | "charges" | "discount" | "vatRate">) {
   return orderMoney(quote)
 }
 

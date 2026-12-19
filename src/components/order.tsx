@@ -4,7 +4,7 @@ import { Link } from "react-router-dom"
 import { ARTWORK_LABEL, formatDate, formatWhen, isOpen, STAGES } from "../domain.ts"
 import { can, canAdvance, covers, type PermissionKey } from "../shared/permissions.ts"
 import { canOpen } from "../shared/navigation.ts"
-import type { OrderDetailView } from "../shared/api.ts"
+import type { ChargeView, OrderDetailView } from "../shared/api.ts"
 import { useCompany, useUser } from "../store.tsx"
 import type { useOrder } from "../useResource.ts"
 import { Field, Pill, ProductTrack } from "./ui.tsx"
@@ -134,6 +134,22 @@ export function CancelOrder({ order, actions }: { order: OrderDetailView; action
   )
 }
 
+/** Charges such as printing. They are only a price, so they are listed apart from the products and have no progress. */
+function ChargeList({ charges }: { charges: ChargeView[] }) {
+  const { cash } = useCompany()
+  if (!charges.length) return null
+  return (
+    <div>
+      <h3>Charges</h3>
+      <ul className="mini-lines">
+        {charges.map((charge, index) => (
+          <li key={index}><strong>{charge.description}</strong> · {charge.qty} × {cash(charge.rate)} = {cash(charge.amount)}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /** approve is passed only to someone who may record the customer's approval. */
 export function ItemsCard({ order, actions, approve }: { order: OrderDetailView; actions?: Actions; approve?: string }) {
   const waiting = order.artworkStatus !== "approved" && order.artworkStatus !== "locked" && isOpen(order)
@@ -141,6 +157,7 @@ export function ItemsCard({ order, actions, approve }: { order: OrderDetailView;
     <article className="card stack">
       <h2>Items</h2>
       <ProductTrack items={order.items} />
+      <ChargeList charges={order.charges} />
       {order.instructions ? <p className="note">{order.instructions}</p> : null}
       <div className="card-head">
         <h3>Artwork</h3>

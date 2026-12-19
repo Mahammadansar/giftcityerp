@@ -10,7 +10,7 @@ export function item(over: Partial<OrderItem> = {}): OrderItem {
 export function order(over: Partial<Order> = {}): Order {
   return {
     id: "T-1", customerId: "c-1", salespersonId: "u-1", createdAt: "2030-01-01", deliveryDate: "2030-02-01", deliveredOn: "",
-    stage: "confirmed", items: [item()], discount: 0, vatRate: 0, instructions: "", address: "Doha",
+    stage: "confirmed", items: [item()], charges: [], discount: 0, vatRate: 0, instructions: "", address: "Doha",
     artworkStatus: "awaiting", artworkNote: "", productionTeam: "", qc: emptyQc(), quotationId: "", ...over,
   }
 }
