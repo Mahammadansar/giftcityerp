@@ -49,7 +49,9 @@ async function load(data: TenantData): Promise<MaterialRequest[]> {
 
 export async function requestsView(data: TenantData): Promise<MaterialRequestsView> {
   const requests = await load(data)
-  return { requests, waiting: requests.filter((request) => request.status === "requested").length }
+  // Every material, so a request can be made for one that no open order needs yet. Names and units only.
+  const materials = (await data.find("stock_items", {}, ["name"])).map((row) => ({ id: row.id as string, sku: row.sku as string, name: row.name as string, unit: row.unit as string }))
+  return { requests, materials, waiting: requests.filter((request) => request.status === "requested").length }
 }
 
 async function find(data: TenantData, id: string) {

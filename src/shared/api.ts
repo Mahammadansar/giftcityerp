@@ -510,6 +510,8 @@ export interface MaterialRequest {
 
 export interface MaterialRequestsView {
   requests: MaterialRequest[]
+  /** Every material that can be asked for, with no price. */
+  materials: { id: string; sku: string; name: string; unit: string }[]
   /** Requests the store still has to act on. */
   waiting: number
 }
