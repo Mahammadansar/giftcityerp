@@ -2,11 +2,11 @@
 // a price, so the production manager never sees a cost through it. Raising the purchase still needs cost.view.
 import express, { Router } from "express"
 import { addPurchase } from "../src/mutations.ts"
-import type { MaterialRequestsView } from "../src/shared/api.ts"
 import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { apply, changeBooks } from "./change.ts"
 import { cancelRequest, createRequest, declineRequest, markOrdered, requestsView, requestToOrder } from "./data/material-requests.ts"
 import { readPurchase } from "./stock.ts"
+import { stockView } from "./stock-view.ts"
 import { date, object, Problem, required, text, wholeNumber } from "./validate.ts"
 
 export const materialRequestRoutes = Router()
@@ -44,19 +44,20 @@ materialRequestRoutes.post("/:id/decline", needsStore, async (req, res) => {
   res.json(await requestsView(data))
 })
 
-// The purchase is the same one the Purchases tab raises. The request and the purchase are saved together or not at all.
+// The purchase is the same one the Purchases tab raises, and the answer is the stock page as the person now sees it.
+// The request and the purchase are saved together or not at all.
 materialRequestRoutes.post("/:id/order", needsStore, requirePermission("cost.view", "Raising a purchase needs permission to see costs."), async (req, res) => {
   const id = String(req.params.id)
   const purchase = readPurchase(req.body)
   const data = currentData(res)
   const user = currentUser(res)
-  const answer = await data.transaction(async (): Promise<{ requests: MaterialRequestsView; purchaseId: string }> => {
+  const answer = await data.transaction(async () => {
     const request = await requestToOrder(data, id)
     if (!purchase.lines.some((line) => line.stockId === request.stockId)) throw new Problem(400, `The purchase must include ${request.material}.`)
     const known = new Set((await data.find("purchases")).map((row) => row.id as string))
-    const purchaseId = await changeBooks(res, (db) => apply(addPurchase(db, user, purchase)), async (saved) => saved.purchases.find((row) => !known.has(row.id))!.id)
-    await markOrdered(data, user, request, purchaseId)
-    return { requests: await requestsView(data), purchaseId }
+    const done = await changeBooks(res, (db) => apply(addPurchase(db, user, purchase)), (saved) => ({ purchaseId: saved.purchases.find((row) => !known.has(row.id))!.id, stock: stockView(saved, user) }))
+    await markOrdered(data, user, request, done.purchaseId)
+    return done.stock
   })
   res.status(201).json(answer)
 })

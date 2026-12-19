@@ -24,6 +24,12 @@ const one = async (agent: Agent, id: string) => (await requests(agent)).requests
 const stock = async () => (await store.get("/api/stock").expect(200)).body as StockView
 const purchaseCount = () => (sql.prepare("SELECT COUNT(*) AS n FROM purchases").get() as { n: number }).n
 
+/** Raises the purchase for a request and says which purchase it was. */
+async function order(id: string, body: object = buy()) {
+  await store.post(`/api/material-requests/${id}/order`).send(body).expect(201)
+  return (await one(store, id)).purchaseId
+}
+
 async function raise(body: object = ask) {
   return (await production.post("/api/material-requests").send(body).expect(201)).body as MaterialRequestsView
 }
@@ -168,12 +174,14 @@ describe("raising a purchase from a request", () => {
   it("makes the purchase and marks the request ordered, together", async () => {
     await raise()
     const before = purchaseCount()
-    const answer = (await store.post(`/api/material-requests/${NO(1)}/order`).send(buy()).expect(201)).body as { requests: MaterialRequestsView; purchaseId: string }
+    const answer = (await store.post(`/api/material-requests/${NO(1)}/order`).send(buy()).expect(201)).body as StockView
     expect(purchaseCount()).toBe(before + 1)
-    expect(answer.requests.requests[0]).toMatchObject({ status: "ordered", purchaseId: answer.purchaseId })
-    expect(answer.requests.waiting).toBe(0)
-    const line = (await stock()).purchases!.find((row) => row.id === answer.purchaseId)!
-    expect(line.lines).toMatchObject([{ stockId: "stk-pen", qty: 300 }])
+    const view = await requests(store)
+    expect(view.requests[0]).toMatchObject({ status: "ordered" })
+    expect(view.waiting).toBe(0)
+    const raised = view.requests[0]!.purchaseId
+    // The answer is the stock page, with the new purchase on it.
+    expect(answer.purchases!.find((row) => row.id === raised)!.lines).toMatchObject([{ stockId: "stk-pen", qty: 300 }])
   })
 
   it("is for whoever manages purchases and may see costs", async () => {
@@ -220,7 +228,7 @@ describe("raising a purchase from a request", () => {
 
   it("is received when the purchase has fully arrived, and still ordered while part is due", async () => {
     await raise()
-    const { purchaseId } = (await store.post(`/api/material-requests/${NO(1)}/order`).send(buy()).expect(201)).body as { purchaseId: string }
+    const purchaseId = await order(NO(1))
     const lineId = (await stock()).purchases!.find((row) => row.id === purchaseId)!.lines[0]!.id
     await store.post(`/api/stock/purchases/${purchaseId}/receive`).send({ lines: [{ lineId, qty: 100, from: 0 }] }).expect(200)
     expect((await one(production, NO(1))).status).toBe("ordered")
@@ -234,15 +242,15 @@ describe("raising a purchase from a request", () => {
 
   it("goes back to requested when the purchase is cancelled, and can be ordered again", async () => {
     await raise()
-    const { purchaseId } = (await store.post(`/api/material-requests/${NO(1)}/order`).send(buy()).expect(201)).body as { purchaseId: string }
+    const purchaseId = await order(NO(1))
     await store.post(`/api/stock/purchases/${purchaseId}/cancel`).expect(200)
     expect(await one(production, NO(1))).toMatchObject({ status: "requested", purchaseId: "" })
     expect((await requests(production)).waiting).toBe(1)
     // Still one open request for the material.
     await production.post("/api/material-requests").send(ask).expect(409)
-    const again = (await store.post(`/api/material-requests/${NO(1)}/order`).send(buy()).expect(201)).body as { purchaseId: string }
-    expect(again.purchaseId).not.toBe(purchaseId)
-    expect(await one(production, NO(1))).toMatchObject({ status: "ordered", purchaseId: again.purchaseId })
+    const again = await order(NO(1))
+    expect(again).not.toBe(purchaseId)
+    expect(await one(production, NO(1))).toMatchObject({ status: "ordered", purchaseId: again })
   })
 
   it("writes each step in the activity for the request", async () => {
