@@ -2,6 +2,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import express from "express"
 import { app } from "./app.ts"
+import { startDemo } from "./demo.ts"
 import { addNewPermissions } from "./data/roles.ts"
 import { tenantData } from "./data/tenant.ts"
 import { listTenants } from "./data/tenants.ts"
@@ -19,6 +20,7 @@ if (process.env.NODE_ENV === "production") {
   app.get("/{*screen}", (_req, res) => res.sendFile(path.join(dist, "index.html")))
 }
 
+await startDemo()
 const companies = await listTenants()
 if (!companies.length) console.warn("No companies yet. Run: npm run db:seed")
 for (const company of companies) await addNewPermissions(tenantData(company.id))

@@ -3,8 +3,8 @@ import { useDesk } from "../store.tsx"
 import { Mark } from "../components/ui.tsx"
 import { DEMO_PASSWORD, DEMO_USERS, PEARL_USERS } from "../data/demo.ts"
 
-/** One-click sign-in for the sample accounts. Development builds only. */
-const DEMO_GROUPS = import.meta.env.DEV
+/** One-click sign-in for the sample accounts. Development builds, and a demo build made with VITE_DEMO_MODE=1. */
+const DEMO_GROUPS = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === "1"
   ? [
       { title: "Gift City", users: DEMO_USERS },
       { title: "Pearl Prints", users: PEARL_USERS },
