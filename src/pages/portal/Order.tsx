@@ -3,7 +3,8 @@ import { formatDate } from "../../domain.ts"
 import { useCompany, useUser } from "../../store.tsx"
 import { can } from "../../shared/permissions.ts"
 import { useOrder } from "../../useResource.ts"
-import { DocumentSheet, MoneyCard, StagePill } from "../../components/ui.tsx"
+import { MoneyCard, StagePill } from "../../components/ui.tsx"
+import { InvoiceSheet } from "../../components/InvoiceSheet.tsx"
 import { DeliveryCard, ItemsCard, OrderPending, PaymentsCard, StageTimeline } from "../../components/order.tsx"
 
 export function PortalOrder() {
@@ -50,17 +51,14 @@ function CustomerOrder({ id }: { id: string }) {
       </section>
 
       {order.money && !order.cancelledAt ? <div className="print-only">
-        <DocumentSheet
-          kind="Invoice"
+        <InvoiceSheet
           number={order.id.replace(/^[^-]+/, company.invoicePrefix)}
           date={order.createdAt}
+          reference={order.quotationId}
           party={user.title}
-          address={order.address}
           lines={order.items.map((item) => ({ ...item, unitPrice: item.unitPrice ?? 0 }))}
-          discount={order.discount ?? 0}
+          money={order.money}
           vatRate={order.vatRate ?? 0}
-          paid={order.money.paid}
-          notes={order.instructions}
         />
       </div> : null}
     </div>

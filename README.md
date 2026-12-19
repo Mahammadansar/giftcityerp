@@ -443,6 +443,17 @@ On start, a database made before this module is upgraded once. The upgrade stops
 | `POST /api/quotations/:id/status` | `status`: `draft`, `sent`, `approved`, or `rejected` |
 | `POST /api/quotations/:id/convert` | Optional `deliveryDate` |
 
+## The printed invoice
+
+"Print invoice" on an order (and "Download invoice" in the customer portal) prints one A4 page in the client's invoice format: a logo and company block on the left, "INVOICE" with its Arabic word on the right, the customer under "Billed to", a ruled table of lines, the total in words, the total in a box, a signature line, and a footer with phone, email, and registration number. Choose "Save as PDF" in the print dialog to get a file.
+
+- **Where the details come from.** The company block, signature line, and footer use the company settings (`legalName`, `address`, `phone`, `email`, `registrationNo`, `currency`, and `branding.logo`). A new line in the address prints as a new line. The logo must be a PNG, JPEG, or WebP of 200 KB or less. There is no settings screen yet, so use `PATCH /api/settings` as described under Settings.
+- **Numbers.** The year is printed in two digits: `INV-2026-00125` prints as `INV-26-00125`. If the order came from a quotation, its number is printed as "Ref", also with a two-digit year. With no quotation there is no Ref line. The stored numbers do not change.
+- **Table.** The table is ruled to eight rows; a longer invoice runs onto a second page, with the totals, signature, and footer on the last page. Rate and Amount show two decimals with no currency; the currency is on the total.
+- **Totals.** Total Qty, Sub Total, and the Total in words are always shown. A Discount row and a VAT row appear only when the order has them, so the rows always add up to the total.
+- **Not printed.** Paid and pending amounts, the order's instructions, the invoice note setting, and the technique of each line. The colours (maroon and gold) are the same for every company.
+- **Fonts.** The format is set in Caladea, with Cambria, Noto Serif, and Georgia as fallbacks, so the spacing can differ by about a pixel on a computer without Caladea.
+
 ## WhatsApp stage notices
 
 
