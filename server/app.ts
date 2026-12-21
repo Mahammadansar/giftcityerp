@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from "express"
 import { accessRoutes } from "./access.ts"
+import { attendanceRoutes } from "./attendance.ts"
 import { customerRoutes } from "./customers.ts"
 import { quotationRoutes } from "./quotations.ts"
 import { authRoutes, currentData, currentUser, requireAuth, requirePermission } from "./auth.ts"
@@ -18,6 +19,8 @@ import { Problem } from "./validate.ts"
 
 export const app = express()
 app.disable("x-powered-by")
+// A host such as Render ends HTTPS at one proxy in front. This gives the real caller and whether it used HTTPS.
+app.set("trust proxy", 1)
 app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store")
   next()
@@ -48,6 +51,8 @@ app.use("/api/quotations", quotationRoutes)
 app.use("/api/stock", stockRoutes)
 app.use("/api/dashboard", dashboardRoutes)
 app.use("/api/required-materials", requiredMaterialRoutes)
+// Staff only. Each attendance route asks for its own permission.
+app.use("/api/attendance", attendanceRoutes)
 app.use("/api/material-requests", materialRequestRoutes)
 // A read-only overview. Payments are recorded and voided under their order.
 app.use("/api/payments", requirePermission("payments.view", "Your role cannot open the payments page."), paymentRoutes)

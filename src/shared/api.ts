@@ -576,3 +576,105 @@ export interface DashboardView {
     low: { id: string; name: string; unit: string; onHand: number; reorderLevel: number; onHandEstimated: boolean }[]
   }
 }
+
+// ---- attendance ----
+
+/** Times are the company's own clock, HH:MM. */
+export interface AttendanceSession {
+  id: string
+  in: string
+  out: string
+  inOffice: string
+  outOffice: string
+  inDistance: number | null
+  outDistance: number | null
+  corrected: boolean
+  /** What was changed by hand, and why, oldest first. */
+  history: string[]
+}
+
+/** in: checked in now. missed: no check out. waiting: not in yet today. none: not counted as absent. */
+export type AttendanceStatus = "in" | "done" | "missed" | "absent" | "off" | "waiting" | "none"
+
+export interface AttendanceRow {
+  userId: string
+  name: string
+  date: string
+  status: AttendanceStatus
+  sessions: AttendanceSession[]
+  lateMinutes: number
+  /** Worked, over the sessions that have a check out. */
+  minutes: number
+  /** A holiday's name, or "". */
+  holiday: string
+}
+
+export interface AttendanceDay {
+  date: string
+  today: string
+  rows: AttendanceRow[]
+}
+
+export interface AttendanceMonth {
+  month: string
+  userId: string
+  people: { id: string; name: string }[]
+  rows: AttendanceRow[]
+  totals: { present: number; absent: number; late: number; minutes: number }
+}
+
+export interface AttendanceMe {
+  name: string
+  today: string
+  /** none: not set up and not allowed yet. setup: may register now. registered: ready. */
+  phone: "none" | "setup" | "registered"
+  next: "in" | "out"
+  /** The time of the open check in, or "". */
+  since: string
+  days: AttendanceRow[]
+}
+
+export interface AttendancePerson {
+  id: string
+  name: string
+  roleName: string
+  tracked: boolean
+  /** When the phone was registered, or "". */
+  registeredAt: string
+  /** Until when a phone may be registered, or "". */
+  setupUntil: string
+}
+
+export interface AttendanceTry {
+  id: string
+  at: string
+  name: string
+  action: string
+  reason: string
+  distance: number | null
+  accuracy: number | null
+}
+
+export interface AttendanceRules {
+  startTime: string
+  graceMinutes: number
+  /** Days of the week, 0 for Sunday. */
+  weeklyOff: number[]
+  holidays: { date: string; name: string }[]
+  maxAccuracyM: number
+}
+
+export interface AttendanceOffice {
+  id: string
+  name: string
+  latitude: number
+  longitude: number
+  radiusM: number
+}
+
+export interface AttendanceSettings {
+  rules: AttendanceRules
+  offices: AttendanceOffice[]
+  timezone: string
+  canSetTimezone: boolean
+}

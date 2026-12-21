@@ -28,8 +28,9 @@ export const SAMPLES: Sample[] = [
 /**
  * Sessions stay, so nobody is signed out. The audit log stays, because it is a record of what happened.
  * The WhatsApp link stays, so restoring the sample does not unlink the phone under a live connection.
+ * Offices and attendance rules stay, because they are the company's setup. Registered phones and records go with the users.
  */
-const KEPT: string[] = ["sessions", "audit_log", "whatsapp_links", "whatsapp_auth"]
+const KEPT: string[] = ["sessions", "audit_log", "whatsapp_links", "whatsapp_auth", "attendance_rules", "attendance_offices"]
 
 async function writeBooks(data: TenantData, db: Db, hashes: Map<string, string>) {
   await saveSettings(data, db.settings)

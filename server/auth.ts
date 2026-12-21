@@ -5,6 +5,7 @@ import { can, type PermissionKey } from "../src/shared/permissions.ts"
 import type { User } from "../src/types.ts"
 import { endSession as removeSession, findAccountByEmail, findSession, startSession, type Account } from "./data/accounts.ts"
 import { companyView } from "./data/settings.ts"
+import { signInSucceeded, signInWait } from "./rate-limit.ts"
 import { tenantData, type TenantData } from "./data/tenant.ts"
 
 const COOKIE = "gc_session"
@@ -96,6 +97,13 @@ authRoutes.post("/login", async (req, res) => {
     res.status(400).json({ error: "Enter an email and a password." })
     return
   }
+  // Counted per account and device before the password is checked, so tries sent together are counted too.
+  const source = `${email.trim().toLowerCase()} ${req.ip}`
+  const wait = signInWait(source)
+  if (wait) {
+    res.status(429).json({ error: `Too many tries. Wait ${wait} seconds and try again.` })
+    return
+  }
   const account = await findAccountByEmail(email)
   const matches = await bcrypt.compare(password, account?.hash ?? NO_USER_HASH)
   if (!account || !matches) {
@@ -108,6 +116,7 @@ authRoutes.post("/login", async (req, res) => {
     res.status(401).json({ error: refusal })
     return
   }
+  signInSucceeded(source)
   const token = randomBytes(32).toString("base64url")
   await endSession(req)
   await startSession(digest(token), account.tenant.id, account.user.id, Date.now() + SESSION_MS)

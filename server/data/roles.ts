@@ -1,6 +1,6 @@
 // A company's roles and their permissions.
 import type { User } from "../../src/types.ts"
-import { can, effectiveGrants, PERMISSION_KEYS, ROLE_TEMPLATE, templateGrants, type Grants, type PermissionKey, type RoleKind, type Scope } from "../../src/shared/permissions.ts"
+import { can, effectiveGrants, PERMISSION_KEYS, PERMISSIONS, ROLE_TEMPLATE, templateGrants, type Grants, type PermissionKey, type RoleKind, type Scope } from "../../src/shared/permissions.ts"
 import type { Row } from "./driver.ts"
 import type { TenantData } from "./tenant.ts"
 
@@ -64,7 +64,11 @@ export async function addNewPermissions(data: TenantData) {
     const roles = await data.find("roles")
     for (const key of PERMISSION_KEYS.filter((entry) => !known.has(entry))) {
       await data.insert("permissions", { key })
-      for (const role of roles) await saveGrant(data, role.id, key, templateGrants(role.id)[key])
+      const info: { everyStaff?: boolean } = PERMISSIONS[key]
+      for (const role of roles) {
+        const own = info.everyStaff && role.kind === "staff" && !ROLE_TEMPLATE.some((entry) => entry.id === role.id)
+        await saveGrant(data, role.id, key, own ? "all" : templateGrants(role.id)[key])
+      }
     }
   })
 }

@@ -484,3 +484,6 @@ export function deliveryOf(db: Db, orderId: string): Delivery | undefined {
   if (active) return active
   return db.deliveries.find((delivery) => delivery.orderId === orderId)
 }
+
+/** Minutes worked, as "8 h 05 m". */
+export const duration = (minutes: number) => `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} m`

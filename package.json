@@ -17,6 +17,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@whiskeysockets/baileys": "^7.0.1",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.2.0",

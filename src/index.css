@@ -529,3 +529,27 @@ a.chip { text-decoration: none; }
   .wa-test { align-items: stretch; }
   .wa-test .btn { width: 100%; }
 }
+
+/* The phone page for checking in, and the office's Attendance screen. */
+.check-in { max-width: 460px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.check-in header { display: flex; align-items: center; gap: 10px; }
+.check-in header div { display: flex; flex-direction: column; margin-right: auto; }
+.check-card { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.check-card h1 { font-family: var(--serif); font-size: 28px; margin: 0; }
+.check-card h2 { font-size: 18px; margin: 0; }
+.check-card p { margin: 0; }
+.btn.big { min-height: 56px; font-size: 18px; width: 100%; }
+.check-question { font-size: 20px; font-weight: 600; margin-bottom: 10px !important; }
+.check-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.check-notice { background: var(--good-bg); color: var(--good); border-radius: 12px; padding: 10px 12px; }
+.check-notice.bad { background: var(--bad-bg); color: var(--bad); }
+.check-days { list-style: none; margin: 0; padding: 0; }
+.check-days li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.check-days li div { display: flex; flex-direction: column; gap: 2px; }
+.check-days li div:last-child { align-items: flex-end; }
+.attendance-session { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+.attendance-session > .muted { flex-basis: 100%; font-size: 13px; }
+.attendance-form { padding: 18px; max-width: 560px; }
+.attendance-form h2 { font-size: 18px; margin: 0 0 8px; }
+.attendance-form fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.attendance-form fieldset .inline-check { display: inline-flex; margin-right: 12px; }
