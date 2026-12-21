@@ -70,7 +70,7 @@ export function App() {
   return (
     <main>
       <header>
-        <img src="/favicon.svg" alt="" />
+        <img src="/attendance-icon.svg" alt="" />
         <div>
           <strong>{me?.company ?? "Attendance"}</strong>
           <span>{me?.name ?? "Check in and out"}</span>

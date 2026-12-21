@@ -987,7 +987,7 @@ In [demo mode](#a-free-demo-on-render-no-disk) each sample company has its time 
 1. Run `npm run dev` (run `npm run db:seed` first if the database is empty) and sign in as `yousef@giftcity.qa`.
 2. **Attendance**, **Settings**: set the time zone to `Asia/Qatar` if it is empty, and add an office at `25.2854`, `51.531`, radius 150.
 3. **Attendance**, **Phones**: **Allow phone setup** for Ravi Menon.
-4. Open a new Incognito window at `http://localhost:5173/attendance`. Open DevTools (F12), then the three dots, **More tools**, **WebAuthn**. Tick **Enable virtual authenticator environment** and add one: protocol `ctap2`, transport `internal`, with **Supports resident keys** and **Supports user verification** ticked. Keep DevTools open.
+4. Open a second tab at `http://localhost:5173/attendance`. The two sign-ins are separate, so you stay signed in to the office in the first. Open DevTools (F12), then the three dots, **More tools**, **WebAuthn**. Tick **Enable virtual authenticator environment** and add one: protocol `ctap2`, transport `internal`, with **Supports resident keys** and **Supports user verification** ticked. Keep DevTools open.
 5. Sign in as `ravi@giftcity.qa` and press **Set up this phone**.
 
 If Vite prints a port other than 5173, set `APP_URL` to that address and restart, or every passkey check fails.
