@@ -4,6 +4,7 @@ import { attendanceRoutes } from "./attendance.ts"
 import { customerRoutes } from "./customers.ts"
 import { quotationRoutes } from "./quotations.ts"
 import { authRoutes, currentData, currentUser, requireAuth, requirePermission } from "./auth.ts"
+import { sampleAttendance } from "./data/attendance.ts"
 import { record } from "./data/audit.ts"
 import { restoreSample } from "./data/samples.ts"
 import { orderRoutes } from "./orders.ts"
@@ -64,6 +65,8 @@ app.post("/api/db/reset", requirePermission("system.reset", "Only the owner or a
     res.status(403).json({ error: "Only a sample company can be restored." })
     return
   }
+  // A demo must still check people in afterwards: a restore takes the time zone and the open phone setups with it.
+  if (process.env.DEMO_MODE === "1") await sampleAttendance(data)
   // The log outlives a restore, and says that roles and users went back to the start.
   await record(data, currentUser(res), { action: "Restored sample data", target: "Users, roles, permissions, and records" })
   res.json({ ok: true })

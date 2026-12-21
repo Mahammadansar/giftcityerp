@@ -367,6 +367,7 @@ export async function sampleAttendance(data: TenantData) {
   const settings = await loadSettings(data)
   if (!settings.timezone) await saveSettings(data, { ...settings, timezone: "Asia/Qatar" })
   await saveRules(data, await loadRules(data))
-  await saveOffice(data, { id: "sample-office", name: "Sample office (change me)", latitude: 25.2854, longitude: 51.531, radiusM: 150 })
+  // Only for a company with no office, so coordinates an administrator corrected are never put back.
+  if (!(await loadOffices(data)).length) await saveOffice(data, { id: "sample-office", name: "Sample office (change me)", latitude: 25.2854, longitude: 51.531, radiusM: 150 })
   for (const user of await loadUsers(data)) if (user.kind === "staff" && can(user, "attendance.mark")) await openWindow(data, user.id)
 }

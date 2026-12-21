@@ -72,9 +72,16 @@ describe("the demo", { timeout: 60_000 }, () => {
     const { body } = await ravi.post("/api/attendance/phone/options").expect(200)
     await ravi.post("/api/attendance/phone").send({ response: phone.register(body.challenge) }).expect(201)
     expect((await check({ agent: ravi, phone }, "in")).body.message).toContain("Sample office (change me)")
-    // Restoring the sample keeps the company's offices.
+    // Restoring the sample keeps the company's offices, and the demo still checks people in.
     const admin = await signInAs("admin")
+    sql.exec("UPDATE attendance_offices SET latitude = 25.3 WHERE tenant_id = 'giftcity'")
+    vi.stubEnv("DEMO_MODE", "1")
     await admin.post("/api/db/reset").expect(200)
+    vi.unstubAllEnvs()
+    sql.exec("UPDATE tenant_settings SET data = json_set(data, '$.branding.logo', '')")
+    const again = await signInAs("production_staff")
+    expect((await again.get("/api/attendance/me").expect(200)).body.phone).toBe("setup")
+    expect(sql.prepare("SELECT latitude FROM attendance_offices WHERE tenant_id = 'giftcity'").all()).toEqual([{ latitude: 25.3 }])
     expect(sql.prepare("SELECT * FROM attendance_offices WHERE tenant_id = 'giftcity'").all()).toHaveLength(1)
     expect(sql.prepare("SELECT * FROM attendance_records WHERE tenant_id = 'giftcity'").all()).toEqual([])
   })

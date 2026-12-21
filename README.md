@@ -951,6 +951,21 @@ There is no HR role at the start. Make one under **Access**, **Roles** and tick 
 
 Passkeys belong to one web address. The server takes it from `APP_URL`, or from `RENDER_EXTERNAL_URL`, which Render sets itself, so **Render needs no new setting**. On another host, or with your own domain, set `APP_URL=https://your-domain`. **Changing the address means everyone sets up their phone again.** Attendance answers over HTTPS only (or on `localhost`).
 
+### API
+
+| Route | Needs | Notes |
+|---|---|---|
+| `GET /api/attendance/me` | `attendance.mark` | Your own phone state and last days. No route here takes a user id |
+| `POST /api/attendance/phone/options`, `POST /api/attendance/phone` | `attendance.mark` | Set up your phone, while an administrator has allowed it |
+| `POST /api/attendance/check/options`, `check/verify` | `attendance.mark` | The thumb check. `action`: `in` or `out`. Answers with a one-time ticket |
+| `POST /api/attendance/check` | `attendance.mark` | `ticket`, `latitude`, `longitude`, `accuracy`. A time cannot be sent |
+| `POST /api/attendance/check/no-location` | `attendance.mark` | `ticket`, `reason`: `blocked` or `unavailable` |
+| `GET /api/attendance/day`, `month` | `attendance.view` | `date`, or `month` and `user` |
+| `GET /api/attendance/export.xlsx` | `attendance.export` | The day view's `date`, `q`, `status`, or `month` and `user` |
+| `POST /api/attendance/records`, `PATCH .../:id` | `attendance.manage` | Times as `HH:MM`, and a `reason` |
+| `GET /api/attendance/refused`, `people`; `POST people/:id/allow-phone`, `reset-phone`; `PATCH people/:id` | `attendance.manage` | |
+| `GET`, `PATCH /api/attendance/settings`; `POST`, `PATCH`, `DELETE .../offices` | `attendance.settings` | The time zone also needs `settings.manage` |
+
 ### Sign-in limit
 
 After 5 tries that did not succeed for one email from one device, further tries wait 30 seconds. It never locks an account, and a sign-in that works is never counted.
@@ -972,6 +987,8 @@ In [demo mode](#a-free-demo-on-render-no-disk) each sample company has its time 
 3. **Attendance**, **Phones**: **Allow phone setup** for Ravi Menon.
 4. Open a new Incognito window at `http://localhost:5173/attendance`. Open DevTools (F12), then the three dots, **More tools**, **WebAuthn**. Tick **Enable virtual authenticator environment** and add one: protocol `ctap2`, transport `internal`, with **Supports resident keys** and **Supports user verification** ticked. Keep DevTools open.
 5. Sign in as `ravi@giftcity.qa` and press **Set up this phone**.
+
+If Vite prints a port other than 5173, set `APP_URL` to that address and restart, or every passkey check fails.
 
 **2. A location on localhost.**
 

@@ -250,9 +250,12 @@ describe("who sees what", () => {
 
   it("needs a secure address away from this machine", async () => {
     const { ravi } = await ready()
-    await ravi.agent.get("/api/attendance/me").set("Host", "erp.example.com").expect(403)
+    const away = "203.0.113.5"
+    await ravi.agent.get("/api/attendance/me").set("X-Forwarded-For", away).expect(403)
+    // Asking for localhost does not make a caller from elsewhere local.
+    await ravi.agent.get("/api/attendance/me").set("X-Forwarded-For", away).set("X-Forwarded-Host", "localhost").expect(403)
     const login = await request(app).post("/api/auth/login").send({ email: accountFor("production_staff").email, password: DEMO_PASSWORD })
-    await request(app).get("/api/attendance/me").set("Host", "erp.example.com").set("X-Forwarded-Proto", "https").set("Cookie", login.headers["set-cookie"]!).expect(200)
+    await request(app).get("/api/attendance/me").set("X-Forwarded-For", away).set("X-Forwarded-Proto", "https").set("Cookie", login.headers["set-cookie"]!).expect(200)
   })
 
   it("sends a role that can only check in straight to the check in page", () => {

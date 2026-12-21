@@ -17,9 +17,14 @@ import { allowTry } from "./rate-limit.ts"
 import { readSettings } from "./settings.ts"
 import { bool, count, date, fail, object, oneOf, Problem, required, text } from "./validate.ts"
 
-/** Plain HTTP is only for this machine, which browsers also treat as safe. */
+const LOOPBACK = ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
+
+/**
+ * Plain HTTP is only for this machine, which browsers also treat as safe. Judged by where the request
+ * came from, not by the host name it asks for, which the caller chooses.
+ */
 const secureOnly: RequestHandler = (req, res, next) => {
-  if (req.secure || req.hostname === "localhost" || req.hostname === "127.0.0.1") return next()
+  if (req.secure || LOOPBACK.includes(req.ip ?? "")) return next()
   res.status(403).json({ error: "Attendance works over a secure (https) address only." })
 }
 
