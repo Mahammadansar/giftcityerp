@@ -207,7 +207,7 @@ export async function monthView(data: TenantData, viewer: User, askedMonth: stri
   }
 }
 
-export async function meView(data: TenantData, user: User): Promise<AttendanceMe> {
+export async function meView(data: TenantData, user: User): Promise<Omit<AttendanceMe, "userId" | "company">> {
   const ctx = await context(data)
   const records = await data.find("attendance_records", { user_id: user.id }, ["in_at"])
   const current = records.find((row) => stillOpen(row, ctx.now))

@@ -187,7 +187,6 @@ There is no home page. After signing in, each person opens their first page. Wha
 | `/production/orders`, `/production/orders/:id` | Production orders (Orders, if the person has no office list) | production screens, the production list, and see orders |
 | `/production/deliveries` | Deliveries | production screens and arrange delivery |
 | `/office/attendance` | Attendance | see attendance, or set it up. See [Attendance](#attendance) |
-| `/attendance` | none: the phone page | staff who check in |
 | `/office/access` | Access | office screens and manage users, roles, or WhatsApp |
 | `/portal`, `/portal/orders/:id` | All orders | a customer account that can see orders |
 | `/profile` | none: click your name in the top bar | being signed in. See [Your profile](#your-profile) |
@@ -910,7 +909,9 @@ API: `GET /api/material-requests` (needs `production.materials` or `purchases.ma
 
 ## Attendance
 
-Staff check in and out on their own phone at `/attendance`, which has its own plain sign-in. The office sees it on **Attendance** (`/office/attendance`). Customers can never use either.
+Staff check in and out in the **Attendance app**, on their own phone at `/attendance`. The office sees it on **Attendance** (`/office/attendance`). Customers can never use either.
+
+The Attendance app is a separate app from the office one: its own page, sign-in, look, bundle (`src/attendance-app/`) and home screen icon (**Add to Home screen** in the phone's browser). Neither links to the other, and signing in or out of one leaves the other alone. It uses the same accounts and passwords, and the same server and database, so it is down when the server is down. A role that only has `attendance.mark` sees no screens in the office app.
 
 A check in is: sign in, the phone's thumb check (a passkey), **Do you want to check in now?**, then the phone's location. The server decides with its own clock whether the location is inside an office. A refused try saves no attendance, and is listed under **Failed tries**.
 
@@ -955,11 +956,12 @@ Passkeys belong to one web address. The server takes it from `APP_URL`, or from 
 
 | Route | Needs | Notes |
 |---|---|---|
-| `GET /api/attendance/me` | `attendance.mark` | Your own phone state and last days. No route here takes a user id |
-| `POST /api/attendance/phone/options`, `POST /api/attendance/phone` | `attendance.mark` | Set up your phone, while an administrator has allowed it |
-| `POST /api/attendance/check/options`, `check/verify` | `attendance.mark` | The thumb check. `action`: `in` or `out`. Answers with a one-time ticket |
-| `POST /api/attendance/check` | `attendance.mark` | `ticket`, `latitude`, `longitude`, `accuracy`. A time cannot be sent |
-| `POST /api/attendance/check/no-location` | `attendance.mark` | `ticket`, `reason`: `blocked` or `unavailable` |
+| `POST /api/check-in/login`, `logout` | staff with `attendance.mark` | The app's own session, in a cookie sent only to `/api/check-in`. The office cookie opens nothing here, nor the reverse |
+| `GET /api/check-in/me` | `attendance.mark` | Your own phone state and last days. No route here takes a user id |
+| `POST /api/check-in/phone/options`, `POST /api/check-in/phone` | `attendance.mark` | Set up your phone, while an administrator has allowed it |
+| `POST /api/check-in/check/options`, `check/verify` | `attendance.mark` | The thumb check. `action`: `in` or `out`. Answers with a one-time ticket |
+| `POST /api/check-in/check` | `attendance.mark` | `ticket`, `latitude`, `longitude`, `accuracy`. A time cannot be sent |
+| `POST /api/check-in/check/no-location` | `attendance.mark` | `ticket`, `reason`: `blocked` or `unavailable` |
 | `GET /api/attendance/day`, `month` | `attendance.view` | `date`, or `month` and `user` |
 | `GET /api/attendance/export.xlsx` | `attendance.export` | The day view's `date`, `q`, `status`, or `month` and `user` |
 | `POST /api/attendance/records`, `PATCH .../:id` | `attendance.manage` | Times as `HH:MM`, and a `reason` |

@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import request from "supertest"
 import { restoreSample } from "../server/data/samples.ts"
 import { DEMO_PASSWORD, PEARL_USERS } from "../src/data/demo.ts"
-import { canOpen, landingFor } from "../src/shared/navigation.ts"
+import { landingFor } from "../src/shared/navigation.ts"
 import { templateGrants } from "../src/shared/permissions.ts"
-import { at, AWAY, check, fresh, INSIDE, OFFICE, person, thumb } from "./attendance-kit.ts"
+import { at, AWAY, check, fresh, INSIDE, OFFICE, openApp, person, thumb } from "./attendance-kit.ts"
 import { accountFor, app, signIn, signInAs, sql } from "./server.ts"
 
 afterEach(() => vi.useRealTimers())
@@ -59,8 +59,8 @@ describe("where the person is", () => {
 
   it("logs a blocked location", async () => {
     const { admin, ravi } = await ready()
-    const { body } = await ravi.agent.post("/api/attendance/check/verify").send({ action: "in", response: await thumb(ravi, "in") }).expect(200)
-    await ravi.agent.post("/api/attendance/check/no-location").send({ ticket: body.ticket, reason: "blocked" }).expect(200)
+    const { body } = await ravi.agent.post("/api/check-in/check/verify").send({ action: "in", response: await thumb(ravi, "in") }).expect(200)
+    await ravi.agent.post("/api/check-in/check/no-location").send({ ticket: body.ticket, reason: "blocked" }).expect(200)
     expect(await reasons(admin)).toEqual(["Location blocked"])
     expect(records()).toEqual([])
   })
@@ -206,7 +206,7 @@ describe("who sees what", () => {
     const aisha = await person(admin, "designer")
     await check(ravi, "in")
     for (const path of ["day", "month", "refused", "people", "settings", "export.xlsx"]) await aisha.agent.get(`/api/attendance/${path}`).expect(403)
-    const me = (await aisha.agent.get(`/api/attendance/me?user=${ravi.id}`).expect(200)).body
+    const me = (await aisha.agent.get(`/api/check-in/me?user=${ravi.id}`).expect(200)).body
     expect(me.days.every((day: Row) => day.userId === aisha.id && !day.sessions.length)).toBe(true)
   })
 
@@ -243,24 +243,66 @@ describe("who sees what", () => {
     await ready()
     sql.prepare("INSERT INTO role_permissions (tenant_id, role_id, permission, scope) VALUES ('giftcity','customer','attendance.mark','all'), ('giftcity','customer','attendance.view','all')").run()
     const faisal = await signInAs("customer")
-    for (const path of ["me", "day"]) await faisal.get(`/api/attendance/${path}`).expect(403)
-    await faisal.post("/api/attendance/check/options").send({ action: "in" }).expect(403)
-    expect(canOpen({ kind: "customer", grants: {}, role: "customer" }, "/attendance")).toBe(false)
+    await faisal.get("/api/attendance/day").expect(403)
+    const res = await faisal.post("/api/check-in/login").send({ email: accountFor("customer").email, password: DEMO_PASSWORD }).expect(401)
+    expect(res.body.error).toContain("not allowed to check in")
+    await faisal.post("/api/check-in/check/options").send({ action: "in" }).expect(401)
   })
 
   it("needs a secure address away from this machine", async () => {
     const { ravi } = await ready()
     const away = "203.0.113.5"
-    await ravi.agent.get("/api/attendance/me").set("X-Forwarded-For", away).expect(403)
+    await ravi.agent.get("/api/check-in/me").set("X-Forwarded-For", away).expect(403)
     // Asking for localhost does not make a caller from elsewhere local.
-    await ravi.agent.get("/api/attendance/me").set("X-Forwarded-For", away).set("X-Forwarded-Host", "localhost").expect(403)
-    const login = await request(app).post("/api/auth/login").send({ email: accountFor("production_staff").email, password: DEMO_PASSWORD })
-    await request(app).get("/api/attendance/me").set("X-Forwarded-For", away).set("X-Forwarded-Proto", "https").set("Cookie", login.headers["set-cookie"]!).expect(200)
+    await ravi.agent.get("/api/check-in/me").set("X-Forwarded-For", away).set("X-Forwarded-Host", "localhost").expect(403)
+    const account = { email: accountFor("production_staff").email, password: DEMO_PASSWORD }
+    await request(app).post("/api/check-in/login").set("X-Forwarded-For", away).send(account).expect(403)
+    const login = await request(app).post("/api/check-in/login").send(account)
+    await request(app).get("/api/check-in/me").set("X-Forwarded-For", away).set("X-Forwarded-Proto", "https").set("Cookie", login.headers["set-cookie"]!).expect(200)
   })
 
-  it("sends a role that can only check in straight to the check in page", () => {
-    expect(landingFor({ kind: "staff", role: "role-x", grants: { "attendance.mark": "all" } })).toBe("/attendance")
+  it("gives the office app no page for a role that can only check in", () => {
+    expect(landingFor({ kind: "staff", role: "role-x", grants: { "attendance.mark": "all" } })).toBe("/no-access")
     expect(landingFor({ kind: "staff", role: "production_staff", grants: templateGrants("production_staff") })).toBe("/production/orders")
+  })
+})
+
+describe("the attendance app's own sign-in", () => {
+  it("opens nothing in the office, and the office's sign-in opens nothing in it", async () => {
+    await ready()
+    const office = await signInAs("production_staff")
+    await office.get("/api/check-in/me").expect(401)
+
+    const account = { email: accountFor("production_staff").email, password: DEMO_PASSWORD }
+    const app_ = request.agent(app)
+    const login = await app_.post("/api/check-in/login").send(account).expect(200)
+    const cookie = String(login.headers["set-cookie"])
+    expect(cookie).toContain("gc_attendance=")
+    expect(cookie).toContain("Path=/api/check-in")
+    await app_.get("/api/check-in/me").expect(200)
+    await app_.get("/api/auth/me").expect(401)
+    // Not even under the office cookie's name.
+    const token = /gc_attendance=([^;]+)/.exec(cookie)![1]
+    await request(app).get("/api/auth/me").set("Cookie", `gc_session=${token}`).expect(401)
+  })
+
+  it("signs out of one without signing out of the other", async () => {
+    await ready()
+    const both = await openApp(await signInAs("production_staff"))
+    await both.post("/api/check-in/logout").expect(200)
+    await both.get("/api/check-in/me").expect(401)
+    await both.get("/api/auth/me").expect(200)
+    await openApp(both)
+    await both.post("/api/auth/logout").expect(200)
+    await both.get("/api/auth/me").expect(401)
+    await both.get("/api/check-in/me").expect(200)
+  })
+
+  it("shows the person, their company, and nothing about anyone else", async () => {
+    const { ravi } = await ready()
+    const { body } = await ravi.agent.get("/api/check-in/me").expect(200)
+    expect(body).toMatchObject({ userId: ravi.id, company: "Gift City", phone: "registered" })
+    expect(JSON.stringify(body).length).toBeLessThan(5000)
   })
 })
 
@@ -277,7 +319,7 @@ describe("settings and export", () => {
   it("refuses to check anyone in until the time zone is set", async () => {
     const { ravi } = await ready()
     sql.prepare("UPDATE tenant_settings SET data = json_set(data, '$.timezone', '') WHERE tenant_id = 'giftcity'").run()
-    const res = await ravi.agent.post("/api/attendance/check/options").send({ action: "in" }).expect(409)
+    const res = await ravi.agent.post("/api/check-in/check/options").send({ action: "in" }).expect(409)
     expect(res.body.error).toContain("time zone")
   })
 

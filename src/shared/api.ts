@@ -624,6 +624,8 @@ export interface AttendanceMonth {
 }
 
 export interface AttendanceMe {
+  userId: string
+  company: string
   name: string
   today: string
   /** none: not set up and not allowed yet. setup: may register now. registered: ready. */

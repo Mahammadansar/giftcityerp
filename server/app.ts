@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express"
 import { accessRoutes } from "./access.ts"
 import { attendanceRoutes } from "./attendance.ts"
+import { checkInRoutes } from "./check-in.ts"
 import { customerRoutes } from "./customers.ts"
 import { quotationRoutes } from "./quotations.ts"
 import { authRoutes, currentData, currentUser, requireAuth, requirePermission } from "./auth.ts"
@@ -35,6 +36,11 @@ app.use("/api/platform", platformRoutes, (_req, res) => {
   res.status(404).json({ error: "No such route." })
 })
 
+// The attendance app has its own sign-in and session. The office's cookie opens nothing here, nor the reverse.
+app.use("/api/check-in", checkInRoutes, (_req, res) => {
+  res.status(404).json({ error: "No such route." })
+})
+
 // Everything below needs a company session. New routes belong after this line, with a requirePermission where roles differ.
 app.use("/api", requireAuth)
 
@@ -52,7 +58,7 @@ app.use("/api/quotations", quotationRoutes)
 app.use("/api/stock", stockRoutes)
 app.use("/api/dashboard", dashboardRoutes)
 app.use("/api/required-materials", requiredMaterialRoutes)
-// Staff only. Each attendance route asks for its own permission.
+// The office screen. Staff only, and each route asks for its own permission.
 app.use("/api/attendance", attendanceRoutes)
 app.use("/api/material-requests", materialRequestRoutes)
 // A read-only overview. Payments are recorded and voided under their order.

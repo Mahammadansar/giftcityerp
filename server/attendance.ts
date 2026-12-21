@@ -1,21 +1,18 @@
-// Attendance: the check in page's own routes, which only ever act on the person signed in, and the office
-// screen's routes. Staff only. The rules are in data/attendance.ts, and the passkey steps in passkeys.ts.
+// The office's Attendance screen. Staff only. The attendance app's own routes are in check-in.ts, the rules
+// in data/attendance.ts.
 import { randomUUID } from "node:crypto"
 import express, { Router, type RequestHandler, type Response } from "express"
 import type { AttendanceRow, AttendanceRules } from "../src/shared/api.ts"
 import { can } from "../src/shared/permissions.ts"
-import { currentData, currentTokenHash, currentUser, requirePermission } from "./auth.ts"
+import { currentData, currentUser, requirePermission } from "./auth.ts"
 import { record } from "./data/audit.ts"
 import {
-  addRecord, allowPhone, checkMaySetUp, companyZone, correctRecord, dayView, loadOffices, loadRules, mark, meView, monthView, passkeyOf,
-  peopleView, refused, refusedTries, registerPhone, saveCounter, saveOffice, saveRules, setTracked,
+  addRecord, allowPhone, correctRecord, dayView, loadOffices, loadRules, monthView, peopleView, refusedTries, saveOffice, saveRules, setTracked,
 } from "./data/attendance.ts"
 import { loadSettings, saveSettings } from "./data/settings.ts"
 import { queryValue, sendExport, type Column } from "./excel.ts"
-import { authenticationOptions, issueTicket, registrationOptions, takeTicket, verifyAuthentication, verifyRegistration } from "./passkeys.ts"
-import { allowTry } from "./rate-limit.ts"
 import { readSettings } from "./settings.ts"
-import { bool, count, date, fail, object, oneOf, Problem, required, text } from "./validate.ts"
+import { bool, count, date, fail, object, Problem, required, text } from "./validate.ts"
 
 const LOOPBACK = ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
 
@@ -23,17 +20,16 @@ const LOOPBACK = ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
  * Plain HTTP is only for this machine, which browsers also treat as safe. Judged by where the request
  * came from, not by the host name it asks for, which the caller chooses.
  */
-const secureOnly: RequestHandler = (req, res, next) => {
+export const secureOnly: RequestHandler = (req, res, next) => {
   if (req.secure || LOOPBACK.includes(req.ip ?? "")) return next()
   res.status(403).json({ error: "Attendance works over a secure (https) address only." })
 }
 
-const staffOnly: RequestHandler = (_req, res, next) => {
+export const staffOnly: RequestHandler = (_req, res, next) => {
   if (currentUser(res).kind !== "staff") return void res.status(403).json({ error: "You are not allowed to check in." })
   next()
 }
 
-const marks = requirePermission("attendance.mark", "You are not allowed to check in. Ask your administrator.")
 const views = requirePermission("attendance.view", "Your role cannot see attendance.")
 const manages = requirePermission("attendance.manage", "Your role cannot change attendance.")
 const configures = requirePermission("attendance.settings", "Your role cannot change attendance settings.")
@@ -41,83 +37,6 @@ const exporting = requirePermission("attendance.export", "Your role cannot expor
 
 export const attendanceRoutes = Router()
 attendanceRoutes.use(secureOnly, staffOnly, express.json({ limit: "20kb" }))
-
-// ---- the check in page. No route here takes a user id. ----
-
-function limited(res: Response) {
-  if (!allowTry(`${currentData(res).tenantId} ${currentUser(res).id}`)) throw new Problem(429, "Too many tries. Wait a few minutes and try again.")
-}
-
-async function ownPasskey(res: Response) {
-  const passkey = await passkeyOf(currentData(res), currentUser(res).id)
-  if (!passkey) throw new Problem(409, "Your phone is not set up. Ask your administrator to allow phone setup.")
-  return passkey
-}
-
-const action = (value: unknown) => oneOf(value, "Action", ["in", "out"] as const)
-
-attendanceRoutes.get("/me", marks, async (_req, res) => {
-  res.json(await meView(currentData(res), currentUser(res)))
-})
-
-attendanceRoutes.post("/phone/options", marks, async (_req, res) => {
-  limited(res)
-  await checkMaySetUp(currentData(res), currentUser(res).id)
-  res.json(await registrationOptions(currentTokenHash(res), currentUser(res)))
-})
-
-attendanceRoutes.post("/phone", marks, async (req, res) => {
-  const { response } = object(req.body, "The request", ["response"])
-  const data = currentData(res)
-  await checkMaySetUp(data, currentUser(res).id)
-  await registerPhone(data, currentUser(res), await verifyRegistration(currentTokenHash(res), response))
-  res.status(201).json(await meView(data, currentUser(res)))
-})
-
-attendanceRoutes.post("/check/options", marks, async (req, res) => {
-  const chosen = action(object(req.body, "The request", ["action"]).action)
-  await companyZone(currentData(res))
-  limited(res)
-  res.json(await authenticationOptions(currentTokenHash(res), chosen, await ownPasskey(res)))
-})
-
-attendanceRoutes.post("/check/verify", marks, async (req, res) => {
-  const input = object(req.body, "The request", ["action", "response"])
-  const chosen = action(input.action)
-  const data = currentData(res)
-  const user = currentUser(res)
-  const passkey = await ownPasskey(res)
-  const counter = await verifyAuthentication(currentTokenHash(res), chosen, input.response, passkey).catch(async (error: unknown) => {
-    await refused(data, user, chosen, "Passkey check did not pass")
-    throw error
-  })
-  await saveCounter(data, user.id, counter)
-  res.json({ ticket: issueTicket(currentTokenHash(res), chosen) })
-})
-
-function reading(value: unknown, label: string, min: number, max: number) {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) fail(`${label} is not a usable reading.`)
-  return value
-}
-
-// "Yes, check in now". The time is the server's; anything else sent, such as a time, refuses the request.
-attendanceRoutes.post("/check", marks, async (req, res) => {
-  const input = object(req.body, "The request", ["ticket", "latitude", "longitude", "accuracy"])
-  const at = { latitude: reading(input.latitude, "Latitude", -90, 90), longitude: reading(input.longitude, "Longitude", -180, 180), accuracy: reading(input.accuracy, "Accuracy", 0, 10_000_000) }
-  const chosen = takeTicket(currentTokenHash(res), text(input.ticket, "Ticket", 100))
-  const data = currentData(res)
-  const saved = await mark(data, currentUser(res), chosen, at)
-  res.json({ message: `Checked ${chosen} at ${saved.time}, ${saved.office}.`, me: await meView(data, currentUser(res)) })
-})
-
-// The browser could not give a location. Nothing is saved but the failed try.
-attendanceRoutes.post("/check/no-location", marks, async (req, res) => {
-  const input = object(req.body, "The request", ["ticket", "reason"])
-  const reason = oneOf(input.reason, "Reason", ["blocked", "unavailable"] as const)
-  const chosen = takeTicket(currentTokenHash(res), text(input.ticket, "Ticket", 100))
-  await refused(currentData(res), currentUser(res), chosen, reason === "blocked" ? "Location blocked" : "Location not available")
-  res.json({ ok: true })
-})
 
 // ---- the office screen ----
 
@@ -226,6 +145,12 @@ attendanceRoutes.patch("/people/:id", manages, async (req, res) => {
 async function settingsView(res: Response) {
   const data = currentData(res)
   return { rules: await loadRules(data), offices: await loadOffices(data), timezone: (await loadSettings(data)).timezone, canSetTimezone: can(currentUser(res), "settings.manage") }
+}
+
+/** A number as a device reports it, such as a latitude. */
+export function reading(value: unknown, label: string, min: number, max: number) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) fail(`${label} is not a usable reading.`)
+  return value
 }
 
 /** A whole number from 1, for metres. */

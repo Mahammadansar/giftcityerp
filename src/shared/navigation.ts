@@ -24,8 +24,6 @@ const ACCESS = "/office/access"
 const DASHBOARD = "/dashboard"
 const MATERIALS = "/production/materials"
 const ATTENDANCE = "/office/attendance"
-/** The phone page for checking in and out. It has no menu around it. */
-export const CHECK_IN = "/attendance"
 export const PROFILE = "/profile"
 
 /** The pages that can appear in a menu, in the order they are listed. */
@@ -86,8 +84,7 @@ export function landingFor(user: Person) {
   const preferred = PREFERRED[user.role]
   if (preferred && canOpen(user, preferred)) return preferred
   const desk = DESKS.find(([path, matches]) => matches(user) && canOpen(user, path))
-  // Someone whose role only lets them check in goes straight to that.
-  return desk?.[0] ?? menuFor(user)[0]?.path ?? (canOpen(user, CHECK_IN) ? CHECK_IN : "/no-access")
+  return desk?.[0] ?? menuFor(user)[0]?.path ?? "/no-access"
 }
 
 /** Short links that forward to one of these screens, and open when any of them does. */
@@ -100,7 +97,6 @@ export function canOpen(user: Person, path: string): boolean {
   const page = path.split(/[?#]/)[0]!.replace(/(?<=.)\/+$/, "")
   // Open to everyone signed in, and only ever about themselves. Reached from the name in the top bar, not the menu.
   if (page === "/no-access" || page === PROFILE) return true
-  if (page === CHECK_IN) return user.kind === "staff" && can(user, "attendance.mark")
   if (Object.hasOwn(FORWARDS, page)) return FORWARDS[page]!.some((target) => canOpen(user, target))
   const screen = SCREENS.find((entry) => entry.path === page)
   if (screen) return screen.allowed(user)

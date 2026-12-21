@@ -1,15 +1,15 @@
 // Attendance for the office: a day for everyone, a month for one person, the failed tries, phones, and settings.
 // A part or a button shows only to someone whose permissions allow it.
 import { useState, type ReactNode } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { useSearchParams } from "react-router-dom"
 import { ExportButton } from "../../components/excel.tsx"
 import { Chip, Drawer, Field, PagePending, Pill } from "../../components/ui.tsx"
 import { duration, formatDate, formatWhen } from "../../domain.ts"
 import type { AttendanceDay, AttendanceMonth, AttendanceOffice, AttendancePerson, AttendanceRow, AttendanceSession, AttendanceSettings, AttendanceTry } from "../../shared/api.ts"
+import { statusOf } from "../../shared/attendanceStatus.ts"
 import { can } from "../../shared/permissions.ts"
 import { useUser } from "../../store.tsx"
 import { useResource, useSave } from "../../useResource.ts"
-import { StatusPill } from "../attendance/parts.tsx"
 
 const EVERY = { every: 15_000 }
 const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -36,7 +36,6 @@ export function Attendance() {
           <h1>Attendance</h1>
           <p className="sub">Who is in, who is away, and the hours worked.</p>
         </div>
-        {can(user, "attendance.mark") ? <Link className="btn" to="/attendance">Open the check in page</Link> : null}
       </header>
       {tabs.length > 1 ? (
         <div className="chips" role="group" aria-label="Section">
@@ -69,7 +68,7 @@ function Cells({ row, onEdit }: { row: AttendanceRow; onEdit: (editing: Editing)
   return (
     <>
       <td data-label="Status">
-        <StatusPill row={row} /> {row.lateMinutes ? <Pill tone="warn">Late {row.lateMinutes} min</Pill> : null}
+        <Pill tone={statusOf(row).tone}>{statusOf(row).label}</Pill> {row.lateMinutes ? <Pill tone="warn">Late {row.lateMinutes} min</Pill> : null}
       </td>
       <td data-label="In and out">
         {row.sessions.map((session) => (
@@ -244,7 +243,7 @@ function Phones() {
   }
   return (
     <section className="stack">
-      <p className="muted">Allow phone setup, then ask the person to sign in at <strong>{window.location.origin}/attendance</strong> on their own phone within 24 hours.</p>
+      <p className="muted">Allow phone setup, then ask the person to sign in at <strong>{window.location.origin}/attendance</strong> in the Attendance app on their own phone within 24 hours.</p>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <Table head={["Name", "Phone", "Counted in absences", ""]}>
         {data.people.map((person) => (

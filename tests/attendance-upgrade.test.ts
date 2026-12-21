@@ -11,7 +11,7 @@ import { tenantData } from "../server/data/tenant.ts"
 import { startDemo } from "../server/demo.ts"
 import { resetLimits, SIGN_IN } from "../server/rate-limit.ts"
 import { DEMO_PASSWORD, DEMO_USERS } from "../src/data/demo.ts"
-import { check } from "./attendance-kit.ts"
+import { check, openApp } from "./attendance-kit.ts"
 import { authenticator } from "./authenticator.ts"
 import { app, seed, signInAs, sql } from "./server.ts"
 
@@ -66,11 +66,11 @@ describe("the demo", { timeout: 60_000 }, () => {
     // an answer that size sometimes never arrives over loopback, which stalls the tests that follow.
     sql.exec("UPDATE tenant_settings SET data = json_set(data, '$.branding.logo', '')")
 
-    const ravi = await signInAs("production_staff")
-    expect((await ravi.get("/api/attendance/me").expect(200)).body.phone).toBe("setup")
+    const ravi = await openApp(await signInAs("production_staff"))
+    expect((await ravi.get("/api/check-in/me").expect(200)).body.phone).toBe("setup")
     const phone = authenticator()
-    const { body } = await ravi.post("/api/attendance/phone/options").expect(200)
-    await ravi.post("/api/attendance/phone").send({ response: phone.register(body.challenge) }).expect(201)
+    const { body } = await ravi.post("/api/check-in/phone/options").expect(200)
+    await ravi.post("/api/check-in/phone").send({ response: phone.register(body.challenge) }).expect(201)
     expect((await check({ agent: ravi, phone }, "in")).body.message).toContain("Sample office (change me)")
     // Restoring the sample keeps the company's offices, and the demo still checks people in.
     const admin = await signInAs("admin")
@@ -79,8 +79,8 @@ describe("the demo", { timeout: 60_000 }, () => {
     await admin.post("/api/db/reset").expect(200)
     vi.unstubAllEnvs()
     sql.exec("UPDATE tenant_settings SET data = json_set(data, '$.branding.logo', '')")
-    const again = await signInAs("production_staff")
-    expect((await again.get("/api/attendance/me").expect(200)).body.phone).toBe("setup")
+    const again = await openApp(await signInAs("production_staff"))
+    expect((await again.get("/api/check-in/me").expect(200)).body.phone).toBe("setup")
     expect(sql.prepare("SELECT latitude FROM attendance_offices WHERE tenant_id = 'giftcity'").all()).toEqual([{ latitude: 25.3 }])
     expect(sql.prepare("SELECT * FROM attendance_offices WHERE tenant_id = 'giftcity'").all()).toHaveLength(1)
     expect(sql.prepare("SELECT * FROM attendance_records WHERE tenant_id = 'giftcity'").all()).toEqual([])

@@ -33,24 +33,31 @@ export async function fresh(now = "2026-12-21T07:55") {
 
 export const userId = async (agent: Agent) => (await agent.get("/api/auth/me").expect(200)).body.user.id as string
 
+/** Signs this same browser in to the attendance app too, which keeps its own session. */
+export async function openApp(agent: Agent) {
+  const { email } = (await agent.get("/api/auth/me").expect(200)).body.user as { email: string }
+  await agent.post("/api/check-in/login").send({ email, password: "giftcity" }).expect(200)
+  return agent
+}
+
 export async function person(admin: Agent, role: Role) {
-  const agent = await signInAs(role)
+  const agent = await openApp(await signInAs(role))
   const id = await userId(agent)
   await admin.post(`/api/attendance/people/${id}/allow-phone`).expect(200)
   const phone = authenticator()
-  const { body } = await agent.post("/api/attendance/phone/options").expect(200)
-  await agent.post("/api/attendance/phone").send({ response: phone.register(body.challenge) }).expect(201)
+  const { body } = await agent.post("/api/check-in/phone/options").expect(200)
+  await agent.post("/api/check-in/phone").send({ response: phone.register(body.challenge) }).expect(201)
   return { agent, id, phone }
 }
 
 export async function thumb(who: { agent: Agent; phone: ReturnType<typeof authenticator> }, action: "in" | "out", lie: Lie = {}) {
-  const { body } = await who.agent.post("/api/attendance/check/options").send({ action }).expect(200)
+  const { body } = await who.agent.post("/api/check-in/check/options").send({ action }).expect(200)
   return who.phone.answer(body.challenge, lie)
 }
 
 /** The thumb check, then "Yes" with a location. Resolves to the server's answer to "Yes". */
 export async function check(who: Parameters<typeof thumb>[0], action: "in" | "out", reading: object = INSIDE) {
-  const verified = await who.agent.post("/api/attendance/check/verify").send({ action, response: await thumb(who, action) })
+  const verified = await who.agent.post("/api/check-in/check/verify").send({ action, response: await thumb(who, action) })
   expect(verified.status).toBe(200)
-  return who.agent.post("/api/attendance/check").send({ ticket: verified.body.ticket, ...reading })
+  return who.agent.post("/api/check-in/check").send({ ticket: verified.body.ticket, ...reading })
 }
