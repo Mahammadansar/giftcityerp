@@ -910,7 +910,7 @@ API: `GET /api/material-requests` (needs `production.materials` or `purchases.ma
 
 ## Attendance
 
-Staff check in and out on their own phone at `/attendance`. The office sees it on **Attendance** (`/office/attendance`). Customers can never use either.
+Staff check in and out on their own phone at `/attendance`, which has its own plain sign-in. The office sees it on **Attendance** (`/office/attendance`). Customers can never use either.
 
 A check in is: sign in, the phone's thumb check (a passkey), **Do you want to check in now?**, then the phone's location. The server decides with its own clock whether the location is inside an office. A refused try saves no attendance, and is listed under **Failed tries**.
 

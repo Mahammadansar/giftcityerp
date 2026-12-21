@@ -36,7 +36,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to={landingFor(user)} replace /> : <Login />} />
       {/* Outside the shell: a phone page with no office menu. Signing in here stays here. */}
-      <Route path="/attendance" element={user ? <CheckIn /> : <Login />} />
+      <Route path="/attendance" element={user ? <CheckIn /> : <Login attendance />} />
       {/* The shell checks the permission for every page inside it. */}
       <Route element={user ? <Shell /> : <Navigate to="/login" replace />}>
         <Route path="/dashboard" element={<Dashboard />} />
