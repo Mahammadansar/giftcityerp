@@ -1,0 +1,13 @@
+{
+  "name": "Attendance",
+  "short_name": "Attendance",
+  "id": "/attendance",
+  "start_url": "/attendance",
+  "scope": "/attendance",
+  "display": "standalone",
+  "background_color": "#f4efe6",
+  "theme_color": "#17352b",
+  "icons": [
+    { "src": "/attendance-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,8 +1,11 @@
 import express, { type ErrorRequestHandler } from "express"
 import { accessRoutes } from "./access.ts"
+import { attendanceRoutes } from "./attendance.ts"
+import { checkInRoutes } from "./check-in.ts"
 import { customerRoutes } from "./customers.ts"
 import { quotationRoutes } from "./quotations.ts"
 import { authRoutes, currentData, currentUser, requireAuth, requirePermission } from "./auth.ts"
+import { sampleAttendance } from "./data/attendance.ts"
 import { record } from "./data/audit.ts"
 import { restoreSample } from "./data/samples.ts"
 import { orderRoutes } from "./orders.ts"
@@ -18,6 +21,8 @@ import { Problem } from "./validate.ts"
 
 export const app = express()
 app.disable("x-powered-by")
+// A host such as Render ends HTTPS at one proxy in front. This gives the real caller and whether it used HTTPS.
+app.set("trust proxy", 1)
 app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store")
   next()
@@ -28,6 +33,11 @@ app.use("/api/auth", express.json({ limit: "10kb" }), authRoutes)
 
 // Platform administrators have their own accounts and sessions.
 app.use("/api/platform", platformRoutes, (_req, res) => {
+  res.status(404).json({ error: "No such route." })
+})
+
+// The attendance app has its own sign-in and session. The office's cookie opens nothing here, nor the reverse.
+app.use("/api/check-in", checkInRoutes, (_req, res) => {
   res.status(404).json({ error: "No such route." })
 })
 
@@ -48,6 +58,8 @@ app.use("/api/quotations", quotationRoutes)
 app.use("/api/stock", stockRoutes)
 app.use("/api/dashboard", dashboardRoutes)
 app.use("/api/required-materials", requiredMaterialRoutes)
+// The office screen. Staff only, and each route asks for its own permission.
+app.use("/api/attendance", attendanceRoutes)
 app.use("/api/material-requests", materialRequestRoutes)
 // A read-only overview. Payments are recorded and voided under their order.
 app.use("/api/payments", requirePermission("payments.view", "Your role cannot open the payments page."), paymentRoutes)
@@ -59,6 +71,8 @@ app.post("/api/db/reset", requirePermission("system.reset", "Only the owner or a
     res.status(403).json({ error: "Only a sample company can be restored." })
     return
   }
+  // A demo must still check people in afterwards: a restore takes the time zone and the open phone setups with it.
+  if (process.env.DEMO_MODE === "1") await sampleAttendance(data)
   // The log outlives a restore, and says that roles and users went back to the start.
   await record(data, currentUser(res), { action: "Restored sample data", target: "Users, roles, permissions, and records" })
   res.json({ ok: true })

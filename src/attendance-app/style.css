@@ -1,0 +1,51 @@
+/* The attendance app's own look: a phone screen. It shares no stylesheet with the office app. */
+:root {
+  --ink: #1c241e;
+  --muted: #6e655b;
+  --forest: #17352b;
+  --cream: #f4efe6;
+  --paper: #fffdf9;
+  --line: #e4d9c8;
+  color: var(--ink);
+  background: var(--cream);
+  font-family: "Outfit", "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+button, input { font: inherit; color: inherit; }
+main { max-width: 460px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+h1, h2 { margin: 0; }
+h1 { font-family: "Fraunces", Georgia, serif; font-weight: 520; font-size: 28px; }
+h2 { font-size: 18px; }
+p { margin: 0; }
+header { display: flex; align-items: center; gap: 10px; }
+header img { width: 36px; height: 36px; }
+header div { display: flex; flex-direction: column; margin-right: auto; }
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.muted { color: var(--muted); }
+form, label { display: flex; flex-direction: column; gap: 10px; }
+label { gap: 4px; }
+label span { color: var(--muted); font-size: 14px; }
+input { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: white; }
+.btn { border: 1px solid var(--line); border-radius: 999px; background: white; padding: 10px 16px; cursor: pointer; }
+.btn.primary { background: var(--forest); border-color: var(--forest); color: #fff; }
+.btn.small { padding: 6px 12px; font-size: 14px; }
+.btn.big { min-height: 56px; font-size: 18px; width: 100%; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.samples { display: flex; flex-wrap: wrap; gap: 6px; }
+.samples p { flex-basis: 100%; font-size: 14px; }
+.question { font-size: 20px; font-weight: 600; margin-bottom: 10px; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.notice { background: #e7f3ec; color: #1d6b45; border-radius: 12px; padding: 10px 12px; }
+.notice.bad { background: #f8e7e3; color: #8d342c; }
+.days { list-style: none; margin: 0; padding: 0; }
+.days li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.days li div { display: flex; flex-direction: column; gap: 2px; }
+.days li div:last-child { align-items: flex-end; }
+.pill { border-radius: 999px; padding: 2px 10px; font-size: 13px; background: #f1ece4; }
+.pill.good { background: #e7f3ec; color: #1d6b45; }
+.pill.warn { background: #f8efdf; color: #8a5a12; }
+.pill.bad { background: #f8e7e3; color: #8d342c; }
+.pill.info { background: #e6f0f6; color: #1d5678; }

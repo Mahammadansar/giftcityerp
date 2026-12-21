@@ -16,6 +16,8 @@ const host = process.env.HOST || "127.0.0.1"
 if (process.env.NODE_ENV === "production") {
   const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist")
   app.use(express.static(dist))
+  // The attendance app is a page of its own, with its own bundle.
+  app.get("/attendance{/*rest}", (_req, res) => res.sendFile(path.join(dist, "attendance.html")))
   // Any other address is a screen of the app, which the browser's router then opens.
   app.get("/{*screen}", (_req, res) => res.sendFile(path.join(dist, "index.html")))
 }

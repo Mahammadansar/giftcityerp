@@ -441,6 +441,98 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   FOREIGN KEY (tenant_id, purchase_id) REFERENCES purchases(tenant_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
+-- Attendance. Kept apart from tenant_settings, which every signed-in person receives, customers included.
+-- One JSON document: start time, grace, weekly days off, holidays, and the weakest location reading accepted.
+CREATE TABLE IF NOT EXISTS attendance_rules (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+  data TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS attendance_offices (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  radius_m INTEGER NOT NULL CHECK (radius_m > 0),
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS attendance_people (
+  tenant_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  -- 0 leaves the person out of the absent list.
+  tracked INTEGER NOT NULL DEFAULT 1 CHECK (tracked IN (0,1)),
+  -- The date a phone was first registered. Absence counts from here. '' means never.
+  tracked_from TEXT NOT NULL DEFAULT '',
+  -- Until when (ms) an admin allows this person to register a phone. 0 means not allowed.
+  setup_until BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, user_id),
+  FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id)
+);
+
+-- One phone per person.
+CREATE TABLE IF NOT EXISTS passkeys (
+  tenant_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  credential_id TEXT NOT NULL UNIQUE,
+  public_key TEXT NOT NULL,
+  counter INTEGER NOT NULL,
+  transports TEXT NOT NULL,
+  registered_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, user_id),
+  FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id)
+);
+
+-- One check in and its check out. Times are UTC instants from the server's clock; date is the company's local date
+-- of the check in. The start time and grace in force are kept, so a later change of rules rewrites nothing.
+CREATE TABLE IF NOT EXISTS attendance_records (
+  tenant_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  in_at TEXT NOT NULL,
+  out_at TEXT NOT NULL DEFAULT '',
+  -- '' and NULL for a time an admin entered by hand.
+  in_office TEXT NOT NULL DEFAULT '',
+  in_distance_m INTEGER,
+  in_accuracy_m INTEGER,
+  out_office TEXT NOT NULL DEFAULT '',
+  out_distance_m INTEGER,
+  out_accuracy_m INTEGER,
+  late_minutes INTEGER NOT NULL DEFAULT 0,
+  start_time TEXT NOT NULL,
+  grace_minutes INTEGER NOT NULL,
+  -- Left open too long. A later check in closes the way for it.
+  missed INTEGER NOT NULL DEFAULT 0 CHECK (missed IN (0,1)),
+  corrected INTEGER NOT NULL DEFAULT 0 CHECK (corrected IN (0,1)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS ix_attendance_date ON attendance_records (tenant_id, date);
+CREATE INDEX IF NOT EXISTS ix_attendance_user ON attendance_records (tenant_id, user_id, date);
+-- Nobody can be checked in twice at once.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_attendance_open ON attendance_records (tenant_id, user_id) WHERE out_at = '' AND missed = 0;
+
+-- Refused tries, and the history of corrections. Only ever added to.
+CREATE TABLE IF NOT EXISTS attendance_events (
+  tenant_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  seq BIGINT NOT NULL,
+  at TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('refused','correction')),
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  record_id TEXT NOT NULL DEFAULT '',
+  distance_m INTEGER,
+  accuracy_m INTEGER,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS ix_attendance_events ON attendance_events (tenant_id, kind, seq);
+
 -- The last number handed out, per tenant, kind of record, and year.
 CREATE TABLE IF NOT EXISTS counters (
   tenant_id TEXT NOT NULL REFERENCES tenants(id),

@@ -4,7 +4,7 @@ An order desk that many companies can use. Each company sees only its own data, 
 
 **Gift City**, a corporate gifts company in Qatar, is the first company. **Pearl Prints** is a small made-up second company for trying out the separation.
 
-The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, **Customers**, **Quotations**, and **Access** have screens so far, plus sign-in and each person's own **Profile**, and **Excel import and export** for lists. **WhatsApp stage notices** tell staff on WhatsApp when an order reaches their stage.
+The app is being rebuilt module by module. **Orders**, **Payments**, **Stock and Purchases**, **Customers**, **Quotations**, **Attendance**, and **Access** have screens so far, plus sign-in and each person's own **Profile**, and **Excel import and export** for lists. **WhatsApp stage notices** tell staff on WhatsApp when an order reaches their stage.
 
 ## Users and Access module
 
@@ -186,6 +186,7 @@ There is no home page. After signing in, each person opens their first page. Wha
 | `/office/stock` | Stock | office screens and see stock, or manage company settings |
 | `/production/orders`, `/production/orders/:id` | Production orders (Orders, if the person has no office list) | production screens, the production list, and see orders |
 | `/production/deliveries` | Deliveries | production screens and arrange delivery |
+| `/office/attendance` | Attendance | see attendance, or set it up. See [Attendance](#attendance) |
 | `/office/access` | Access | office screens and manage users, roles, or WhatsApp |
 | `/portal`, `/portal/orders/:id` | All orders | a customer account that can see orders |
 | `/profile` | none: click your name in the top bar | being signed in. See [Your profile](#your-profile) |
@@ -906,6 +907,108 @@ A production manager who sees a material is short can ask the store to buy it, a
 
 API: `GET /api/material-requests` (needs `production.materials` or `purchases.manage`), `POST /api/material-requests` (`stockId`, `qty`, optional `neededBy`, `note`), `POST /api/material-requests/:id/cancel`, `POST /api/material-requests/:id/decline` (`reason`), and `POST /api/material-requests/:id/order` (the same body as `POST /api/stock/purchases`, and the purchase must include the requested material).
 
+## Attendance
+
+Staff check in and out in the **Attendance app**, on their own phone at `/attendance`. The office sees it on **Attendance** (`/office/attendance`). Customers can never use either.
+
+The Attendance app is a separate app from the office one: its own page, sign-in, look, bundle (`src/attendance-app/`) and home screen icon (**Add to Home screen** in the phone's browser). Neither links to the other, and signing in or out of one leaves the other alone. It uses the same accounts and passwords, and the same server and database, so it is down when the server is down. A role that only has `attendance.mark` sees no screens in the office app.
+
+A check in is: sign in, the phone's thumb check (a passkey), **Do you want to check in now?**, then the phone's location. The server decides with its own clock whether the location is inside an office. A refused try saves no attendance, and is listed under **Failed tries**.
+
+### Set it up
+
+1. **Attendance**, **Settings**: check the company time zone, set the start time, grace, weekly days off (Friday only at the start) and holidays, then **Add office**. **Use my current location**, pressed while standing in the office, fills in the coordinates. Add one office for each place, such as the office and the factory. The radius starts at 150 m, and readings less accurate than 100 m are refused.
+2. **Attendance**, **Phones**: press **Allow phone setup** for a person. Within 24 hours they open `https://YOUR-HOST/attendance` on their own phone, sign in, and press **Set up this phone**. Each person needs their own account with an email and password.
+3. A lost or new phone: **Reset phone**, then they set up again.
+
+### Rules
+
+- One open check in at a time. A second check in on a day is allowed after a check out. Only the first can be late.
+- A check out is accepted up to 16 hours after the check in, so night shifts work. After that the day shows **Missed check out** for an administrator to correct.
+- **Absent** is shown for working days from the day a person's phone was first set up. Untick **Counted in absences** for someone who should not be listed, such as the owner. Leave requests are not included.
+- Corrections need a reason, show on the record, and go to the activity log with the old and new times. Nobody can correct their own attendance, and nothing can be in the future.
+- Corrections, phone changes, and setting changes are in **Access**, **Activity log**. Daily check ins and failed tries are not, or they would push everything else out of it.
+- Only the office name, the distance, and the accuracy are kept, not the coordinates.
+
+### What it cannot prove
+
+- The thumb check is the phone's own unlock. It may be a fingerprint, a face, or the screen PIN, and the server cannot tell which, or whose finger it was.
+- Passkeys can sync through an Apple or Google account to a person's other devices.
+- A phone can be made to report a false location. This stops casual cheating, not a determined person.
+
+### Permissions
+
+| Key | Meaning | At the start |
+|---|---|---|
+| `attendance.mark` | Check in and out | all staff |
+| `attendance.view` | See attendance (own or all) | CEO, admin |
+| `attendance.manage` | Correct records and allow phones | CEO, admin |
+| `attendance.settings` | Offices, hours, days off | CEO, admin |
+| `attendance.export` | Export to Excel | CEO, admin |
+
+There is no HR role at the start. Make one under **Access**, **Roles** and tick the keys.
+
+### Settings for the server
+
+Passkeys belong to one web address. The server takes it from `APP_URL`, or from `RENDER_EXTERNAL_URL`, which Render sets itself, so **Render needs no new setting**. On another host, or with your own domain, set `APP_URL=https://your-domain`. **Changing the address means everyone sets up their phone again.** Attendance answers over HTTPS only (or on `localhost`).
+
+### API
+
+| Route | Needs | Notes |
+|---|---|---|
+| `POST /api/check-in/login`, `logout` | staff with `attendance.mark` | The app's own session, in a cookie sent only to `/api/check-in`. The office cookie opens nothing here, nor the reverse |
+| `GET /api/check-in/me` | `attendance.mark` | Your own phone state and last days. No route here takes a user id |
+| `POST /api/check-in/phone/options`, `POST /api/check-in/phone` | `attendance.mark` | Set up your phone, while an administrator has allowed it |
+| `POST /api/check-in/check/options`, `check/verify` | `attendance.mark` | The thumb check. `action`: `in` or `out`. Answers with a one-time ticket |
+| `POST /api/check-in/check` | `attendance.mark` | `ticket`, `latitude`, `longitude`, `accuracy`. A time cannot be sent |
+| `POST /api/check-in/check/no-location` | `attendance.mark` | `ticket`, `reason`: `blocked` or `unavailable` |
+| `GET /api/attendance/day`, `month` | `attendance.view` | `date`, or `month` and `user` |
+| `GET /api/attendance/export.xlsx` | `attendance.export` | The day view's `date`, `q`, `status`, or `month` and `user` |
+| `POST /api/attendance/records`, `PATCH .../:id` | `attendance.manage` | Times as `HH:MM`, and a `reason` |
+| `GET /api/attendance/refused`, `people`; `POST people/:id/allow-phone`, `reset-phone`; `PATCH people/:id` | `attendance.manage` | |
+| `GET`, `PATCH /api/attendance/settings`; `POST`, `PATCH`, `DELETE .../offices` | `attendance.settings` | The time zone also needs `settings.manage` |
+
+### Sign-in limit
+
+After 5 tries that did not succeed for one email from one device, further tries wait 30 seconds. It never locks an account, and a sign-in that works is never counted.
+
+### Upgrading
+
+On first start a copy of the database is saved (`data/backups/giftcity-before-attendance-<time>.sqlite`), and new tables are added. Nothing is rewritten. Each company's template roles are given the new permissions once, and staff roles a company made itself are given `attendance.mark`.
+
+### The demo
+
+In [demo mode](#a-free-demo-on-render-no-disk) each sample company has its time zone, one office named **Sample office (change me)**, and phone setup open for all staff for 24 hours. **The sample office is at made-up coordinates in Doha (25.2854, 51.5310). Change it to the real office** under **Attendance**, **Settings**, or every check in will say you are outside. A free host forgets offices, records, and phones when it sleeps, and the sample logins are public, so anyone can set up or reset a sample person's phone.
+
+### Testing by hand
+
+**1. A virtual phone, in Chrome on your computer.**
+
+1. Run `npm run dev` (run `npm run db:seed` first if the database is empty) and sign in as `yousef@giftcity.qa`.
+2. **Attendance**, **Settings**: set the time zone to `Asia/Qatar` if it is empty, and add an office at `25.2854`, `51.531`, radius 150.
+3. **Attendance**, **Phones**: **Allow phone setup** for Ravi Menon.
+4. Open a second tab at `http://localhost:5173/attendance`. The two sign-ins are separate, so you stay signed in to the office in the first. Open DevTools (F12), then the three dots, **More tools**, **WebAuthn**. Tick **Enable virtual authenticator environment** and add one: protocol `ctap2`, transport `internal`, with **Supports resident keys** and **Supports user verification** ticked. Keep DevTools open.
+5. Sign in as `ravi@giftcity.qa` and press **Set up this phone**.
+
+If Vite prints a port other than 5173, set `APP_URL` to that address and restart, or every passkey check fails.
+
+**2. A location on localhost.**
+
+1. In DevTools, three dots, **More tools**, **Sensors**. Under **Location** choose **Other**, and enter latitude `25.2854`, longitude `51.531`, and accuracy `10`. Chrome fills in 150, which the app refuses as too weak.
+2. **Check in**, **Yes**, and allow the location. It saves. **Check out** the same way.
+3. Latitude `25.3000`: the page says you are outside the office. See it under **Failed tries**.
+4. In the site settings (the icon left of the address) block **Location**: the page says location is blocked.
+5. In the WebAuthn panel, remove the virtual authenticator and press **Check in**. Close the passkey window the browser opens: the page says the passkey was cancelled.
+
+6. Set **Accuracy** to `400` and check in: the page says the location signal is weak.
+
+**3. A real phone, on the hosted site.** Passkeys need HTTPS and a real address, so a phone cannot use your computer's `localhost`.
+
+1. Deploy, sign in as the admin, and under **Settings** stand in the office and use **Use my current location** (or edit the sample office).
+2. **Phones**: allow setup for yourself or a test person. On the phone, open `/attendance`, sign in, and set up.
+3. Check in and out inside. Walk well outside and try again. Turn location off and try again. Press Cancel at the thumb check.
+4. **Reset phone** and set up again.
+
 ## The dashboard
 
 The **Dashboard** (`/dashboard`) is a page of key numbers and charts from the live records. It is first in the menu for those who may open it, and it is never where anyone lands: the CEO still lands on Orders, and the admin on Access.
@@ -1057,4 +1160,4 @@ Routes call an asynchronous repository, and only `server/data/sqlite.ts` is spec
 - The official WhatsApp Cloud API as a provider, and running WhatsApp across more than one process.
 - There are no refunds, and a voided payment cannot be restored.
 - A cancelled order cannot be reopened.
-- This is not ready for production: sign-in has no rate limit, and the session cookie is marked `Secure` only when `NODE_ENV=production`.
+- This is not ready for production: the session cookie is marked `Secure` only when `NODE_ENV=production`.

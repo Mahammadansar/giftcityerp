@@ -7,6 +7,7 @@ export const TENANT_TABLES = [
   "notifications", "notification_rules", "whatsapp_auth", "whatsapp_links",
   "audit_log", "counters", "activities", "tasks", "stock_reservations", "stock_moves", "material_requests", "expenses", "deliveries", "payments", "order_items", "order_charges", "orders",
   "quotation_items", "quotation_charges", "quotations", "purchase_lines", "purchases", "product_materials", "products", "stock_items", "suppliers",
+  "attendance_events", "attendance_records", "passkeys", "attendance_people", "attendance_offices", "attendance_rules",
   "users", "customers", "role_permissions", "permissions", "roles", "tenant_settings", "sessions",
 ] as const
 

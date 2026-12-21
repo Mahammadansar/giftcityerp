@@ -16,6 +16,8 @@ interface Info {
   customer?: Scope
   /** Meaningless for staff. */
   customerOnly?: boolean
+  /** Also given once to the staff roles a company made itself, when the permission first appears. */
+  everyStaff?: boolean
 }
 
 const info = <K extends string>(entries: Record<K, Info>) => entries
@@ -28,6 +30,11 @@ export const PERMISSIONS = info({
   "dashboard.view": { group: "Screens and administration", label: "Open the dashboard" },
   "materials.request": { group: "Back office", label: "Ask the store for materials" },
   "users.manage": { group: "Screens and administration", label: "Manage users" },
+  "attendance.mark": { group: "Attendance", label: "Check in and out on their own phone", everyStaff: true },
+  "attendance.view": { group: "Attendance", label: "See attendance", own: true },
+  "attendance.manage": { group: "Attendance", label: "Correct attendance and allow phones" },
+  "attendance.settings": { group: "Attendance", label: "Set offices, hours and days off" },
+  "attendance.export": { group: "Attendance", label: "Export attendance to Excel" },
   "roles.manage": { group: "Screens and administration", label: "Manage roles and permissions" },
   "settings.manage": { group: "Screens and administration", label: "Manage company settings" },
   "system.reset": { group: "Screens and administration", label: "Restore sample data" },
@@ -133,6 +140,11 @@ const TEMPLATE: Record<PermissionKey, { all: string[]; own?: string[] }> = {
   "dashboard.view": { all: OWNERS },
   "materials.request": { all: DESK },
   "users.manage": { all: OWNERS },
+  "attendance.mark": { all: STAFF },
+  "attendance.view": { all: OWNERS },
+  "attendance.manage": { all: OWNERS },
+  "attendance.settings": { all: OWNERS },
+  "attendance.export": { all: OWNERS },
   "roles.manage": { all: OWNERS },
   "settings.manage": { all: OWNERS },
   "system.reset": { all: OWNERS },

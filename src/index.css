@@ -529,3 +529,11 @@ a.chip { text-decoration: none; }
   .wa-test { align-items: stretch; }
   .wa-test .btn { width: 100%; }
 }
+
+/* The office's Attendance screen. */
+.attendance-session { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+.attendance-session > .muted { flex-basis: 100%; font-size: 13px; }
+.attendance-form { padding: 18px; max-width: 560px; }
+.attendance-form h2 { font-size: 18px; margin: 0 0 8px; }
+.attendance-form fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.attendance-form fieldset .inline-check { display: inline-flex; margin-right: 12px; }

@@ -7,6 +7,7 @@ import path from "node:path"
 import { tenantData } from "./data/tenant.ts"
 import { loadSettings, saveSettings } from "./data/settings.ts"
 import { seedAll } from "./data/samples.ts"
+import { sampleAttendance } from "./data/attendance.ts"
 import { FIRST_TENANT } from "./data/migrate.ts"
 import { listTenants } from "./data/tenants.ts"
 import { readSettings } from "./settings.ts"
@@ -20,6 +21,8 @@ export async function startDemo(env: Record<string, string | undefined> = proces
   await seedAll()
   const data = tenantData(FIRST_TENANT.id)
   await saveSettings(data, readSettings(JSON.parse(fs.readFileSync(GIFT_CITY_SETTINGS, "utf8")), await loadSettings(data)))
+  // So the check in page works on the first try: a time zone, a sample office, and phone setup open for the sample staff.
+  for (const company of await listTenants()) await sampleAttendance(tenantData(company.id))
   console.log("Demo mode: loaded the sample companies. Anyone with the address can sign in with a sample account, and the data goes back to the sample when the service restarts.")
   return true
 }

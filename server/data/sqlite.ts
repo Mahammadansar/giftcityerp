@@ -6,6 +6,7 @@ import Database from "better-sqlite3"
 import type { Driver, Row, Value } from "./driver.ts"
 import { migrateToTenants } from "./migrate.ts"
 import { upgrade } from "../upgrade.ts"
+import { backupBeforeAttendance } from "./attendance-upgrade.ts"
 import { indexInvoiceNumbers, upgradeInvoices } from "./invoice-upgrade.ts"
 import { upgradeNotices } from "./notice-upgrade.ts"
 import { upgradeQuotations } from "./quotation-upgrade.ts"
@@ -25,6 +26,9 @@ sql.pragma("foreign_keys = ON")
 
 const schema = fs.readFileSync(path.join(import.meta.dirname, "schema.sql"), "utf8")
 const backups = path.join(DATA_DIR, "backups")
+// First, because a later step may run the schema, which would create the tables before the copy is taken.
+const attendance = backupBeforeAttendance(sql, backups)
+if (attendance) console.log(`Adding attendance. The earlier copy is saved at ${attendance.backup}`)
 const backup = migrateToTenants(sql, schema, backups)
 if (backup) console.log(`Moved the database to the multi-company layout. The earlier copy is saved at ${backup}`)
 // Before the schema runs, because the schema indexes tables this step creates.

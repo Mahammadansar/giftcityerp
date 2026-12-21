@@ -81,6 +81,12 @@ const BEFORE: Record<PermissionKey, (role: Role) => boolean> = {
   "production.materials": is("ceo", "admin", "production_manager", "store_manager"),
   "dashboard.view": is("ceo", "admin"),
   "materials.request": is("ceo", "admin", "production_manager"),
+  // Attendance: every member of staff checks in, and the owner and admin look after it.
+  "attendance.mark": (role) => role !== "customer",
+  "attendance.view": is("ceo", "admin"),
+  "attendance.manage": is("ceo", "admin"),
+  "attendance.settings": is("ceo", "admin"),
+  "attendance.export": is("ceo", "admin"),
 }
 
 /** Where access was limited to the person's own records. */

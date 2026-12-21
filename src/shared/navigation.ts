@@ -23,6 +23,7 @@ const STOCK = "/office/stock"
 const ACCESS = "/office/access"
 const DASHBOARD = "/dashboard"
 const MATERIALS = "/production/materials"
+const ATTENDANCE = "/office/attendance"
 export const PROFILE = "/profile"
 
 /** The pages that can appear in a menu, in the order they are listed. */
@@ -38,6 +39,7 @@ const SCREENS: Screen[] = [
   // The store manager has no production screens, so this one asks for its own permission and not production.access.
   { path: MATERIALS, label: "Required materials", allowed: (user) => can(user, "production.materials") && can(user, "orders.view") },
   { path: "/production/deliveries", label: "Deliveries", allowed: (user) => production(user) && can(user, "delivery.manage") },
+  { path: ATTENDANCE, label: "Attendance", allowed: (user) => can(user, "attendance.view") || can(user, "attendance.settings") },
   { path: ACCESS, label: "Access", allowed: (user) => office(user) && (can(user, "users.manage") || can(user, "roles.manage") || can(user, "whatsapp.manage")) },
   { path: "/portal", label: "All orders", allowed: customer },
 ]

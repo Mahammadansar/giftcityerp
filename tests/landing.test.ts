@@ -24,6 +24,7 @@ const CUSTOMERS = "/office/customers"
 const QUOTATIONS = "/office/quotations"
 const PAYMENTS = "/office/payments"
 const STOCK = "/office/stock"
+const ATTENDANCE = "/office/attendance"
 const ACCESS = "/office/access"
 const DASHBOARD = "/dashboard"
 const FLOOR = "/production/orders"
@@ -36,8 +37,8 @@ const REMOVED = ["/home", "/overview", "/office/expenses", "/office/tasks", "/of
 
 /** What each of the eleven roles gets: the page it lands on, then its menu. */
 const EXPECTED: Record<string, { landing: string; menu: [string, string][] }> = {
-  ceo: { landing: ORDERS, menu: [[DASHBOARD, "Dashboard"], [ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
-  admin: { landing: ACCESS, menu: [[DASHBOARD, "Dashboard"], [ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ACCESS, "Access"]] },
+  ceo: { landing: ORDERS, menu: [[DASHBOARD, "Dashboard"], [ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ATTENDANCE, "Attendance"], [ACCESS, "Access"]] },
+  admin: { landing: ACCESS, menu: [[DASHBOARD, "Dashboard"], [ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"], [STOCK, "Stock"], [FLOOR, "Production orders"], [MATERIALS, "Required materials"], [VANS, "Deliveries"], [ATTENDANCE, "Attendance"], [ACCESS, "Access"]] },
   sales_manager: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"], [PAYMENTS, "Payments"]] },
   sales_executive: { landing: ORDERS, menu: [[ORDERS, "Orders"], [CUSTOMERS, "Customers"], [QUOTATIONS, "Quotations"]] },
   accountant: { landing: PAYMENTS, menu: [[ORDERS, "Orders"], [PAYMENTS, "Payments"], [STOCK, "Stock"]] },
