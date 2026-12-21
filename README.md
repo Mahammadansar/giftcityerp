@@ -994,13 +994,13 @@ If Vite prints a port other than 5173, set `APP_URL` to that address and restart
 
 **2. A location on localhost.**
 
-1. In DevTools, three dots, **More tools**, **Sensors**. Under **Location** choose **Other**, and enter latitude `25.2854`, longitude `51.531`.
+1. In DevTools, three dots, **More tools**, **Sensors**. Under **Location** choose **Other**, and enter latitude `25.2854`, longitude `51.531`, and accuracy `10`. Chrome fills in 150, which the app refuses as too weak.
 2. **Check in**, **Yes**, and allow the location. It saves. **Check out** the same way.
 3. Latitude `25.3000`: the page says you are outside the office. See it under **Failed tries**.
 4. In the site settings (the icon left of the address) block **Location**: the page says location is blocked.
 5. In the WebAuthn panel, remove the virtual authenticator and press **Check in**. Close the passkey window the browser opens: the page says the passkey was cancelled.
 
-Chrome cannot set a weak location here, so the automated tests cover that case.
+6. Set **Accuracy** to `400` and check in: the page says the location signal is weak.
 
 **3. A real phone, on the hosted site.** Passkeys need HTTPS and a real address, so a phone cannot use your computer's `localhost`.
 
