@@ -343,9 +343,20 @@ tmux new -s update
 sudo bash /opt/order-desk/deploy/vps/update.sh
 ```
 
-`tmux` keeps the update running if your connection drops. To get back to it, log in again and type `tmux attach -t update`. Type `exit` when you are done.
+Do not press `Ctrl+C` while it runs. `tmux` keeps the update running if your connection drops. To get back to it, log in again and type `tmux attach -t update`. Type `exit` when you are done.
 
 It takes the latest `main` from GitHub, installs, builds, restarts, and checks. The app is **down for a few minutes**, so run it outside office hours. It backs up the database first. If anything fails, it puts the old code and that database back.
+
+**If an update was cut off** (the server restarted, or it was stopped by hand), build again and restart:
+
+```bash
+cd /opt/order-desk
+sudo -u orderdesk -H npm ci --include=dev
+sudo -u orderdesk -H npm run build
+sudo systemctl restart order-desk
+```
+
+If the app still does not start, restore the newest `before-update-...` backup (step 17) and read `sudo journalctl -u order-desk -n 50`.
 
 `update.sh` does not copy the service file, the Caddyfile, or the cron file. If an update changes one of them, repeat that step (9, 11, or 17).
 

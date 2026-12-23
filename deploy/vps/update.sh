@@ -46,8 +46,8 @@ main() {
     return 0
   fi
 
-  # So that closing the terminal does not end the script while the app is stopped.
-  trap '' HUP
+  # So that a closed terminal or pipe does not end the script while the app is stopped.
+  trap '' HUP PIPE
   systemctl stop "$SERVICE"
   copy="${BACKUP_DIR:-/var/backups/order-desk}/before-update-$(date -u +%Y%m%d-%H%M%S).sqlite"
   if ! as_app node deploy/vps/backup-db.mjs "$GIFTCITY_DATA_DIR/giftcity.sqlite" "$copy"; then
@@ -69,6 +69,7 @@ main() {
   systemctl stop "$SERVICE"
   as_app git reset --quiet --hard "$old" || die "Could not go back to the old code. The app is stopped. The database copy is $copy"
   bring_back || die "Could not put the old build back. The app is stopped. The database copy is $copy"
+  as_app rmdir "$PREVIOUS"
   if [ "$changed_database" = 1 ]; then
     stage_copy "$copy" && put_database "$INCOMING" || die "Could not restore the database. The app is stopped. The copy is $copy"
   fi
