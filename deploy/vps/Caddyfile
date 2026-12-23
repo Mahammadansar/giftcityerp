@@ -1,0 +1,13 @@
+# Install as /etc/caddy/Caddyfile, then change erp.example.com there to your address.
+# Caddy gets and renews the HTTPS certificate by itself, and sends http visitors to https.
+erp.example.com {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Platform administration has no limit on sign-in tries, so it is closed to the internet.
+	# It is used from inside the server, over SSH.
+	@platform path /api/platform /api/platform/*
+	respond @platform 404
+
+	reverse_proxy 127.0.0.1:3001
+}

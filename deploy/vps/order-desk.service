@@ -1,0 +1,28 @@
+# Install as /etc/systemd/system/order-desk.service (see README.md).
+# One copy only: two would share the WhatsApp sessions.
+[Unit]
+Description=Order Desk
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=orderdesk
+Group=orderdesk
+WorkingDirectory=/opt/order-desk
+# Settings and secrets live outside the code folder.
+EnvironmentFile=/etc/order-desk/env
+ExecStart=/usr/bin/node server/index.ts
+Restart=on-failure
+RestartSec=5
+
+# The running app may write to its data folder and nowhere else, not even to its own code.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/order-desk
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

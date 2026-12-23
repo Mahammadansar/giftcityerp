@@ -1,0 +1,2 @@
+# Files used on a Linux server keep Linux line endings, even when checked out on Windows.
+deploy/vps/** text eol=lf
