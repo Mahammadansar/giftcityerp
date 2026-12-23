@@ -603,6 +603,10 @@ Each linked company keeps one long-lived connection to WhatsApp inside the API p
 
 
 
+### Host it on your own server (VPS)
+
+For real use on an Ubuntu server, such as a Hostinger VPS, follow [deploy/vps/README.md](deploy/vps/README.md): the service, HTTPS, backups, updates, and a launch checklist.
+
 ### Host it on Render
 
 One Render web service runs the API and serves the web app. `render.yaml` describes it. Vercel is not suitable: it has no disk that persists and cannot keep the WhatsApp connection open.
@@ -1150,14 +1154,13 @@ Routes call an asynchronous repository, and only `server/data/sqlite.ts` is spec
 ## Not built yet
 
 - Billing, public sign-up, and custom domains. Companies already have a plan, status, and short name, and creating a company is one function a sign-up page can call.
-- Screens for company settings and platform administration.
-- Role home pages and dashboards, and screens for expenses, tasks, reports, and alerts, are not part of the app. Some of their data is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet. The earlier home pages and dashboards were removed in commit `2ea94fd`. Revert that commit to bring them back.
+- Screens for company settings and platform administration. The time zone alone can also be set under **Attendance**, **Settings**.
+- Home pages for each role, and screens for expenses, tasks, reports, and alerts. There is one **Dashboard** of figures. Some data for the missing screens is seeded. Supplier expenses are recorded when goods are received, and nothing lists them yet.
 - Undoing a receipt, deleting materials, products, or suppliers, and fractional quantities.
-- Order details such as discount and delivery date can be changed through the API but have no editing screen.
+- A screen to change an order's discount, VAT rate, delivery date, instructions, address, or production team after it is made. The API can.
 - Deleting roles, users, or companies. Users are disabled and companies suspended instead.
-- Changing your own password without the permission to manage users.
-- A page where employees agree to WhatsApp messages themselves. An admin records it for now.
+- Password reset by email. Someone who manages users sets a new one.
 - The official WhatsApp Cloud API as a provider, and running WhatsApp across more than one process.
 - There are no refunds, and a voided payment cannot be restored.
 - A cancelled order cannot be reopened.
-- This is not ready for production: the session cookie is marked `Secure` only when `NODE_ENV=production`.
+- The session cookies are marked `Secure` only when `NODE_ENV=production`, so a real server must set it.
