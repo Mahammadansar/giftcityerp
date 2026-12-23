@@ -38,6 +38,11 @@ main() {
   load_env
   cd "$APP_DIR"
 
+  # Nothing below writes to the terminal itself: tee does, and keeps writing the log when the terminal is gone.
+  # Without this, a dropped SSH connection makes commands fail half way, with the app stopped.
+  trap '' HUP PIPE
+  exec > >(tee -p -a "${UPDATE_LOG:-/var/log/order-desk-update.log}") 2>&1
+
   old="$(as_app git rev-parse HEAD)"
   as_app git fetch --quiet origin "${UPDATE_BRANCH:-main}"
   new="$(as_app git rev-parse FETCH_HEAD)"
@@ -46,8 +51,6 @@ main() {
     return 0
   fi
 
-  # So that a closed terminal or pipe does not end the script while the app is stopped.
-  trap '' HUP PIPE
   systemctl stop "$SERVICE"
   copy="${BACKUP_DIR:-/var/backups/order-desk}/before-update-$(date -u +%Y%m%d-%H%M%S).sqlite"
   if ! as_app node deploy/vps/backup-db.mjs "$GIFTCITY_DATA_DIR/giftcity.sqlite" "$copy"; then

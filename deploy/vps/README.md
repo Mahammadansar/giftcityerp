@@ -345,7 +345,7 @@ sudo bash /opt/order-desk/deploy/vps/update.sh
 
 Do not press `Ctrl+C` while it runs. `tmux` keeps the update running if your connection drops. To get back to it, log in again and type `tmux attach -t update`. Type `exit` when you are done.
 
-It takes the latest `main` from GitHub, installs, builds, restarts, and checks. The app is **down for a few minutes**, so run it outside office hours. It backs up the database first. If anything fails, it puts the old code and that database back.
+It takes the latest `main` from GitHub, installs, builds, restarts, and checks. The app is **down for a few minutes**, so run it outside office hours. It backs up the database first. If anything fails, it puts the old code and that database back. Everything it prints is also kept in `/var/log/order-desk-update.log`.
 
 **If an update was cut off** (the server restarted, or it was stopped by hand), build again and restart:
 
