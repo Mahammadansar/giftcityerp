@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the scripts in this folder. Load it with: . "$(dirname "$(readlink -f "$0")")/common.sh"
 
 APP_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
@@ -31,8 +32,8 @@ http_status() {
 
 # healthy <port> [seconds]: the web app is served, and the API answers and asks for a sign-in.
 healthy() {
-  local base="http://127.0.0.1:$1" try
-  for try in $(seq 1 "${2:-30}"); do
+  local base="http://127.0.0.1:$1" _
+  for _ in $(seq 1 "${2:-30}"); do
     if [ "$(http_status "$base/")" = 200 ] && [ "$(http_status "$base/api/auth/me")" = 401 ]; then return 0; fi
     sleep 1
   done

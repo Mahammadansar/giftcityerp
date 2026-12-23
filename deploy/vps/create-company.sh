@@ -4,6 +4,8 @@
 # administrator can sign in from. Make that account first: see "Platform administrator" in README.md.
 #   bash /opt/order-desk/deploy/vps/create-company.sh /opt/order-desk/deploy/gift-city-settings.json
 # Passwords are typed at hidden prompts and saved nowhere.
+# The answers are read into variables by name, which shellcheck cannot follow.
+# shellcheck disable=SC2154
 set -euo pipefail
 settings="${1:-}"
 [ -f "$settings" ] || { echo "Usage: bash create-company.sh <settings file>" >&2; exit 1; }

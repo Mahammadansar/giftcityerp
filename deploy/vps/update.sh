@@ -52,7 +52,7 @@ main() {
     put_database "$INCOMING"
   fi
   systemctl start "$SERVICE"
-  service_healthy || die "The old version did not start either. Read: journalctl -u $SERVICE -n 50. The database copy is $copy"
+  service_healthy || die "The old version did not start either. Read: sudo journalctl -u $SERVICE -n 50. The database copy is $copy"
   die "The update was undone. The old version is running."
 }
 

@@ -165,7 +165,7 @@ curl -i http://127.0.0.1:3001/api/auth/me
 
 The status must say `active (running)`, and `curl` must answer `401` ("Sign in to continue"). That is correct: the app is up and nobody is signed in. Press `q` to leave the status screen.
 
-The service starts again by itself after a failure or a reboot. Its messages are in `journalctl -u order-desk -n 50`.
+The service starts again by itself after a failure or a reboot. Its messages are in `sudo journalctl -u order-desk -n 50`.
 
 ## 10. Point the domain
 
@@ -199,7 +199,7 @@ Give it the app's file, put your address in it, and restart:
 sudo cp /opt/order-desk/deploy/vps/Caddyfile /etc/caddy/Caddyfile
 sudo nano /etc/caddy/Caddyfile
 sudo caddy validate --config /etc/caddy/Caddyfile
-sudo systemctl reload caddy
+sudo systemctl restart caddy
 ```
 
 Check it, from your PC:
@@ -208,7 +208,7 @@ Check it, from your PC:
 - Open `http://erp.example.com`. It moves to `https` by itself.
 - Open `https://erp.example.com/api/platform/me`. It must show **"404" / an empty page**, not a message about signing in.
 
-If there is no padlock, read `journalctl -u caddy -n 50`. The usual causes are DNS not ready yet, or ports 80 and 443 closed.
+If there is no padlock, read `sudo journalctl -u caddy -n 50`. The usual causes are DNS not ready yet, or ports 80 and 443 closed.
 
 ## 12. Platform administrator
 
@@ -291,7 +291,7 @@ sudo bash /opt/order-desk/deploy/vps/restore-test.sh
 
 The second line makes a backup now. The third starts a throwaway copy of the app on that backup and must end with **PASSED**. Run it once a month.
 
-Backups are made with `VACUUM INTO`, the method the app itself uses, which is safe while the app is running. **Never copy the live `giftcity.sqlite` by hand.** The server runs the backup every night at 22:00 UTC (01:00 in Qatar) and keeps 14 days. Check it with `journalctl -t order-desk-backup`.
+Backups are made with `VACUUM INTO`, the method the app itself uses, which is safe while the app is running. **Never copy the live `giftcity.sqlite` by hand.** The server runs the backup every night at 22:00 UTC (01:00 in Qatar) and keeps 14 days. Check it with `sudo journalctl -t order-desk-backup`.
 
 ### A second copy on Google Drive (recommended)
 
