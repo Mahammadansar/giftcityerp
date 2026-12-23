@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Takes the latest code, builds it, restarts, and checks it. If anything fails, the old code and database come back.
+# Going back needs no network: the old installed packages and pages are set aside, not built again.
 # The app is stopped while this runs, a few minutes, so run it outside office hours.
 #   sudo bash /opt/order-desk/deploy/vps/update.sh
 #   sudo bash /opt/order-desk/deploy/vps/update.sh --test-rollback    updates, then goes back on purpose
@@ -9,6 +10,24 @@ set -euo pipefail
 build() {
   # --include=dev: the build needs TypeScript and Vite.
   as_app npm ci --include=dev --no-audit --no-fund && as_app npm run build
+}
+
+# Where the running version's installed packages and built pages wait while the new one is made.
+PREVIOUS=.previous-build
+
+set_aside() {
+  local name
+  as_app rm -rf "$PREVIOUS" && as_app mkdir "$PREVIOUS" || return 1
+  for name in node_modules dist; do
+    if [ -e "$name" ]; then as_app mv "$name" "$PREVIOUS/$name" || return 1; fi
+  done
+}
+
+bring_back() {
+  local name
+  for name in node_modules dist; do
+    if [ -e "$PREVIOUS/$name" ]; then as_app rm -rf "$name" && as_app mv "$PREVIOUS/$name" "$name" || return 1; fi
+  done
 }
 
 # Every step is inside functions, because git replaces this file while it runs.
@@ -27,7 +46,7 @@ main() {
     return 0
   fi
 
-  # A dropped SSH connection must not stop this half way.
+  # So that closing the terminal does not end the script while the app is stopped.
   trap '' HUP
   systemctl stop "$SERVICE"
   copy="${BACKUP_DIR:-/var/backups/order-desk}/before-update-$(date -u +%Y%m%d-%H%M%S).sqlite"
@@ -37,19 +56,21 @@ main() {
   fi
 
   # Database upgrades run when the app starts, so from the start onwards a rollback also restores the database.
-  if as_app git merge --quiet --ff-only "$new" && build && changed_database=1 && systemctl start "$SERVICE" &&
+  if set_aside && as_app git merge --quiet --ff-only "$new" && build && changed_database=1 && systemctl start "$SERVICE" &&
     [ "$rehearse" = 0 ] && service_healthy; then
+    as_app rm -rf "$PREVIOUS"
     echo "Updated ${old:0:7} to ${new:0:7}."
     return 0
   fi
 
+  # From here every step is tried, even if one before it, or a message to a lost terminal, fails.
+  set +e
   echo "Going back to ${old:0:7}." >&2
-  systemctl stop "$SERVICE" || true
-  as_app git reset --quiet --hard "$old"
-  build
+  systemctl stop "$SERVICE"
+  as_app git reset --quiet --hard "$old" || die "Could not go back to the old code. The app is stopped. The database copy is $copy"
+  bring_back || die "Could not put the old build back. The app is stopped. The database copy is $copy"
   if [ "$changed_database" = 1 ]; then
-    stage_copy "$copy"
-    put_database "$INCOMING"
+    stage_copy "$copy" && put_database "$INCOMING" || die "Could not restore the database. The app is stopped. The copy is $copy"
   fi
   systemctl start "$SERVICE"
   service_healthy || die "The old version did not start either. Read: sudo journalctl -u $SERVICE -n 50. The database copy is $copy"

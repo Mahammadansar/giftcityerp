@@ -1,5 +1,5 @@
 # The daily backup. Install it with:
 #   sudo install -m 644 /opt/order-desk/deploy/vps/order-desk-backup.cron /etc/cron.d/order-desk-backup
-# 22:00 server time. A Hostinger server keeps UTC, so that is 01:00 in Qatar. Read the result with:
+# 22:00 server time, which is 01:00 in Qatar when the server keeps UTC (check with: timedatectl). Read the result with:
 #   sudo journalctl -t order-desk-backup
 0 22 * * * orderdesk bash /opt/order-desk/deploy/vps/backup.sh 2>&1 | logger -t order-desk-backup

@@ -99,7 +99,7 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 Then install. The app needs Node **22.18 or later**.
 
 ```bash
-sudo apt install -y git curl cron openssl build-essential python3
+sudo apt install -y git curl cron openssl tmux build-essential python3
 curl -fsSL https://deb.nodesource.com/setup_22.x -o nodesource_setup.sh
 sudo -E bash nodesource_setup.sh
 sudo apt install -y nodejs
@@ -291,13 +291,13 @@ sudo bash /opt/order-desk/deploy/vps/restore-test.sh
 
 The second line makes a backup now. The third starts a throwaway copy of the app on that backup and must end with **PASSED**. Run it once a month.
 
-Backups are made with `VACUUM INTO`, the method the app itself uses, which is safe while the app is running. **Never copy the live `giftcity.sqlite` by hand.** The server runs the backup every night at 22:00 UTC (01:00 in Qatar) and keeps 14 days. Check it with `sudo journalctl -t order-desk-backup`.
+Backups are made with `VACUUM INTO`, the method the app itself uses, which is safe while the app is running. **Never copy the live `giftcity.sqlite` by hand.** The server runs the backup every night at 22:00 server time and keeps 14 days. Run `timedatectl`: if the time zone is `UTC`, that is 01:00 in Qatar. If it is something else, change the hour (the `22`) in `/etc/cron.d/order-desk-backup`. Check it with `sudo journalctl -t order-desk-backup`.
 
 ### A second copy on Google Drive (recommended)
 
 A backup on the same server is lost with the server. `rclone` copies each one to Google Drive.
 
-1. Make your own Google **client ID** first, following <https://rclone.org/drive/#making-your-own-client-id>. rclone's shared one is being retired during 2026.
+1. Make your own Google **client ID** first, following <https://rclone.org/drive/#making-your-own-client-id>. rclone's shared one is being retired during 2026. In Google's console, press **Publish app** under **Audience**: while the app is left in "Testing", the sign-in stops working after a week and backups stop reaching Drive.
 2. Install rclone on the server **and** on your PC, from <https://rclone.org/install/>. On the server: `sudo apt install -y unzip && curl https://rclone.org/install.sh | sudo bash`
 3. On the server: `sudo -u orderdesk -H rclone config`
    - `n` for a new remote, name it `gdrive`, storage type `drive`.
@@ -306,6 +306,8 @@ A backup on the same server is lost with the server. `rclone` copies each one to
    - "Use auto config?" (or "Use web browser"): **n**. It prints an `rclone authorize ...` command. Run that on your PC, sign in to Google in the browser, and paste the result back into the server.
 4. Put this in `/etc/order-desk/env`: `BACKUP_RCLONE_TARGET=gdrive:order-desk-backups`
 5. Run `sudo -u orderdesk bash /opt/order-desk/deploy/vps/backup.sh`. It must end with `Copied to gdrive:order-desk-backups`, and the file must be in your Drive.
+
+**Look in the Drive folder once a week** and check that there is a file from last night. A failed copy is only reported in `sudo journalctl -t order-desk-backup`; nobody is told.
 
 A backup holds the company's records and password hashes, so keep that Drive folder private. For more protection, make an rclone [`crypt`](https://rclone.org/crypt/) remote over the Drive folder and use it as the target. Keep its passwords in your password manager, or the backups cannot be read.
 
@@ -337,8 +339,11 @@ Use a test company (step 13 with made-up details is fine). Companies cannot be d
 ## 19. Updating
 
 ```bash
+tmux new -s update
 sudo bash /opt/order-desk/deploy/vps/update.sh
 ```
+
+`tmux` keeps the update running if your connection drops. To get back to it, log in again and type `tmux attach -t update`. Type `exit` when you are done.
 
 It takes the latest `main` from GitHub, installs, builds, restarts, and checks. The app is **down for a few minutes**, so run it outside office hours. It backs up the database first. If anything fails, it puts the old code and that database back.
 
